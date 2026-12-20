@@ -12,13 +12,13 @@ func sign_in() -> Dictionary:
 	return await adapter.sign_in()
 
 func create_room() -> Dictionary:
-	return await adapter.rpc("kroziq_create", {})
+	return await adapter.call_rpc("kroziq_create", {})
 
 func join_room(code: String) -> Dictionary:
-	return await adapter.rpc("kroziq_join", {"room_code":code})
+	return await adapter.call_rpc("kroziq_join", {"room_code":code})
 
 func state(id: String) -> Dictionary:
-	return await adapter.rpc("kroziq_state", {"match_id":id})
+	return await adapter.call_rpc("kroziq_state", {"match_id":id})
 
 func submit(id: String, turn: int, request_id: String, placements: Array) -> Dictionary:
-	return await adapter.rpc("kroziq_submit", {"match_id":id,"expected_turn":turn,"request_id":request_id,"placements":placements})
+	return await adapter.call_rpc("kroziq_submit", {"match_id":id,"expected_turn":turn,"request_id":request_id,"placements":placements})
