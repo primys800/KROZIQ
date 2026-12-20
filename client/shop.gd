@@ -5,6 +5,10 @@ var content: VBoxContainer
 var balance: Label
 var info: Label
 var tab:=0
+var notice: ColorRect
+var notice_title: Label
+var notice_detail: Label
+var notice_action: Button
 func _ready() -> void:
 	stack=Style.layout(self)
 	var head:=HBoxContainer.new(); stack.add_child(head)
@@ -61,13 +65,83 @@ func show_tab(index: int) -> void:
 			var b:=Button.new(); b.text="%d KRO · %d грн\nПлатежі ще не підключено"%offer
 			b.custom_minimum_size.y=86; Style.button(b,Color.WHITE,Style.NAVY,20); b.disabled=true; content.add_child(b)
 func buy(id: String,n: int) -> void:
-	info.text="Придбано %d шт."%n if Wallet.buy(id,n) else "Недостатньо монет або помилка збереження."
-	show_tab(tab)
+	if is_instance_valid(notice): return
+	var cost: int=Wallet.price(id,n)
+	if Wallet.coins<cost:
+		show_shortage(cost); return
+	if Wallet.buy(id,n):
+		show_tab(tab)
+		show_notice("Покупка успішна!","%s × %d\nВитрачено %d KRO"%[Wallet.NAMES[id],n,cost],true)
+	else:
+		show_notice("Покупка не збережена","Монети не списано. Спробуйте ще раз.",false)
 func buy_pack(n: int) -> void:
-	info.text="Набір придбано" if Wallet.buy_pack(n) else "Недостатньо монет або помилка збереження."
-	show_tab(tab)
+	if is_instance_valid(notice): return
+	var cost: int=Wallet.PACKS[n]
+	if Wallet.coins<cost:
+		show_shortage(cost); return
+	if Wallet.buy_pack(n):
+		show_tab(tab)
+		show_notice("Набір придбано!","По %d кожного бустера\nВитрачено %d KRO"%[n,cost],true)
+	else:
+		show_notice("Покупка не збережена","Монети не списано. Спробуйте ще раз.",false)
 func claim_daily() -> void:
-	info.text="Отримано 20 KRO" if Wallet.claim_daily(Time.get_date_string_from_system()) else "Бонус уже отримано або не збережено."
-	show_tab(tab)
+	if is_instance_valid(notice): return
+	if Wallet.claim_daily(Time.get_date_string_from_system()):
+		show_tab(tab)
+		show_notice("Бонус отримано!","+20 KRO на вашому балансі",true)
+	else:
+		show_notice("Бонус недоступний","Ви вже отримали бонус сьогодні або виникла помилка збереження.",false)
+func show_shortage(cost: int) -> void:
+	show_notice("Недостатньо монет","Не вистачає %d KRO\nВаш баланс: %d KRO"%[cost-Wallet.coins,Wallet.coins],false,true)
+func show_notice(headline: String,detail: String,success: bool,offer_coins: bool=false) -> void:
+	if is_instance_valid(notice): return
+	notice=ColorRect.new()
+	notice.color=Color(0.07,0.18,0.29,0.62)
+	notice.mouse_filter=Control.MOUSE_FILTER_STOP
+	notice.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	notice.z_index=40
+	add_child(notice)
+	var center:=CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	notice.add_child(center)
+	var card:=PanelContainer.new()
+	card.custom_minimum_size.x=398
+	var accent: Color=Color("#17834f") if success else Color("#c47715")
+	var box_style: StyleBoxFlat=Style.panel(Color.WHITE,accent,24)
+	box_style.content_margin_left=22; box_style.content_margin_right=22
+	box_style.content_margin_top=20; box_style.content_margin_bottom=20
+	card.add_theme_stylebox_override("panel",box_style)
+	center.add_child(card)
+	var col:=VBoxContainer.new(); col.add_theme_constant_override("separation",12); card.add_child(col)
+	col.add_child(Style.label("✓" if success else "!",52,accent))
+	notice_title=Style.label(headline,26,accent); notice_title.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; col.add_child(notice_title)
+	notice_detail=Style.label(detail,21)
+	notice_detail.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; col.add_child(notice_detail)
+	notice_action=Button.new(); notice_action.text="До монет" if offer_coins else "Добре"
+	notice_action.custom_minimum_size.y=58
+	Style.button(notice_action,Style.TEAL if success else Style.GOLD,Color.WHITE if success else Style.NAVY,22)
+	notice_action.pressed.connect(close_notice.bind(offer_coins)); col.add_child(notice_action)
+	if offer_coins:
+		var cancel:=Button.new(); cancel.text="Закрити"; cancel.custom_minimum_size.y=48
+		Style.button(cancel,Color.WHITE,Style.NAVY,20)
+		cancel.pressed.connect(close_notice.bind(false)); col.add_child(cancel)
+	notice.modulate.a=0.0
+	var fade:=create_tween()
+	fade.tween_property(notice,"modulate:a",1.0,0.20)
+	animate_notice.call_deferred(card)
+func animate_notice(card: PanelContainer) -> void:
+	await get_tree().process_frame
+	if not is_instance_valid(card): return
+	card.pivot_offset=card.size*0.5
+	card.scale=Vector2(0.86,0.86)
+	var bounce:=create_tween()
+	bounce.tween_property(card,"scale",Vector2.ONE,0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+func close_notice(open_coins: bool=false) -> void:
+	if not is_instance_valid(notice): return
+	notice.hide()
+	notice.queue_free()
+	notice=null
+	if open_coins: show_tab(2)
 func go_home() -> void:
 	get_tree().change_scene_to_file("res://Home.tscn")
