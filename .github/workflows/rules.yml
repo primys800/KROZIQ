@@ -1,0 +1,22 @@
+name: KROZIQ rules tests
+on:
+  push:
+    paths:
+      - 'server/**'
+      - 'tests/**'
+      - '.github/workflows/rules.yml'
+  pull_request:
+    paths:
+      - 'server/**'
+      - 'tests/**'
+      - '.github/workflows/rules.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  reference-rules:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tests/test_rules.py
