@@ -14,7 +14,7 @@ func _initialize() -> void:
 			check(g.bonuses.size()==3,"bonus count")
 			for k in g.clues: check(not g.solution.has(k),"clue collision")
 			var rounds:=0
-			while not g.finished and rounds<100:
+			while not g.finished and rounds<200:
 				var available: Array=[]
 				for k in g.solution:
 					if not g.board.has(k): available.append(g.solution[k])
@@ -126,4 +126,4 @@ func test_puzzles_and_profile() -> void:
 	check(restored.totals.best==30 and restored.totals.by_level[1]==1,"restore aggregate stats")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(p.storage_path))
 	p.free(); restored.free()
-	print("Six puzzle grids, image assets, profile and match history verified")
+	print("%d puzzle grids, image assets, profile and match history verified"%puzzles.BOARDS.size())

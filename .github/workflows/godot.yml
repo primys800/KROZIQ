@@ -46,6 +46,12 @@ jobs:
           if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/navigation-test.log; then exit 1; fi
           "$engine" --headless --path client --script res://tests/layout_test.gd 2>&1 | tee /tmp/layout-test.log
           if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/layout-test.log; then exit 1; fi
+      - name: Validate all crossword boards
+        run: |
+          set -o pipefail
+          engine=/tmp/godot/Godot_v4.4.1-stable_linux.x86_64
+          "$engine" --headless --path client --script res://tests/puzzle_test.gd 2>&1 | tee /tmp/puzzle-test.log
+          if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/puzzle-test.log; then exit 1; fi
       - name: Capture rendered screen previews
         run: |
           set -o pipefail
