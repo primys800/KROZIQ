@@ -10,10 +10,45 @@ static func panel(color: Color,edge: Color,radius: int=16) -> StyleBoxFlat:
 	s.set_border_width_all(2); s.set_corner_radius_all(radius)
 	s.shadow_color=Color(0.1,0.3,0.45,0.18); s.shadow_size=3; s.shadow_offset=Vector2(0,3)
 	return s
+static var texture_cache: Dictionary={}
+static func art(id: String,dimensions: Vector2) -> TextureRect:
+	var t:=TextureRect.new()
+	t.texture=load("res://art/ui/"+id+".svg")
+	t.custom_minimum_size=dimensions
+	t.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	t.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	t.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	return t
+static func icon_button(b: Button,id: String,icon_width: int=38) -> void:
+	b.icon=load("res://art/ui/"+id+".svg")
+	b.expand_icon=true
+	b.add_theme_constant_override("icon_max_width",icon_width)
+	b.add_theme_constant_override("h_separation",8)
+static func glossy(color: Color,radius: int) -> StyleBoxTexture:
+	var key: String=color.to_html()+":"+str(radius)
+	if texture_cache.has(key): return texture_cache[key]
+	var image:=Image.new()
+	var top: String=color.lightened(0.38).to_html(false)
+	var bottom: String=color.darkened(0.10).to_html(false)
+	var edge: String=color.darkened(0.23).to_html(false)
+	var source: String='<svg xmlns="http://www.w3.org/2000/svg" width="96" height="64"><defs><linearGradient id="g" x2="0" y2="1"><stop stop-color="#%s"/><stop offset="1" stop-color="#%s"/></linearGradient></defs><rect x="2" y="5" width="92" height="57" rx="%d" fill="#%s" opacity=".45"/><rect x="2" y="1" width="92" height="57" rx="%d" fill="url(#g)" stroke="#%s" stroke-width="2"/><path d="M18 6h60" stroke="white" stroke-width="2" opacity=".68" stroke-linecap="round"/></svg>'%[top,bottom,radius,edge,radius,edge]
+	if image.load_svg_from_string(source)!=OK: return StyleBoxTexture.new()
+	var s:=StyleBoxTexture.new()
+	s.texture=ImageTexture.create_from_image(image)
+	for side in [SIDE_LEFT,SIDE_RIGHT,SIDE_TOP,SIDE_BOTTOM]:
+		s.set_texture_margin(side,float(radius+3))
+		s.set_content_margin(side,4.0)
+	texture_cache[key]=s
+	return s
 static func button(b: Button,color: Color=Color.WHITE,ink: Color=NAVY,font: int=22,radius: int=16) -> void:
-	b.add_theme_stylebox_override("normal",panel(color,color.darkened(0.15),radius))
-	b.add_theme_stylebox_override("hover",panel(color.lightened(0.08),color.darkened(0.15),radius))
-	b.add_theme_stylebox_override("pressed",panel(color.darkened(0.12),color.darkened(0.22),radius))
+	if radius>=10:
+		b.add_theme_stylebox_override("normal",glossy(color,radius))
+		b.add_theme_stylebox_override("hover",glossy(color.lightened(0.08),radius))
+		b.add_theme_stylebox_override("pressed",glossy(color.darkened(0.12),radius))
+	else:
+		b.add_theme_stylebox_override("normal",panel(color,color.darkened(0.15),radius))
+		b.add_theme_stylebox_override("hover",panel(color.lightened(0.08),color.darkened(0.15),radius))
+		b.add_theme_stylebox_override("pressed",panel(color.darkened(0.12),color.darkened(0.22),radius))
 	b.add_theme_stylebox_override("disabled",panel(Color("#d9e5eb"),Color("#bfd1da"),radius))
 	b.add_theme_color_override("font_color",ink); b.add_theme_color_override("font_hover_color",ink)
 	b.add_theme_color_override("font_pressed_color",ink); b.add_theme_color_override("font_disabled_color",Color("#70879a"))
@@ -23,13 +58,19 @@ static func label(value: String,size: int=22,color: Color=NAVY) -> Label:
 	l.text=value; l.add_theme_font_size_override("font_size",size); l.add_theme_color_override("font_color",color)
 	l.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	return l
-static func layout(screen: Control) -> VBoxContainer:
-	var bg:=ColorRect.new()
-	bg.color=PALE; bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+static func layout(screen: Control,scenic: bool=false) -> VBoxContainer:
+	var bg:=TextureRect.new()
+	bg.texture=preload("res://art/ui/landscape.svg") if scenic else preload("res://art/ui/game_bg.svg")
+	bg.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	bg.stretch_mode=TextureRect.STRETCH_SCALE
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	bg.mouse_filter=Control.MOUSE_FILTER_IGNORE; screen.add_child(bg)
 	var margin:=MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	for side in ["left","right","top","bottom"]: margin.add_theme_constant_override("margin_"+side,14)
 	screen.add_child(margin)
 	var stack:=VBoxContainer.new(); stack.add_theme_constant_override("separation",8); margin.add_child(stack)
+	stack.modulate.a=0.0
+	var fade:=screen.create_tween()
+	fade.tween_property(stack,"modulate:a",1.0,0.18)
 	return stack

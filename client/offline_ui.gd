@@ -44,11 +44,15 @@ func _ready() -> void:
 	var back:=Button.new(); back.text="←"; back.custom_minimum_size=Vector2(54,48); Style.button(back); back.pressed.connect(go_home); top.add_child(back)
 	var name_label:=Style.label("KROZIQ • БОТ",25)
 	name_label.size_flags_horizontal=Control.SIZE_EXPAND_FILL; top.add_child(name_label)
-	var score_row:=HBoxContainer.new()
-	stack.add_child(score_row)
-	score_you=Style.label("",26); score_you.size_flags_horizontal=Control.SIZE_EXPAND_FILL; score_row.add_child(score_you)
+	var score_panel:=PanelContainer.new()
+	score_panel.add_theme_stylebox_override("panel",Style.panel(Color.WHITE,Color("#b2d8eb"),20))
+	stack.add_child(score_panel)
+	var score_row:=HBoxContainer.new(); score_panel.add_child(score_row)
+	score_row.add_child(Style.art("avatar"+str(Profile.avatar),Vector2(55,55)))
+	score_you=Style.label("",29,Color("#087eb8")); score_you.size_flags_horizontal=Control.SIZE_EXPAND_FILL; score_row.add_child(score_you)
 	score_row.add_child(Style.label(":",26))
-	score_bot=Style.label("",26); score_bot.size_flags_horizontal=Control.SIZE_EXPAND_FILL; score_row.add_child(score_bot)
+	score_bot=Style.label("",29,Color("#bb651d")); score_bot.size_flags_horizontal=Control.SIZE_EXPAND_FILL; score_row.add_child(score_bot)
+	score_row.add_child(Style.art("bot",Vector2(55,55)))
 	clock_line=Style.label("",24,Style.TEAL); stack.add_child(clock_line)
 	clue_line=Style.label("Натисніть на запитання",18); clue_line.custom_minimum_size.y=44
 	clue_line.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; stack.add_child(clue_line)
@@ -92,7 +96,7 @@ func render() -> void:
 					q.add_theme_constant_override("icon_max_width",36)
 				q.pressed.connect(show_clue.bind(k)); grid.add_child(q); continue
 			if not game.solution.has(k):
-				var blank:=ColorRect.new(); blank.color=Color("#c1ddec"); blank.custom_minimum_size=Vector2(60,44)
+				var blank:=ColorRect.new(); blank.color=Color("#d1e8f2"); blank.custom_minimum_size=Vector2(60,44)
 				blank.size_flags_vertical=Control.SIZE_EXPAND_FILL; blank.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 				blank.mouse_filter=Control.MOUSE_FILTER_IGNORE; grid.add_child(blank); continue
 			var c=Cell.new()
@@ -141,9 +145,12 @@ func render_boosters(mine: bool) -> void:
 	for i in range(4):
 		var id: String=Wallet.IDS[i]
 		var b:=Button.new()
-		b.text="%s · %d"%[short_names[i],Wallet.stock[id]]
-		b.custom_minimum_size.y=46; b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-		Style.button(b,colors[i],Style.NAVY,15,10)
+		b.text="%s\n×%d"%[short_names[i],Wallet.stock[id]]
+		b.custom_minimum_size.y=72; b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		Style.button(b,colors[i],Style.NAVY,13,10)
+		Style.icon_button(b,id,34)
+		b.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		b.vertical_icon_alignment=VERTICAL_ALIGNMENT_TOP
 		b.disabled=not mine or booster_used or int(Wallet.stock[id])<=0
 		b.tooltip_text="Один бустер за хід" if booster_used else "Можна використати один бустер за хід"
 		b.pressed.connect(use_booster.bind(id)); booster_row.add_child(b)
@@ -188,8 +195,8 @@ func use_booster(id: String) -> void:
 	render()
 
 func update_score_labels() -> void:
-	score_you.text="Ви  %d"%visible_scores[0]
-	score_bot.text="%d  Бот"%visible_scores[1]
+	score_you.text="%d"%visible_scores[0]
+	score_bot.text="%d"%visible_scores[1]
 
 func cancel_drag() -> void:
 	# Invalid drops do not change the draft map. Rebuild after the drag ends
@@ -320,11 +327,40 @@ func save_match_stats() -> void:
 func show_result() -> void:
 	turn_timer.stop()
 	save_match_stats()
-	var headline: String="Перемога!" if game.scores[0]>game.scores[1] else ("Нічия!" if game.scores[0]==game.scores[1] else "Переміг бот")
-	var dialog:=ConfirmationDialog.new()
-	dialog.title=headline; dialog.dialog_text="%d : %d\nТренувальна гра не впливає на рейтинг."%[game.scores[0],game.scores[1]]
-	dialog.ok_button_text="Нова гра"; dialog.cancel_button_text="До меню"
-	dialog.confirmed.connect(restart); dialog.canceled.connect(go_home); add_child(dialog); dialog.popup_centered(Vector2i(390,220))
+	var won: bool=game.scores[0]>game.scores[1]
+	var tied: bool=game.scores[0]==game.scores[1]
+	var headline: String="Перемога!" if won else ("Нічия!" if tied else "Переміг бот")
+	var overlay:=ColorRect.new()
+	overlay.color=Color(0.06,0.20,0.32,0.64)
+	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	overlay.z_index=50; overlay.mouse_filter=Control.MOUSE_FILTER_STOP
+	add_child(overlay)
+	var center:=CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); overlay.add_child(center)
+	var card:=PanelContainer.new(); card.custom_minimum_size.x=420
+	var skin:=Style.panel(Color.WHITE,Color("#9fcfe6"),24)
+	for side in [SIDE_LEFT,SIDE_TOP,SIDE_RIGHT,SIDE_BOTTOM]: skin.set_content_margin(side,18)
+	card.add_theme_stylebox_override("panel",skin); center.add_child(card)
+	var col:=VBoxContainer.new(); col.add_theme_constant_override("separation",12); card.add_child(col)
+	col.add_child(Style.art("trophy" if won or tied else "bot",Vector2(106,106)))
+	col.add_child(Style.label(headline,36,Style.TEAL if won else Style.NAVY))
+	var players:=HBoxContainer.new(); col.add_child(players)
+	players.add_child(Style.art("avatar"+str(Profile.avatar),Vector2(70,70)))
+	var result:=Style.label("%d : %d"%[game.scores[0],game.scores[1]],38); result.size_flags_horizontal=Control.SIZE_EXPAND_FILL; players.add_child(result)
+	players.add_child(Style.art("bot",Vector2(70,70)))
+	col.add_child(Style.label("Правильні літери: %d  •  Слова: %d"%[match_stats.correct,match_stats.words],19))
+	col.add_child(Style.label("Тренувальний матч • без рейтингу",16))
+	var again:=Button.new(); again.text="Нова гра"; again.custom_minimum_size.y=58; Style.button(again,Style.TEAL,Color.WHITE,23)
+	again.pressed.connect(restart_from_result.bind(overlay)); col.add_child(again)
+	var home:=Button.new(); home.text="До меню"; home.custom_minimum_size.y=54; Style.button(home)
+	home.pressed.connect(go_home); col.add_child(home)
+	overlay.modulate.a=0
+	var fade:=create_tween(); fade.tween_property(overlay,"modulate:a",1.0,0.22)
+
+func restart_from_result(overlay: Control) -> void:
+	overlay.hide(); overlay.queue_free()
+	restart()
+
 func restart() -> void:
 	review_timer.stop(); bot_timer.stop(); reviewing=false; review_cells.clear()
 	start_match(); drafts.clear(); booster_used=false; hinted_cell=""; selected=-1; seconds=60; feedback.text="Нова тренувальна гра"; turn_timer.start(); render()

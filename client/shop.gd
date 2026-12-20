@@ -5,6 +5,7 @@ var content: VBoxContainer
 var balance: Label
 var info: Label
 var tab:=0
+var tab_buttons: Array[Button]=[]
 var notice: ColorRect
 var notice_title: Label
 var notice_detail: Label
@@ -15,13 +16,15 @@ func _ready() -> void:
 	var back:=Button.new(); back.text="←"; back.custom_minimum_size=Vector2(54,48); Style.button(back)
 	back.pressed.connect(go_home); head.add_child(back)
 	var title:=Style.label("МАГАЗИН",30); title.size_flags_horizontal=Control.SIZE_EXPAND_FILL; head.add_child(title)
+	head.add_child(Style.art("coin",Vector2(42,42)))
 	balance=Style.label("",23); head.add_child(balance)
 	var tabs:=HBoxContainer.new(); stack.add_child(tabs)
 	for i in range(3):
 		var b:=Button.new()
 		b.text=["Бустери","Набори","Монети"][i]; b.custom_minimum_size.y=54
 		b.size_flags_horizontal=Control.SIZE_EXPAND_FILL; Style.button(b,Color.WHITE,Style.NAVY,19)
-		b.pressed.connect(show_tab.bind(i)); tabs.add_child(b)
+		Style.icon_button(b,["super","gift","coin"][i],28)
+		b.pressed.connect(show_tab.bind(i)); tabs.add_child(b); tab_buttons.append(b)
 	var scroll:=ScrollContainer.new()
 	scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
@@ -33,6 +36,8 @@ func _ready() -> void:
 	show_tab(0)
 func show_tab(index: int) -> void:
 	tab=index
+	for i in range(tab_buttons.size()):
+		Style.button(tab_buttons[i],Style.TEAL if i==tab else Color.WHITE,Color.WHITE if i==tab else Style.NAVY,18)
 	balance.text="%d KRO"%Wallet.coins
 	for c in content.get_children(): content.remove_child(c); c.queue_free()
 	if tab==0:
@@ -44,19 +49,24 @@ func show_tab(index: int) -> void:
 			card.add_theme_stylebox_override("panel",Style.panel(Color.WHITE,Color("#c1ddec")))
 			content.add_child(card)
 			var col:=VBoxContainer.new(); card.add_child(col)
-			col.add_child(Style.label("%s   •   Є: %d"%[Wallet.NAMES[id],Wallet.stock[id]],23,colors[i].darkened(0.35)))
+			var header:=HBoxContainer.new(); col.add_child(header)
+			header.add_child(Style.art(id,Vector2(70,70)))
+			var labels:=VBoxContainer.new(); labels.size_flags_horizontal=Control.SIZE_EXPAND_FILL; header.add_child(labels)
+			labels.add_child(Style.label(Wallet.NAMES[id],23,Style.NAVY))
+			labels.add_child(Style.label("У запасі: ×%d"%Wallet.stock[id],18,colors[i].darkened(0.35)))
 			var desc:=Style.label(descriptions[i],17)
 			desc.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; col.add_child(desc)
 			var row:=HBoxContainer.new(); col.add_child(row)
 			for n in [1,5]:
 				var b:=Button.new(); b.text="%d шт. · %d KRO"%[n,Wallet.price(id,n)]
 				b.size_flags_horizontal=Control.SIZE_EXPAND_FILL; b.custom_minimum_size.y=50
-				Style.button(b,Style.GOLD,Style.NAVY,18); b.pressed.connect(buy.bind(id,n)); row.add_child(b)
+				Style.button(b,Style.GOLD,Style.NAVY,18); Style.icon_button(b,"coin",26); b.pressed.connect(buy.bind(id,n)); row.add_child(b)
 	elif tab==1:
 		for n in [1,3,5,10]:
 			var b:=Button.new()
-			b.text="%d кожного бустера\n%d KRO"%[n,Wallet.PACKS[n]]
+			b.text="%s · %d кожного\n%d KRO"%[["Стартовий","Любитель","Професіонал","Експерт"][[1,3,5,10].find(n)],n,Wallet.PACKS[n]]
 			b.custom_minimum_size.y=100; Style.button(b,Style.GOLD,Style.NAVY,23)
+			Style.icon_button(b,"gift",64)
 			b.pressed.connect(buy_pack.bind(n)); content.add_child(b)
 	else:
 		var daily:=Button.new(); daily.text="Щоденний бонус +20 KRO"; daily.custom_minimum_size.y=68
