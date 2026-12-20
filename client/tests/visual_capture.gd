@@ -5,6 +5,11 @@ var samples: Dictionary={}
 var failed:=false
 func _initialize() -> void:
 	run.call_deferred()
+	watchdog.call_deferred()
+func watchdog() -> void:
+	await create_timer(70.0).timeout
+	push_error("Visual capture timed out")
+	quit(1)
 func capture(name: String) -> void:
 	await create_timer(0.35).timeout
 	await RenderingServer.frame_post_draw
@@ -43,7 +48,8 @@ func run() -> void:
 	game.confirm_exit(); await capture("11-exit")
 	game.exit_overlay.queue_free(); await process_frame
 	game.match_saved=true
-	game.game.scores=[32,24]
+	game.turn_timer.stop(); game.bot_timer.stop(); game.review_timer.stop()
+	game.game.scores[0]=32; game.game.scores[1]=24
 	game.match_stats.correct=28; game.match_stats.wrong=2; game.match_stats.words=6
 	game.show_result(); await capture("20-result")
 	game.queue_free(); await process_frame
@@ -68,6 +74,9 @@ func run() -> void:
 	var room=load("res://Main.tscn").instantiate()
 	get_root().add_child(room); await capture("18-room")
 	room.queue_free(); await process_frame
+	if samples.size()!=PRIMARY.size():
+		push_error("Missing primary screenshots")
+		quit(1); return
 	if samples.size()==PRIMARY.size():
 		var sheet:=Image.create(960,960,false,Image.FORMAT_RGB8)
 		for i in range(PRIMARY.size()):

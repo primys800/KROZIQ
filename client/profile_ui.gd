@@ -12,7 +12,7 @@ func _ready() -> void:
 	var head:=HBoxContainer.new(); stack.add_child(head)
 	var back:=Button.new(); back.text="←"; back.custom_minimum_size=Vector2(54,48); Style.button(back)
 	back.pressed.connect(go_home); head.add_child(back)
-	var title:=Style.label("ПРОФІЛЬ",32); title.size_flags_horizontal=Control.SIZE_EXPAND_FILL; head.add_child(title)
+	var title:=Style.heading("Профіль",34); title.size_flags_horizontal=Control.SIZE_EXPAND_FILL; head.add_child(title)
 	var tabs:=HBoxContainer.new(); stack.add_child(tabs)
 	for i in range(2):
 		var b:=Button.new(); b.text=["Статистика","Історія"][i]; b.custom_minimum_size.y=58
@@ -25,7 +25,7 @@ func _ready() -> void:
 	stack.add_child(Style.label("Локальна статистика • без рейтингу",17))
 	show_tab(0)
 func card() -> VBoxContainer:
-	var p:=PanelContainer.new(); p.add_theme_stylebox_override("panel",Style.panel(Color.WHITE,Color("#b8d8eb"),16))
+	var p:=PanelContainer.new(); p.add_theme_stylebox_override("panel",Style.panel(Color("#f8fcff"),Color.WHITE,22))
 	content.add_child(p)
 	var margin:=MarginContainer.new()
 	for side in ["left","right","top","bottom"]: margin.add_theme_constant_override("margin_"+side,12)
@@ -34,10 +34,11 @@ func card() -> VBoxContainer:
 	return col
 func stat(col: VBoxContainer,label_text: String,value: String) -> void:
 	var r:=HBoxContainer.new(); col.add_child(r)
-	var mark:=Style.label("•",19,Style.BLUE); mark.custom_minimum_size.x=18; r.add_child(mark)
+	var icons: Dictionary={"Зіграно":"history","Перемоги":"trophy","Поразки":"history","Нічиї":"friends","Частка перемог":"stats","Найкращий рахунок":"score_star","Серія перемог":"trophy","Правильні літери":"logo","Помилки":"info","Точність":"hint","Завершені слова":"stats","Клітинки ×2":"bonus_star","Використано бустерів":"super","Час у грі":"time"}
+	r.add_child(Style.art(str(icons.get(label_text,"stats")),Vector2(25,25)))
 	var title:=Style.label(label_text,19); title.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
 	title.size_flags_horizontal=Control.SIZE_EXPAND_FILL; r.add_child(title)
-	r.add_child(Style.label(value,21,Style.NAVY))
+	r.add_child(Style.heading(value,21,Style.NAVY))
 	var line:=HSeparator.new(); line.modulate=Color("#b9ddeb"); col.add_child(line)
 func show_tab(index: int) -> void:
 	tab=index
@@ -49,7 +50,7 @@ func show_tab(index: int) -> void:
 		var header:=HBoxContainer.new(); identity.add_child(header)
 		header.add_child(Style.art("avatar"+str(Profile.avatar),Vector2(96,96)))
 		var name_col:=VBoxContainer.new(); name_col.size_flags_horizontal=Control.SIZE_EXPAND_FILL; header.add_child(name_col)
-		var nick:=Style.label(Profile.nickname,27); nick.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS; name_col.add_child(nick)
+		var nick:=Style.heading(Profile.nickname,27); nick.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS; name_col.add_child(nick)
 		name_col.add_child(Style.label("Локальний профіль",17))
 		name_col.add_child(Style.label("%d KRO"%Wallet.coins,22))
 		identity.add_child(Style.label("Ім’я гравця",19))

@@ -47,7 +47,7 @@ func show_home() -> void:
 	var identity:=card()
 	var header:=HBoxContainer.new(); identity.add_child(header)
 	header.add_child(Style.art("avatar"+str(Profile.avatar),Vector2(120,120)))
-	var details:=VBoxContainer.new(); details.size_flags_horizontal=Control.SIZE_EXPAND_FILL; header.add_child(details)
+	var details:=VBoxContainer.new(); details.size_flags_horizontal=Control.SIZE_EXPAND_FILL; details.alignment=BoxContainer.ALIGNMENT_CENTER; header.add_child(details)
 	var nick:=Style.heading(Profile.nickname,28); nick.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS; nick.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT; details.add_child(nick)
 	var local:=Style.label("Локальний профіль",17); local.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT; details.add_child(local)
 	var balance_panel:=PanelContainer.new(); balance_panel.size_flags_horizontal=Control.SIZE_SHRINK_BEGIN

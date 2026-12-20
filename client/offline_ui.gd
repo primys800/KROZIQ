@@ -115,17 +115,27 @@ func render() -> void:
 			if game.clues.has(k):
 				var q:=Button.new()
 				var cl: Dictionary=game.clues[k]
-				q.text=short_clue(str(cl.text),str(cl.arrow)).to_upper()
+				q.text=""
 				q.custom_minimum_size=Vector2(56,36); q.size_flags_vertical=Control.SIZE_EXPAND_FILL; q.size_flags_horizontal=Control.SIZE_EXPAND_FILL; Style.button(q,Color("#f5fbff"),Style.NAVY,10,7); q.add_theme_font_override("font",Style.title_font())
 				q.add_theme_stylebox_override("normal",Style.cell_skin(Color("#f5fbff"),true))
 				q.add_theme_stylebox_override("hover",Style.cell_skin(Color("#def6ff"),true))
 				q.add_theme_stylebox_override("pressed",Style.cell_skin(Color("#b6e7ff"),true))
 				q.tooltip_text=str(cl.text)
-				if not str(cl.image).is_empty():
-					q.icon=load("res://art/clues/"+str(cl.image)+".svg")
-					q.text=str(cl.arrow); q.expand_icon=true
-					q.add_theme_constant_override("icon_max_width",36); q.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
-				q.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+				var face:=Control.new(); face.mouse_filter=Control.MOUSE_FILTER_IGNORE; q.add_child(face)
+				face.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+				face.offset_left=3; face.offset_right=-3; face.offset_top=2; face.offset_bottom=-3
+				var picture: String=str(cl.image)
+				if not picture.is_empty():
+					var art:=TextureRect.new(); art.texture=load("res://art/clues/"+picture+".svg")
+					art.expand_mode=TextureRect.EXPAND_IGNORE_SIZE; art.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED; art.mouse_filter=Control.MOUSE_FILTER_IGNORE
+					face.add_child(art); art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); art.offset_bottom=-13
+				else:
+					var words:=Style.heading(short_clue(str(cl.text),"").strip_edges().to_upper(),10,Color("#142c49"))
+					words.mouse_filter=Control.MOUSE_FILTER_IGNORE; words.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+					words.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; words.max_lines_visible=2; words.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+					face.add_child(words); words.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); words.offset_bottom=-12
+				var arrow:=Style.heading(str(cl.arrow),13,Color("#2760a6")); arrow.mouse_filter=Control.MOUSE_FILTER_IGNORE
+				face.add_child(arrow); arrow.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE); arrow.offset_top=-15; arrow.offset_bottom=0
 				q.pressed.connect(show_clue.bind(k)); grid.add_child(q); continue
 			if not game.solution.has(k):
 				var blank:=ColorRect.new(); blank.color=Color("#b9e1ed"); blank.custom_minimum_size=Vector2(56,36)
@@ -168,7 +178,7 @@ func render() -> void:
 		for i in Drafts.available(drafts,game.hand.size()):
 			var b=Tile.new()
 			b.tile_index=i; b.text=game.hand[i]; b.custom_minimum_size=Vector2(50,56)
-			Style.button(b,Style.GOLD if selected==i else Color.WHITE,Style.NAVY,29,10)
+			Style.button(b,Style.GOLD if selected==i else Color("#f7fcff"),Style.NAVY,29,12)
 			b.pressed.connect(select_tile.bind(i)); b.drag_cancelled.connect(cancel_drag); tray.add_child(b)
 	else:
 		var waiting:=Style.label("Результат ходу" if reviewing else ("Гра завершена" if game.finished else "Хід суперника…"),17)
