@@ -9,19 +9,25 @@ static func panel(color: Color,edge: Color,radius: int=16) -> StyleBoxFlat:
 	var s:=StyleBoxFlat.new()
 	s.bg_color=color; s.border_color=edge
 	s.set_border_width_all(2); s.set_corner_radius_all(radius)
-	s.shadow_color=Color(0.1,0.3,0.45,0.18); s.shadow_size=3; s.shadow_offset=Vector2(0,3)
+	s.shadow_color=Color(0.16,0.47,0.66,0.20); s.shadow_size=4; s.shadow_offset=Vector2(0,3)
 	return s
 static var texture_cache: Dictionary={}
+static func texture(id: String) -> Texture2D:
+	match id:
+		"avatar0": return preload("res://art/ui/avatar_ref.webp")
+		"bot": return preload("res://art/ui/bot_ref.webp")
+		"friends_duel": return preload("res://art/ui/friends_ref.webp")
+	return load("res://art/ui/"+id+".svg") as Texture2D
 static func art(id: String,dimensions: Vector2) -> TextureRect:
 	var t:=TextureRect.new()
-	t.texture=load("res://art/ui/"+id+".svg")
+	t.texture=texture(id)
 	t.custom_minimum_size=dimensions
 	t.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
 	t.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	t.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	return t
 static func icon_button(b: Button,id: String,icon_width: int=38) -> void:
-	b.icon=load("res://art/ui/"+id+".svg")
+	b.icon=texture(id)
 	b.expand_icon=true
 	b.add_theme_constant_override("icon_max_width",icon_width)
 	b.add_theme_constant_override("h_separation",8)

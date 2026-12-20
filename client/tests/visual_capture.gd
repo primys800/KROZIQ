@@ -41,6 +41,11 @@ func run() -> void:
 	var game=load("res://Offline.tscn").instantiate()
 	get_root().add_child(game); await capture("10-game")
 	game.confirm_exit(); await capture("11-exit")
+	game.exit_overlay.queue_free(); await process_frame
+	game.match_saved=true
+	game.game.scores=[32,24]
+	game.match_stats.correct=28; game.match_stats.wrong=2; game.match_stats.words=6
+	game.show_result(); await capture("20-result")
 	game.queue_free(); await process_frame
 	var shop=load("res://Shop.tscn").instantiate()
 	get_root().add_child(shop); await capture("12-shop")
@@ -69,5 +74,5 @@ func run() -> void:
 			sheet.blit_rect(samples[PRIMARY[i]],Rect2i(0,0,240,480),Vector2i((i%2)*240,(i/2)*480))
 		var encoded: String=Marshalls.raw_to_base64(sheet.save_jpg_to_buffer(0.72))
 		for offset in range(0,encoded.length(),1800): print("KROZIQ_PREVIEW:"+encoded.substr(offset,1800))
-	print("Rendered 19 visual previews")
+	print("Rendered 20 visual previews")
 	quit(1 if failed else 0)

@@ -95,7 +95,7 @@ func show_modes() -> void:
 	action("←  Головне меню",Color.WHITE,show_home,50)
 	var gap:=Control.new(); gap.custom_minimum_size.y=22; stack.add_child(gap)
 	stack.add_child(Style.heading("Вибір режиму",34))
-	mode_card("Гра з другом","Запроси друга за кодом кімнати","friends",open_online)
+	mode_card("Гра з другом","Запроси друга за кодом кімнати","friends_duel",open_online)
 	mode_card("Випадкова гра","Знайди суперника серед гравців онлайн","random",show_search)
 	var panel:=PanelContainer.new()
 	var skin:=Style.panel(Color("#fff8e7"),Color("#f8bd38"),22)
@@ -126,21 +126,33 @@ func choose_level(level: int) -> void:
 	selected_level=level
 	show_modes()
 func show_settings() -> void:
-	section("Налаштування")
+	section("Налаштування","settings")
 	var col:=card()
-	for setting in [["Звукові ефекти","♪"],["Музика","♫"],["Вібровідгук","≈"],["Сповіщення","◉"]]:
-		var row:=HBoxContainer.new(); col.add_child(row)
-		row.add_child(Style.label(setting[1],25,Style.BLUE))
-		var title:=Style.label(setting[0],21); title.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT; title.size_flags_horizontal=Control.SIZE_EXPAND_FILL; row.add_child(title)
-		var switch:=CheckButton.new(); switch.disabled=true; switch.tooltip_text="Ще не підключено"; switch.custom_minimum_size=Vector2(64,44); row.add_child(switch)
-		col.add_child(HSeparator.new())
-	note(col,"Звук, музика, вібрація та сповіщення ще не підключені.")
+	for setting in [["Звукові ефекти","sound"],["Музика","music"],["Вібровідгук","vibration"],["Сповіщення","bell"]]:
+		var row:=HBoxContainer.new(); row.custom_minimum_size.y=53; col.add_child(row)
+		row.add_child(Style.art(setting[1],Vector2(42,42)))
+		var title:=Style.heading(setting[0],21); title.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT; title.size_flags_horizontal=Control.SIZE_EXPAND_FILL; row.add_child(title)
+		var track:=PanelContainer.new(); track.custom_minimum_size=Vector2(64,30); track.size_flags_vertical=Control.SIZE_SHRINK_CENTER
+		var track_style:=Style.panel(Color("#ccdce7"),Color.WHITE,16); track.add_theme_stylebox_override("panel",track_style); row.add_child(track)
+		var switch_row:=HBoxContainer.new(); track.add_child(switch_row)
+		var knob:=PanelContainer.new(); knob.custom_minimum_size=Vector2(24,24); knob.add_theme_stylebox_override("panel",Style.panel(Color.WHITE,Color("#b7ccda"),12)); switch_row.add_child(knob)
+		track.tooltip_text="Ще не підключено"
+		var line:=HSeparator.new(); line.modulate=Color("#b5d6e8"); col.add_child(line)
+	var status:=Style.label("Функції звуку та сповіщень ще не підключені.",16); status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; col.add_child(status)
 	var language:=card()
-	language.add_child(Style.label("Мова                       Українська",22))
-	action("Обліковий запис  ›",Color.WHITE,show_auth,58,true,"friends")
-	action("Профіль гравця  ›",Color.WHITE,open_profile,58,true,"stats")
-	action("Правила гри  ›",Color.WHITE,show_rules,58,true,"history")
-	space(); version()
+	var lang:=HBoxContainer.new(); language.add_child(lang)
+	lang.add_child(Style.art("globe",Vector2(44,44)))
+	var lang_title:=Style.heading("Мова",22); lang_title.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT; lang_title.size_flags_horizontal=Control.SIZE_EXPAND_FILL; lang.add_child(lang_title)
+	lang.add_child(Style.label("Українська",21))
+	action("Обліковий запис  ›",Color.WHITE,show_auth,68,true,"friends")
+	action("Профіль гравця  ›",Color.WHITE,open_profile,68,true,"stats")
+	action("Правила гри  ›",Color.WHITE,show_rules,68,true,"history")
+	var version_card:=card()
+	var version_row:=HBoxContainer.new(); version_card.add_child(version_row)
+	version_row.add_child(Style.art("info",Vector2(42,42)))
+	var label:=Style.heading("Версія застосунку",20); label.size_flags_horizontal=Control.SIZE_EXPAND_FILL; version_row.add_child(label)
+	version_row.add_child(Style.label("v"+str(ProjectSettings.get_setting("application/config/version")),18))
+	space()
 func show_rules() -> void:
 	clear()
 	action("←  Налаштування",Color.WHITE,show_settings,50)
@@ -169,10 +181,14 @@ func open_shop() -> void:
 func open_profile() -> void:
 	get_tree().change_scene_to_file("res://Profile.tscn")
 
-func section(title: String) -> void:
+func section(title: String,icon: String="") -> void:
 	clear()
-	action("←  Головне меню",Color.WHITE,show_home,50)
-	stack.add_child(Style.heading(title,34))
+	var top:=HBoxContainer.new(); stack.add_child(top)
+	var back:=Button.new(); back.text="←"; back.custom_minimum_size=Vector2(58,54); Style.button(back,Color.WHITE,Style.NAVY,28,24); back.pressed.connect(show_home); top.add_child(back)
+	var heading:=Style.heading(title,34); heading.size_flags_horizontal=Control.SIZE_EXPAND_FILL; top.add_child(heading)
+	var right:=Control.new(); right.custom_minimum_size.x=58; top.add_child(right)
+	if not icon.is_empty():
+		var emblem:=Style.art(icon,Vector2(80,76)); stack.add_child(emblem)
 func note(parent: VBoxContainer,value: String) -> void:
 	var l:=Style.label(value,20)
 	l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
@@ -185,12 +201,11 @@ func tabs(names: Array,active: int,callback: Callable) -> void:
 		Style.button(b,Style.TEAL if i==active else Color.WHITE,Color.WHITE if i==active else Style.NAVY,16)
 		b.pressed.connect(callback.bind(i)); row.add_child(b)
 func show_rank(index: int=0) -> void:
-	section("Рейтинг")
+	section("Рейтинг","trophy")
 	tabs(["Загальний","Тиждень","Місяць","Друзі"],index,show_rank)
 	space()
 	var col:=card()
-	col.add_child(Style.art("trophy",Vector2(124,124)))
-	col.add_child(Style.label("Рейтинг ще недоступний",26))
+	col.add_child(Style.heading("Рейтинг ще недоступний",26))
 	note(col,"Потрібно підключити онлайн-сервер. Тренувальні матчі з ботом не впливають на рейтинг.")
 	action("Моя статистика",Style.ORANGE,open_profile,62,true,"stats")
 	space(); version()

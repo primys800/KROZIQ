@@ -56,7 +56,7 @@ func show_tab(index: int) -> void:
 		input=LineEdit.new(); input.text=Profile.nickname; input.max_length=24; input.custom_minimum_size.y=48
 		Style.input_field(input); identity.add_child(input)
 		avatar_select=OptionButton.new(); avatar_select.custom_minimum_size.y=48
-		for i in range(Profile.AVATARS.size()): avatar_select.add_icon_item(load("res://art/ui/avatar"+str(i)+".svg"),"Аватар %d"%(i+1))
+		for i in range(Profile.AVATARS.size()): avatar_select.add_icon_item(Style.texture("avatar"+str(i)),"Аватар %d"%(i+1))
 		avatar_select.select(Profile.avatar); identity.add_child(avatar_select)
 		var save:=Button.new(); save.text="Зберегти профіль"; save.custom_minimum_size.y=50
 		Style.button(save,Style.TEAL,Color.WHITE,20); save.pressed.connect(save_identity); identity.add_child(save)
