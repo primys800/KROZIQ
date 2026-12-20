@@ -21,6 +21,7 @@ var reviewing:=false
 var review_cells: Dictionary={}
 var review_timer: Timer
 var clock_line: Label
+var round_clock: Control
 var clue_line: Label
 var feedback: Label
 var submit_button: Button
@@ -50,10 +51,11 @@ func _ready() -> void:
 	var score_row:=HBoxContainer.new(); score_panel.add_child(score_row)
 	score_row.add_child(Style.art("avatar"+str(Profile.avatar),Vector2(55,55)))
 	score_you=Style.label("",29,Color("#087eb8")); score_you.size_flags_horizontal=Control.SIZE_EXPAND_FILL; score_row.add_child(score_you)
-	score_row.add_child(Style.label(":",26))
+	round_clock=preload("res://round_clock.gd").new(); score_row.add_child(round_clock)
 	score_bot=Style.label("",29,Color("#bb651d")); score_bot.size_flags_horizontal=Control.SIZE_EXPAND_FILL; score_row.add_child(score_bot)
 	score_row.add_child(Style.art("bot",Vector2(55,55)))
-	clock_line=Style.label("",24,Style.TEAL); stack.add_child(clock_line)
+	clock_line=Style.label("",21,Style.NAVY)
+	var turn_badge:=PanelContainer.new(); turn_badge.add_theme_stylebox_override("panel",Style.panel(Color("#fff1b2"),Color.WHITE,18)); stack.add_child(turn_badge); turn_badge.add_child(clock_line)
 	clue_line=Style.label("Натисніть на запитання",18); clue_line.custom_minimum_size.y=44
 	clue_line.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; stack.add_child(clue_line)
 	grid=GridContainer.new(); grid.columns=Model.WIDTH
@@ -62,12 +64,12 @@ func _ready() -> void:
 	feedback=Style.label("Перетягніть літери або виберіть клітинку",18)
 	feedback.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; feedback.custom_minimum_size.y=44; stack.add_child(feedback)
 	tray=Rack.new(); tray.add_theme_constant_override("separation",8); tray.alignment=BoxContainer.ALIGNMENT_CENTER; tray.custom_minimum_size.y=66; tray.mouse_filter=Control.MOUSE_FILTER_STOP; tray.tile_returned.connect(return_tile); stack.add_child(tray)
-	booster_row=HBoxContainer.new(); booster_row.add_theme_constant_override("separation",5); stack.add_child(booster_row)
+	booster_row=HBoxContainer.new(); booster_row.add_theme_constant_override("separation",5); stack.add_child(booster_row); stack.move_child(booster_row,tray.get_index())
 	var buttons:=HBoxContainer.new(); stack.add_child(buttons)
 	clear_button=Button.new(); clear_button.text="↶"; clear_button.custom_minimum_size=Vector2(62,60)
 	Style.button(clear_button); clear_button.pressed.connect(clear_drafts); buttons.add_child(clear_button)
 	submit_button=Button.new(); submit_button.text="Підтвердити хід"; submit_button.custom_minimum_size.y=60
-	submit_button.size_flags_horizontal=Control.SIZE_EXPAND_FILL; Style.button(submit_button,Style.TEAL,Color.WHITE,22)
+	submit_button.size_flags_horizontal=Control.SIZE_EXPAND_FILL; Style.button(submit_button,Style.ORANGE,Color.WHITE,22,22)
 	submit_button.pressed.connect(submit_turn); buttons.add_child(submit_button)
 	turn_timer=Timer.new(); turn_timer.wait_time=1.0; turn_timer.timeout.connect(tick); add_child(turn_timer)
 	bot_timer=Timer.new(); bot_timer.wait_time=1.0; bot_timer.one_shot=true; bot_timer.timeout.connect(bot_turn); add_child(bot_timer)
@@ -81,6 +83,7 @@ func render() -> void:
 	tray.accepts_tiles=mine
 	if not reviewing: visible_scores.assign(game.scores)
 	update_score_labels()
+	round_clock.update_time(seconds,mine)
 	clock_line.text="Перевірка ходу…" if reviewing else ("Ваш хід • %02d с"%seconds if mine else ("Матч завершено" if game.finished else "Хід бота…"))
 	for y in range(Model.HEIGHT):
 		for x in range(Model.WIDTH):
@@ -88,7 +91,7 @@ func render() -> void:
 			if game.clues.has(k):
 				var q:=Button.new()
 				var cl: Dictionary=game.clues[k]
-				q.text=str(cl.text).substr(0,7)+"…\n"+str(cl.arrow)
+				q.text=str(cl.text).substr(0,9)+"…\n"+str(cl.arrow)
 				q.custom_minimum_size=Vector2(60,44); q.size_flags_vertical=Control.SIZE_EXPAND_FILL; q.size_flags_horizontal=Control.SIZE_EXPAND_FILL; Style.button(q,Color("#d2eaf6"),Style.NAVY,11,7)
 				if not str(cl.image).is_empty():
 					q.icon=load("res://art/clues/"+str(cl.image)+".svg")
@@ -147,7 +150,7 @@ func render_boosters(mine: bool) -> void:
 		var b:=Button.new()
 		b.text="%s\n×%d"%[short_names[i],Wallet.stock[id]]
 		b.custom_minimum_size.y=72; b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-		Style.button(b,colors[i],Style.NAVY,13,10)
+		Style.button(b,Color("#f1f9ff"),Style.NAVY,13,14)
 		Style.icon_button(b,id,34)
 		b.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
 		b.vertical_icon_alignment=VERTICAL_ALIGNMENT_TOP
@@ -230,7 +233,7 @@ func clear_drafts() -> void:
 	drafts.clear(); hinted_cell=""; selected=-1; render()
 func tick() -> void:
 	if reviewing or game.player!=0 or game.finished: return
-	seconds=maxi(0,seconds-1); clock_line.text="Ваш хід • %02d с"%seconds
+	seconds=maxi(0,seconds-1); round_clock.update_time(seconds,true); clock_line.text="Ваш хід • %02d с"%seconds
 	if seconds==0: submit_turn()
 func submit_turn() -> void:
 	if reviewing or game.player!=0 or game.finished: return
@@ -350,7 +353,7 @@ func show_result() -> void:
 	players.add_child(Style.art("bot",Vector2(70,70)))
 	col.add_child(Style.label("Правильні літери: %d  •  Слова: %d"%[match_stats.correct,match_stats.words],19))
 	col.add_child(Style.label("Тренувальний матч • без рейтингу",16))
-	var again:=Button.new(); again.text="Нова гра"; again.custom_minimum_size.y=58; Style.button(again,Style.TEAL,Color.WHITE,23)
+	var again:=Button.new(); again.text="Нова гра"; again.custom_minimum_size.y=58; Style.button(again,Style.ORANGE,Color.WHITE,23,22)
 	again.pressed.connect(restart_from_result.bind(overlay)); col.add_child(again)
 	var home:=Button.new(); home.text="До меню"; home.custom_minimum_size.y=54; Style.button(home)
 	home.pressed.connect(go_home); col.add_child(home)
