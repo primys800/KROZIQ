@@ -88,9 +88,11 @@ func player_card(row: HBoxContainer,nickname: String,icon_id: String,right: bool
 	var body:=HBoxContainer.new(); card.add_child(body)
 	if not right: body.add_child(Style.art(icon_id,Vector2(53,53)))
 	var col:=VBoxContainer.new(); col.size_flags_horizontal=Control.SIZE_EXPAND_FILL; body.add_child(col)
-	var player_name:=Style.label(nickname,15); player_name.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS; col.add_child(player_name)
+	var player_name:=Style.heading(nickname,17); player_name.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS; col.add_child(player_name)
 	var score_bg:=PanelContainer.new(); score_bg.add_theme_stylebox_override("panel",Style.panel(Color("#ffedac"),Color("#ffe6a0"),11)); col.add_child(score_bg)
-	var score:=Style.label("",24,Style.NAVY); score_bg.add_child(score)
+	var score_row:=HBoxContainer.new(); score_row.alignment=BoxContainer.ALIGNMENT_CENTER; score_bg.add_child(score_row)
+	score_row.add_child(Style.art("score_star",Vector2(23,23)))
+	var score:=Style.heading("",27,Style.NAVY); score_row.add_child(score)
 	if right: body.add_child(Style.art(icon_id,Vector2(53,53)))
 	return score
 func clear_children(node: Node) -> void:
@@ -109,8 +111,8 @@ func render() -> void:
 			if game.clues.has(k):
 				var q:=Button.new()
 				var cl: Dictionary=game.clues[k]
-				q.text=short_clue(str(cl.text),str(cl.arrow))
-				q.custom_minimum_size=Vector2(56,36); q.size_flags_vertical=Control.SIZE_EXPAND_FILL; q.size_flags_horizontal=Control.SIZE_EXPAND_FILL; Style.button(q,Color("#f5fbff"),Style.NAVY,10,7)
+				q.text=short_clue(str(cl.text),str(cl.arrow)).to_upper()
+				q.custom_minimum_size=Vector2(56,36); q.size_flags_vertical=Control.SIZE_EXPAND_FILL; q.size_flags_horizontal=Control.SIZE_EXPAND_FILL; Style.button(q,Color("#f5fbff"),Style.NAVY,10,7); q.add_theme_font_override("font",Style.title_font())
 				if not str(cl.image).is_empty():
 					q.icon=load("res://art/clues/"+str(cl.image)+".svg")
 					q.text=str(cl.arrow); q.expand_icon=true
@@ -118,13 +120,13 @@ func render() -> void:
 				q.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 				q.pressed.connect(show_clue.bind(k)); grid.add_child(q); continue
 			if not game.solution.has(k):
-				var blank:=ColorRect.new(); blank.color=Color("#d1e8f2"); blank.custom_minimum_size=Vector2(56,36)
+				var blank:=ColorRect.new(); blank.color=Color("#b9e1ed"); blank.custom_minimum_size=Vector2(56,36)
 				blank.size_flags_vertical=Control.SIZE_EXPAND_FILL; blank.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 				blank.mouse_filter=Control.MOUSE_FILTER_IGNORE; grid.add_child(blank); continue
 			var c=Cell.new()
 			c.cell_id=k; c.custom_minimum_size=Vector2(56,36); c.text=""
 			c.size_flags_vertical=Control.SIZE_EXPAND_FILL; c.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-			var color: Color=Color("#d4eff8")
+			var color: Color=Color("#cbecf5")
 			if game.board.has(k):
 				var placed: Dictionary=game.board[k]
 				c.text=placed.letter; color=CONFIRMED_COLOR
@@ -142,6 +144,7 @@ func render() -> void:
 				color=Color("#90e6a5") if mark.correct else Color("#ff9696")
 				font_size=15
 			Style.button(c,color,Color.BLACK,font_size,7)
+			c.add_theme_font_override("font",Style.title_font())
 			if game.bonuses.has(k) and not game.board.has(k) and draft_id<0 and not (reviewing and review_cells.has(k)) and k!=hinted_cell:
 				c.text=""; Style.icon_button(c,"bonus_star",35)
 			c.disabled=not mine or game.board.has(k)
@@ -169,13 +172,16 @@ func render_boosters(mine: bool) -> void:
 		var id: String=Wallet.IDS[i]
 		var b:=Button.new()
 		b.text=short_names[i]
-		b.custom_minimum_size.y=70; b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-		Style.button(b,Color("#f1f9ff"),Style.NAVY,13,14)
-		Style.icon_button(b,id,38)
+		b.custom_minimum_size.y=82; b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		Style.button(b,Color("#f1f9ff"),Style.NAVY,15,18)
+		Style.icon_button(b,id,44)
 		Style.counter_badge(b,int(Wallet.stock[id]))
 		b.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
 		b.vertical_icon_alignment=VERTICAL_ALIGNMENT_TOP
 		b.disabled=not mine or booster_used or int(Wallet.stock[id])<=0
+		if b.disabled:
+			b.add_theme_stylebox_override("disabled",Style.glossy(Color("#e0edf5"),18))
+			b.add_theme_color_override("font_disabled_color",Color("#54758d"))
 		b.tooltip_text="Один бустер за хід" if booster_used else "Можна використати один бустер за хід"
 		b.pressed.connect(use_booster.bind(id)); booster_row.add_child(b)
 

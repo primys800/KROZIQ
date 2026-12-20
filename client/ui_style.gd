@@ -26,19 +26,21 @@ static func icon_button(b: Button,id: String,icon_width: int=38) -> void:
 	b.add_theme_constant_override("icon_max_width",icon_width)
 	b.add_theme_constant_override("h_separation",8)
 static func glossy(color: Color,radius: int) -> StyleBoxTexture:
-	var key: String=color.to_html()+":"+str(radius)
+	var r: int=clampi(radius,10,40)
+	var key: String=color.to_html()+":"+str(r)
 	if texture_cache.has(key): return texture_cache[key]
 	var image:=Image.new()
-	var top: String=(Color("#ffc23c") if color==ORANGE else color.lightened(0.38)).to_html(false)
-	var bottom: String=(Color("#ed7200") if color==ORANGE else color.darkened(0.10)).to_html(false)
-	var edge: String=color.darkened(0.23).to_html(false)
-	var source: String='<svg xmlns="http://www.w3.org/2000/svg" width="96" height="64"><defs><linearGradient id="g" x1="0%%" y1="0%%" x2="0%%" y2="100%%"><stop stop-color="#%s"/><stop offset="1" stop-color="#%s"/></linearGradient></defs><rect x="2" y="6" width="92" height="56" rx="%d" fill="#%s" opacity=".48"/><rect x="2" y="1" width="92" height="56" rx="%d" fill="url(#g)" stroke="#%s" stroke-width="2"/><rect x="3.5" y="2.5" width="89" height="52.5" rx="12" fill="none" stroke="#ffffff" stroke-opacity=".8" stroke-width="1.7"/><path d="M19 6h58" stroke="white" stroke-width="2" opacity=".65" stroke-linecap="round"/></svg>'%[top,bottom,radius,edge,radius,edge]
+	var top: String=(Color("#ffcb4e") if color==ORANGE else color.lightened(0.65)).to_html(false)
+	var bottom: String=(Color("#ff7909") if color==ORANGE else color.darkened(0.055)).to_html(false)
+	var edge: String=color.darkened(0.19).to_html(false)
+	var shadow: String=Color("#78b6d4").to_html(false)
+	var source: String='<svg xmlns="http://www.w3.org/2000/svg" width="160" height="100"><defs><linearGradient id="g" x1="0%%" y1="0%%" x2="0%%" y2="100%%"><stop stop-color="#%s"/><stop offset=".48" stop-color="#%s"/><stop offset="1" stop-color="#%s"/></linearGradient></defs><rect x="3" y="9" width="154" height="86" rx="%d" fill="#%s" opacity=".22"/><rect x="2" y="5" width="156" height="87" rx="%d" fill="#%s" opacity=".30"/><rect x="2" y="1" width="156" height="88" rx="%d" fill="url(#g)" stroke="#%s" stroke-width="2"/><rect x="4" y="3" width="152" height="84" rx="%d" fill="none" stroke="white" stroke-opacity=".92" stroke-width="2.8"/><path d="M49 7H111" stroke="white" stroke-width="2.2" opacity=".65" stroke-linecap="round"/></svg>'%[top,color.to_html(false),bottom,r,shadow,r,edge,r,edge,r-2]
 	if image.load_svg_from_string(source)!=OK: return StyleBoxTexture.new()
 	var s:=StyleBoxTexture.new()
 	s.texture=ImageTexture.create_from_image(image)
 	for side in [SIDE_LEFT,SIDE_RIGHT,SIDE_TOP,SIDE_BOTTOM]:
-		s.set_texture_margin(side,float(radius+3))
-		s.set_content_margin(side,4.0)
+		s.set_texture_margin(side,float(r+6))
+		s.set_content_margin(side,5.0)
 	texture_cache[key]=s
 	return s
 static func button(b: Button,color: Color=Color.WHITE,ink: Color=NAVY,font: int=22,radius: int=16) -> void:
@@ -54,6 +56,7 @@ static func button(b: Button,color: Color=Color.WHITE,ink: Color=NAVY,font: int=
 	b.add_theme_color_override("font_color",ink); b.add_theme_color_override("font_hover_color",ink)
 	b.add_theme_color_override("font_pressed_color",ink); b.add_theme_color_override("font_disabled_color",Color("#70879a"))
 	b.add_theme_font_size_override("font_size",font)
+	if font>=18: b.add_theme_font_override("font",title_font())
 static func label(value: String,size: int=22,color: Color=NAVY) -> Label:
 	var l:=Label.new()
 	l.text=value; l.add_theme_font_size_override("font_size",size); l.add_theme_color_override("font_color",color)
@@ -132,11 +135,29 @@ static func counter_badge(button: Button,count: int) -> void:
 	badge.add_child(number)
 
 static var bold_font: FontVariation
-static func heading(value: String,font_size: int=24,color: Color=NAVY) -> Label:
-	var l:=label(value,font_size,color)
+static func title_font() -> FontVariation:
 	if bold_font==null:
 		bold_font=FontVariation.new()
 		bold_font.base_font=ThemeDB.fallback_font
 		bold_font.variation_embolden=0.65
-	l.add_theme_font_override("font",bold_font)
+	return bold_font
+static func heading(value: String,font_size: int=24,color: Color=NAVY) -> Label:
+	var l:=label(value,font_size,color)
+	l.add_theme_font_override("font",title_font())
 	return l
+
+static func primary_button(value: String,icon_id: String,height: int=94) -> Button:
+	var b:=Button.new()
+	b.custom_minimum_size.y=height
+	button(b,ORANGE,Color.WHITE,30,40)
+	b.tooltip_text=value
+	var center:=CenterContainer.new()
+	b.add_child(center); center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	var row:=HBoxContainer.new(); row.mouse_filter=Control.MOUSE_FILTER_IGNORE; row.add_theme_constant_override("separation",12); center.add_child(row)
+	row.add_child(art(icon_id,Vector2(48,48)))
+	var title:=heading(value,34,Color.WHITE)
+	title.add_theme_color_override("font_shadow_color",Color("#bc570b"))
+	title.add_theme_constant_override("shadow_offset_y",2)
+	title.mouse_filter=Control.MOUSE_FILTER_IGNORE; row.add_child(title)
+	return b

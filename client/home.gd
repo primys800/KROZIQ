@@ -6,10 +6,14 @@ func _ready() -> void:
 func clear() -> void:
 	for c in stack.get_children(): stack.remove_child(c); c.queue_free()
 func action(value: String,color: Color,callback: Callable,height: int=62,enabled: bool=true,icon: String="") -> void:
-	var b:=Button.new()
-	b.text=value; b.custom_minimum_size.y=height
-	Style.button(b,color,Color.WHITE if color==Style.TEAL or color==Style.BLUE or color==Style.ORANGE else Style.NAVY,24)
-	if not icon.is_empty(): Style.icon_button(b,icon,38)
+	var b: Button
+	if color==Style.ORANGE and height>=76 and not icon.is_empty():
+		b=Style.primary_button(value,icon,height)
+	else:
+		b=Button.new()
+		b.text=value; b.custom_minimum_size.y=height
+		Style.button(b,color,Color.WHITE if color==Style.TEAL or color==Style.BLUE or color==Style.ORANGE else Style.NAVY,24)
+		if not icon.is_empty(): Style.icon_button(b,icon,38)
 	b.disabled=not enabled
 	if enabled: b.pressed.connect(callback)
 	stack.add_child(b)
@@ -27,10 +31,10 @@ func card() -> VBoxContainer:
 	return col
 func tile(parent: HBoxContainer,value: String,icon: String,callback: Callable,enabled: bool=true) -> void:
 	var b:=Button.new()
-	b.text=value; b.custom_minimum_size.y=94
+	b.text=value; b.custom_minimum_size.y=112
 	b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	Style.button(b,Color("#ecf8ff"),Style.NAVY,20,18)
-	Style.icon_button(b,icon,42)
+	Style.icon_button(b,icon,52)
 	b.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	b.vertical_icon_alignment=VERTICAL_ALIGNMENT_TOP
 	b.disabled=not enabled
@@ -39,18 +43,22 @@ func tile(parent: HBoxContainer,value: String,icon: String,callback: Callable,en
 func show_home() -> void:
 	clear()
 	space()
-	stack.add_child(Style.brand(Vector2(365,108)))
+	stack.add_child(Style.brand(Vector2(420,145)))
 	var identity:=card()
 	var header:=HBoxContainer.new(); identity.add_child(header)
-	header.add_child(Style.art("avatar"+str(Profile.avatar),Vector2(94,94)))
+	header.add_child(Style.art("avatar"+str(Profile.avatar),Vector2(120,120)))
 	var details:=VBoxContainer.new(); details.size_flags_horizontal=Control.SIZE_EXPAND_FILL; header.add_child(details)
 	var nick:=Style.heading(Profile.nickname,28); nick.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS; nick.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT; details.add_child(nick)
 	var local:=Style.label("Локальний профіль",17); local.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT; details.add_child(local)
-	var balance:=HBoxContainer.new(); details.add_child(balance)
-	balance.add_child(Style.art("coin",Vector2(30,30))); balance.add_child(Style.label(str(Wallet.coins)+" KRO",22))
-	var pencil:=Button.new(); pencil.text="✎"; pencil.custom_minimum_size=Vector2(50,48); Style.button(pencil); pencil.pressed.connect(open_profile); header.add_child(pencil)
+	var balance_panel:=PanelContainer.new(); balance_panel.size_flags_horizontal=Control.SIZE_SHRINK_BEGIN
+	var balance_skin:=Style.panel(Color("#fff2be"),Color("#ffe5a0"),14)
+	for side in [SIDE_LEFT,SIDE_TOP,SIDE_RIGHT,SIDE_BOTTOM]: balance_skin.set_content_margin(side,5)
+	balance_panel.add_theme_stylebox_override("panel",balance_skin); details.add_child(balance_panel)
+	var balance:=HBoxContainer.new(); balance_panel.add_child(balance)
+	balance.add_child(Style.art("coin",Vector2(27,27))); balance.add_child(Style.heading(str(Wallet.coins)+" KRO",22))
+	var pencil:=Button.new(); pencil.text="✎"; pencil.custom_minimum_size=Vector2(50,48); pencil.size_flags_vertical=Control.SIZE_SHRINK_BEGIN; Style.button(pencil); pencil.pressed.connect(open_profile); header.add_child(pencil)
 	space()
-	action("Грати",Style.ORANGE,show_modes,88,true,"play")
+	action("Грати",Style.ORANGE,show_modes,108,true,"play")
 	var row1:=HBoxContainer.new(); stack.add_child(row1)
 	tile(row1,"Рейтинг","trophy",show_rank)
 	tile(row1,"Друзі","friends",show_friends)
@@ -110,7 +118,7 @@ func show_modes() -> void:
 		button.size_flags_horizontal=Control.SIZE_EXPAND_FILL; button.custom_minimum_size.y=51
 		Style.button(button,Style.ORANGE if i==selected_level else Color("#e0edf8"),Color.WHITE if i==selected_level else Style.NAVY,18,20)
 		button.pressed.connect(choose_level.bind(i)); row.add_child(button)
-	action("Почати гру",Style.ORANGE,start_bot.bind(selected_level),80,true,"play")
+	action("Почати гру",Style.ORANGE,start_bot.bind(selected_level),94,true,"play")
 	space(); version()
 func show_difficulty() -> void:
 	show_modes()

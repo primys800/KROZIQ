@@ -35,6 +35,9 @@ func run() -> void:
 	home.show_active(); await capture("08-active")
 	home.show_settings(); await capture("09-settings")
 	home.queue_free(); await process_frame
+	var wallet=get_root().get_node("Wallet")
+	var previous_stock: Dictionary=wallet.stock.duplicate()
+	wallet.stock={"hint":3,"time":5,"replace":2,"super":1}
 	var game=load("res://Offline.tscn").instantiate()
 	get_root().add_child(game); await capture("10-game")
 	game.confirm_exit(); await capture("11-exit")
@@ -45,6 +48,7 @@ func run() -> void:
 	shop.show_tab(2); await capture("14-coins")
 	shop.show_shortage(9999); await capture("15-shortage")
 	shop.queue_free(); await process_frame
+	wallet.stock=previous_stock
 	var profile=load("res://Profile.tscn").instantiate()
 	get_root().add_child(profile); await capture("16-profile")
 	profile.show_tab(1); await capture("17-history")
