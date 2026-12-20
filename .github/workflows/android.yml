@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/android.yml'
       - 'client/icon.webp'
+      - 'client/export_presets.cfg'
 permissions:
   contents: read
 concurrency:

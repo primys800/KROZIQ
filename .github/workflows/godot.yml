@@ -26,3 +26,11 @@ jobs:
           ! grep -E 'SCRIPT ERROR|Parse Error|Failed to load script|^ERROR:' /tmp/import.log
           "$engine" --headless --path client --quit-after 60 2>&1 | tee /tmp/run.log
           ! grep -E 'SCRIPT ERROR|Parse Error|Failed to load script|^ERROR:' /tmp/run.log
+      - name: Offline game tests and scene smoke test
+        run: |
+          set -o pipefail
+          engine=/tmp/godot/Godot_v4.4.1-stable_linux.x86_64
+          "$engine" --headless --path client --script res://tests/offline_test.gd 2>&1 | tee /tmp/offline-test.log
+          if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/offline-test.log; then exit 1; fi
+          "$engine" --headless --path client res://Offline.tscn --quit-after 60 2>&1 | tee /tmp/offline-scene.log
+          if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/offline-scene.log; then exit 1; fi

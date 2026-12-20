@@ -41,6 +41,7 @@ func _ready() -> void:
 	logo.add_theme_font_size_override("font_size",34)
 	logo.add_theme_color_override("font_color",Color("14365a"))
 	root.add_child(logo)
+	add_button("← Головне меню",_go_home)
 	message = Label.new()
 	message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	message.add_theme_color_override("font_color",Color("14365a"))
@@ -214,3 +215,6 @@ func _uuid() -> String:
 
 func _timestamp(value: String) -> int:
 	return Time.get_unix_time_from_datetime_string(value.substr(0,19))
+
+func _go_home() -> void:
+	if not busy: get_tree().change_scene_to_file("res://Home.tscn")

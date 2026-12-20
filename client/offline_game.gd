@@ -1,0 +1,104 @@
+extends RefCounted
+const WIDTH := 8
+const HEIGHT := 10
+const ENTRIES := [
+	["ЛИМОН",1,1,0,1,"Кислий цитрус"],
+	["ЛИСА",1,1,1,0,"Руда хижачка"],
+	["НІЖ",1,5,1,0,"Прилад для різання"],
+	["АРКА",4,1,0,1,"Дугоподібний отвір"],
+	["АНАНАС",4,4,1,0,"Тропічний фрукт"],
+	["АУРА",6,4,0,1,"Особлива атмосфера"],
+	["СЛОН",9,4,0,1,"Тварина з хоботом"]
+]
+var solution: Dictionary={}
+var clues: Dictionary={}
+var words: Array=[]
+var board: Dictionary={}
+var bonuses: Array=[]
+var hand: Array=[]
+var scores: Array[int]=[0,0]
+var player:=0
+var finished:=false
+var difficulty:=1
+var rng:=RandomNumberGenerator.new()
+
+func start(level: int=1, seed_value: int=-1) -> void:
+	difficulty=clampi(level,0,2)
+	if seed_value<0: rng.randomize()
+	else: rng.seed=seed_value
+	solution.clear(); clues.clear(); words.clear(); board.clear(); bonuses.clear()
+	scores=[0,0]; player=0; finished=false
+	for e in ENTRIES:
+		var word: String=e[0]
+		var y: int=e[1]
+		var x: int=e[2]
+		var dy: int=e[3]
+		var dx: int=e[4]
+		clues[cell(y-dy,x-dx)]={"text":e[5],"arrow":"↓" if dy==1 else "→"}
+		var cells: Array=[]
+		for i in range(word.length()):
+			var k: String=cell(y+dy*i,x+dx*i)
+			assert(not solution.has(k) or solution[k]==word[i])
+			solution[k]=word[i]; cells.append(k)
+		words.append(cells)
+	var available: Array=solution.keys()
+	for _i in range(3):
+		bonuses.append(available.pop_at(rng.randi_range(0,available.size()-1)))
+	deal()
+
+func cell(y: int,x: int) -> String:
+	return "%d:%d"%[y,x]
+
+func deal() -> void:
+	var available: Array=[]
+	for k in solution:
+		if not board.has(k): available.append(solution[k])
+	hand.clear()
+	for _i in range(mini(5,available.size())):
+		hand.append(available.pop_at(rng.randi_range(0,available.size()-1)))
+
+func complete(word: Array,state: Dictionary) -> bool:
+	for k in word:
+		if not state.has(k): return false
+	return true
+
+func submit(placements: Dictionary) -> Dictionary:
+	if finished or placements.size()>hand.size(): return {"ok":false}
+	var seen: Array=[]
+	for i in placements:
+		var k: String=str(placements[i])
+		if not i is int or i<0 or i>=hand.size() or not solution.has(k) or board.has(k) or seen.has(k): return {"ok":false}
+		seen.append(k)
+	var before: Dictionary=board.duplicate()
+	var points:=0
+	var correct:=0
+	var completed:=0
+	for i in placements:
+		var k: String=str(placements[i])
+		if hand[i]==solution[k]:
+			board[k]={"letter":hand[i],"player":player}
+			points+=2 if bonuses.has(k) else 1
+			correct+=1
+	for w in words:
+		if complete(w,board) and not complete(w,before):
+			points+=w.size(); completed+=1
+	scores[player]+=points
+	finished=board.size()==solution.size()
+	if finished: hand.clear()
+	else:
+		player=1-player; deal()
+	return {"ok":true,"points":points,"correct":correct,"words":completed}
+
+func bot_move() -> Dictionary:
+	if player!=1 or finished: return {"ok":false}
+	var limit: int=[1,3,5][difficulty]
+	var planned: Dictionary={}
+	var used: Array=[]
+	for i in range(mini(limit,hand.size())):
+		var candidates: Array=[]
+		for k in solution:
+			if not board.has(k) and not used.has(k) and solution[k]==hand[i]: candidates.append(k)
+		if not candidates.is_empty():
+			var target: String=candidates[rng.randi_range(0,candidates.size()-1)]
+			planned[i]=target; used.append(target)
+	return submit(planned)

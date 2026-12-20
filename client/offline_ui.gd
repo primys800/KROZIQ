@@ -1,0 +1,138 @@
+extends Control
+const Style=preload("res://ui_style.gd")
+const Model=preload("res://offline_game.gd")
+const Tile=preload("res://tile.gd")
+const Cell=preload("res://cell.gd")
+var difficulty:=1
+var game=Model.new()
+var stack: VBoxContainer
+var grid: GridContainer
+var tray: HBoxContainer
+var score_line: Label
+var clock_line: Label
+var clue_line: Label
+var feedback: Label
+var submit_button: Button
+var clear_button: Button
+var drafts: Dictionary={}
+var selected: int=-1
+var seconds:=60
+var turn_timer: Timer
+var bot_timer: Timer
+func _ready() -> void:
+	game.start(difficulty); stack=Style.layout(self)
+	var top:=HBoxContainer.new(); stack.add_child(top)
+	var back:=Button.new(); back.text="←"; back.custom_minimum_size=Vector2(54,48); Style.button(back); back.pressed.connect(go_home); top.add_child(back)
+	var name_label:=Style.label("KROZIQ • БОТ",25)
+	name_label.size_flags_horizontal=Control.SIZE_EXPAND_FILL; top.add_child(name_label)
+	score_line=Style.label("",26); stack.add_child(score_line)
+	clock_line=Style.label("",24,Style.TEAL); stack.add_child(clock_line)
+	clue_line=Style.label("Натисніть на запитання",18); clue_line.custom_minimum_size.y=44
+	clue_line.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; stack.add_child(clue_line)
+	grid=GridContainer.new(); grid.columns=Model.WIDTH
+	grid.add_theme_constant_override("h_separation",3); grid.add_theme_constant_override("v_separation",3); stack.add_child(grid)
+	feedback=Style.label("Перетягніть літери або виберіть клітинку",18)
+	feedback.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; feedback.custom_minimum_size.y=44; stack.add_child(feedback)
+	tray=HBoxContainer.new(); tray.add_theme_constant_override("separation",8); tray.alignment=BoxContainer.ALIGNMENT_CENTER; stack.add_child(tray)
+	var buttons:=HBoxContainer.new(); stack.add_child(buttons)
+	clear_button=Button.new(); clear_button.text="↶"; clear_button.custom_minimum_size=Vector2(62,60)
+	Style.button(clear_button); clear_button.pressed.connect(clear_drafts); buttons.add_child(clear_button)
+	submit_button=Button.new(); submit_button.text="Підтвердити хід"; submit_button.custom_minimum_size.y=60
+	submit_button.size_flags_horizontal=Control.SIZE_EXPAND_FILL; Style.button(submit_button,Style.TEAL,Color.WHITE,22)
+	submit_button.pressed.connect(submit_turn); buttons.add_child(submit_button)
+	turn_timer=Timer.new(); turn_timer.wait_time=1.0; turn_timer.timeout.connect(tick); add_child(turn_timer)
+	bot_timer=Timer.new(); bot_timer.wait_time=1.0; bot_timer.one_shot=true; bot_timer.timeout.connect(bot_turn); add_child(bot_timer)
+	turn_timer.start(); render()
+func clear_children(node: Node) -> void:
+	for c in node.get_children(): node.remove_child(c); c.queue_free()
+func render() -> void:
+	clear_children(grid); clear_children(tray)
+	var mine: bool=game.player==0 and not game.finished
+	score_line.text="Ви  %d    :    %d  Бот"%[game.scores[0],game.scores[1]]
+	clock_line.text="Ваш хід • %02d с"%seconds if mine else ("Матч завершено" if game.finished else "Хід бота…")
+	for y in range(Model.HEIGHT):
+		for x in range(Model.WIDTH):
+			var k: String=game.cell(y,x)
+			if game.clues.has(k):
+				var q:=Button.new()
+				var cl: Dictionary=game.clues[k]
+				q.text=str(cl.text).substr(0,7)+"…\n"+str(cl.arrow)
+				q.custom_minimum_size=Vector2(60,48); Style.button(q,Color("#d2eaf6"),Style.NAVY,11,7)
+				q.pressed.connect(show_clue.bind(k)); grid.add_child(q); continue
+			if not game.solution.has(k):
+				var blank:=ColorRect.new(); blank.color=Color("#c1ddec"); blank.custom_minimum_size=Vector2(60,48)
+				blank.mouse_filter=Control.MOUSE_FILTER_IGNORE; grid.add_child(blank); continue
+			var c=Cell.new()
+			c.cell_id=k; c.custom_minimum_size=Vector2(60,48); c.text=""
+			var color: Color=Color.WHITE
+			if game.board.has(k):
+				var placed: Dictionary=game.board[k]
+				c.text=placed.letter; color=Color("#a7dcf8") if placed.player==0 else Color("#ffcc8f")
+			elif game.bonuses.has(k):
+				c.text="×2"; color=Color("#ffda75")
+			for i in drafts:
+				if drafts[i]==k: c.text=game.hand[int(i)]; color=Color("#b5eddf")
+			Style.button(c,color,Style.NAVY,23,7)
+			c.disabled=not mine or game.board.has(k)
+			if c.disabled:
+				c.add_theme_stylebox_override("disabled",Style.panel(color,color.darkened(0.15),7))
+				c.add_theme_color_override("font_disabled_color",Style.NAVY)
+			c.tile_dropped.connect(place); c.pressed.connect(cell_clicked.bind(k)); grid.add_child(c)
+	if mine:
+		for i in range(game.hand.size()):
+			var b=Tile.new()
+			b.tile_index=i; b.text=game.hand[i]; b.custom_minimum_size=Vector2(76,66)
+			Style.button(b,Style.GOLD if selected==i else Color.WHITE,Style.NAVY,32,12)
+			if drafts.has(i): b.modulate=Color(0.7,0.78,0.8)
+			b.pressed.connect(select_tile.bind(i)); tray.add_child(b)
+	else:
+		var waiting:=Style.label("Гра завершена" if game.finished else "Суперник обирає літери…",20)
+		waiting.custom_minimum_size.y=66; tray.add_child(waiting)
+	submit_button.disabled=not mine; clear_button.disabled=not mine
+func show_clue(k: String) -> void:
+	var cl: Dictionary=game.clues[k]
+	clue_line.text=str(cl.text)+"  "+str(cl.arrow)
+func select_tile(i: int) -> void:
+	selected=i; render()
+func cell_clicked(k: String) -> void:
+	if selected>=0: place(k,selected)
+	else:
+		for i in drafts.keys():
+			if drafts[i]==k: drafts.erase(i); render(); return
+func place(k: String,i: int) -> void:
+	if game.player!=0 or game.finished or not game.solution.has(k) or game.board.has(k) or i<0 or i>=game.hand.size(): return
+	for old in drafts.keys():
+		if drafts[old]==k: drafts.erase(old)
+	drafts[i]=k; selected=-1; render()
+func clear_drafts() -> void:
+	drafts.clear(); selected=-1; render()
+func tick() -> void:
+	if game.player!=0 or game.finished: return
+	seconds=maxi(0,seconds-1); clock_line.text="Ваш хід • %02d с"%seconds
+	if seconds==0: drafts.clear(); submit_turn()
+func submit_turn() -> void:
+	if game.player!=0 or game.finished: return
+	var result: Dictionary=game.submit(drafts)
+	if not result.ok: return
+	drafts.clear(); selected=-1
+	feedback.text="Ви: +%d балів • %d літер • %d слів"%[result.points,result.correct,result.words]
+	if game.finished: show_result()
+	else: bot_timer.start()
+	render()
+func bot_turn() -> void:
+	var result: Dictionary=game.bot_move()
+	if not result.ok: return
+	feedback.text="Бот: +%d балів • %d слів"%[result.points,result.words]; seconds=60
+	if game.finished: show_result()
+	render()
+func show_result() -> void:
+	turn_timer.stop()
+	var headline: String="Перемога!" if game.scores[0]>game.scores[1] else ("Нічия!" if game.scores[0]==game.scores[1] else "Переміг бот")
+	var dialog:=ConfirmationDialog.new()
+	dialog.title=headline; dialog.dialog_text="%d : %d\nТренувальна гра не впливає на рейтинг."%[game.scores[0],game.scores[1]]
+	dialog.ok_button_text="Нова гра"; dialog.cancel_button_text="До меню"
+	dialog.confirmed.connect(restart); dialog.canceled.connect(go_home); add_child(dialog); dialog.popup_centered(Vector2i(390,220))
+func restart() -> void:
+	game.start(difficulty); drafts.clear(); selected=-1; seconds=60; feedback.text="Нова тренувальна гра"; turn_timer.start(); render()
+func go_home() -> void:
+	get_tree().change_scene_to_file("res://Home.tscn")
