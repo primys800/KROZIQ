@@ -74,6 +74,7 @@ func submit(placements: Dictionary) -> Dictionary:
 	var correct:=0
 	var completed:=0
 	var word_bonus:=0
+	var word_awards: Array=[]
 	var review: Dictionary={}
 	var actor: int=player
 	for i in placements:
@@ -88,12 +89,16 @@ func submit(placements: Dictionary) -> Dictionary:
 	for w in words:
 		if complete(w,board) and not complete(w,before):
 			points+=w.size(); word_bonus+=w.size(); completed+=1
+			for k in w:
+				if not before.has(k):
+					word_awards.append({"cell":k,"points":w.size()})
+					break
 	scores[player]+=points
 	finished=board.size()==solution.size()
 	if finished: hand.clear()
 	else:
 		player=1-player; deal()
-	return {"ok":true,"points":points,"correct":correct,"words":completed,"word_bonus":word_bonus,"review":review,"actor":actor}
+	return {"ok":true,"points":points,"correct":correct,"words":completed,"word_bonus":word_bonus,"word_awards":word_awards,"review":review,"actor":actor}
 
 func bot_move() -> Dictionary:
 	if player!=1 or finished: return {"ok":false}

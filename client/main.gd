@@ -160,9 +160,9 @@ func _render() -> void:
 			if clue_map.has(k): c.text=clue_map[k]; c.add_theme_font_size_override("font_size",10); c.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS; c.tooltip_text=clue_map[k]
 			elif snapshot.board.has(k):
 				c.text=snapshot.board[k].letter
-				c.add_theme_color_override("font_disabled_color", Color("234c70"))
+				c.add_theme_color_override("font_disabled_color", Color.BLACK)
 				var filled := StyleBoxFlat.new()
-				filled.bg_color=Color("b6dff4") if snapshot.board[k].player==snapshot.p1 else Color("ffd4a5")
+				filled.bg_color=Color("#f6f9fb")
 				filled.set_corner_radius_all(6)
 				c.add_theme_stylebox_override("disabled",filled)
 			elif snapshot.cells.has(k):
@@ -179,11 +179,15 @@ func _render() -> void:
 					c.add_theme_stylebox_override("normal",Style.panel(draft_color,draft_color.darkened(0.15),7))
 					c.add_theme_color_override("font_color",Style.NAVY)
 			else: c.modulate=Color("8da9bc")
-			c.tile_dropped.connect(_place); c.pressed.connect(_click_cell.bind(k)); grid.add_child(c)
+			c.tile_dropped.connect(_place); c.pressed.connect(_click_cell.bind(k)); c.drag_cancelled.connect(_cancel_drag); grid.add_child(c)
 	for i in Drafts.available(drafts,snapshot.tiles.size()):
 		var b=Tile.new(); b.tile_index=i; b.text=snapshot.tiles[i]; b.custom_minimum_size=Vector2(70,52); b.add_theme_font_size_override("font_size",28)
-		b.disabled=not mine or not retry_id.is_empty(); b.pressed.connect(_choose.bind(i)); tray.add_child(b)
+		b.disabled=not mine or not retry_id.is_empty(); b.pressed.connect(_choose.bind(i)); b.drag_cancelled.connect(_cancel_drag); tray.add_child(b)
 	confirm.disabled=not mine
+
+func _cancel_drag() -> void:
+	chosen=-1
+	_render.call_deferred()
 
 func _choose(i: int) -> void:
 	if busy or not retry_id.is_empty(): return

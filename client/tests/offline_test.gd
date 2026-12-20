@@ -51,4 +51,15 @@ func test_drafts_and_review() -> void:
 	check(r.ok and r.review[target].correct and r.review[target].points==2,"correct double letter review")
 	check(not r.review[other].correct and r.review[other].points==0 and not g.board.has(other),"wrong red review data")
 	check(r.points==2 and r.word_bonus==0,"review points")
+	var word_game=Model.new(); word_game.start(0,42)
+	var word: Array=word_game.words[0]
+	var last: String=word.back()
+	for k in word.slice(0,word.size()-1): word_game.board[k]={"letter":word_game.solution[k],"player":0}
+	word_game.hand=[word_game.solution[last]]
+	var award: Dictionary=word_game.submit({0:last})
+	var animated_sum:=0
+	for mark in award.review.values(): animated_sum+=int(mark.points)
+	for w in award.word_awards: animated_sum+=int(w.points)
+	check(award.word_bonus==word.size() and award.word_awards.size()==1,"word flight award")
+	check(animated_sum==award.points,"animated points equal awarded points")
 	print("Draft movement, rack and per-cell review tests passed")

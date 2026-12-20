@@ -5,7 +5,13 @@ const Tile=preload("res://tile.gd")
 const Cell=preload("res://cell.gd")
 const Drafts=preload("res://drafts.gd")
 const Rack=preload("res://rack.gd")
-const REVIEW_SECONDS:=1.8
+const REVIEW_SECONDS:=2.0
+const CONFIRMED_COLOR:=Color("#f6f9fb")
+var review_actor:=0
+var visible_scores: Array[int]=[0,0]
+var score_you: Label
+var score_bot: Label
+var cell_nodes: Dictionary={}
 var difficulty:=1
 var game=Model.new()
 var stack: VBoxContainer
@@ -14,7 +20,6 @@ var tray: HBoxContainer
 var reviewing:=false
 var review_cells: Dictionary={}
 var review_timer: Timer
-var score_line: Label
 var clock_line: Label
 var clue_line: Label
 var feedback: Label
@@ -31,7 +36,11 @@ func _ready() -> void:
 	var back:=Button.new(); back.text="←"; back.custom_minimum_size=Vector2(54,48); Style.button(back); back.pressed.connect(go_home); top.add_child(back)
 	var name_label:=Style.label("KROZIQ • БОТ",25)
 	name_label.size_flags_horizontal=Control.SIZE_EXPAND_FILL; top.add_child(name_label)
-	score_line=Style.label("",26); stack.add_child(score_line)
+	var score_row:=HBoxContainer.new()
+	stack.add_child(score_row)
+	score_you=Style.label("",26); score_you.size_flags_horizontal=Control.SIZE_EXPAND_FILL; score_row.add_child(score_you)
+	score_row.add_child(Style.label(":",26))
+	score_bot=Style.label("",26); score_bot.size_flags_horizontal=Control.SIZE_EXPAND_FILL; score_row.add_child(score_bot)
 	clock_line=Style.label("",24,Style.TEAL); stack.add_child(clock_line)
 	clue_line=Style.label("Натисніть на запитання",18); clue_line.custom_minimum_size.y=44
 	clue_line.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; stack.add_child(clue_line)
@@ -53,10 +62,11 @@ func _ready() -> void:
 func clear_children(node: Node) -> void:
 	for c in node.get_children(): node.remove_child(c); c.queue_free()
 func render() -> void:
-	clear_children(grid); clear_children(tray)
+	clear_children(grid); clear_children(tray); cell_nodes.clear()
 	var mine: bool=game.player==0 and not game.finished and not reviewing
 	tray.accepts_tiles=mine
-	score_line.text="Ви  %d    :    %d  Бот"%[game.scores[0],game.scores[1]]
+	if not reviewing: visible_scores.assign(game.scores)
+	update_score_labels()
 	clock_line.text="Перевірка ходу…" if reviewing else ("Ваш хід • %02d с"%seconds if mine else ("Матч завершено" if game.finished else "Хід бота…"))
 	for y in range(Model.HEIGHT):
 		for x in range(Model.WIDTH):
@@ -75,7 +85,7 @@ func render() -> void:
 			var color: Color=Color.WHITE
 			if game.board.has(k):
 				var placed: Dictionary=game.board[k]
-				c.text=placed.letter; color=Color("#a7dcf8") if placed.player==0 else Color("#ffcc8f")
+				c.text=placed.letter; color=CONFIRMED_COLOR
 			elif game.bonuses.has(k):
 				c.text="×2"; color=Color("#ffda75")
 			var draft_id: int=Drafts.index_at(drafts,k)
@@ -88,22 +98,34 @@ func render() -> void:
 				c.text="%s\n%s"%[mark.letter,("+%d"%int(mark.points)) if mark.correct else "×"]
 				color=Color("#90e6a5") if mark.correct else Color("#ff9696")
 				font_size=15
-			Style.button(c,color,Style.NAVY,font_size,7)
+			Style.button(c,color,Color.BLACK,font_size,7)
 			c.disabled=not mine or game.board.has(k)
 			if c.disabled:
 				c.add_theme_stylebox_override("disabled",Style.panel(color,color.darkened(0.15),7))
-				c.add_theme_color_override("font_disabled_color",Style.NAVY)
-			c.tile_dropped.connect(place); c.pressed.connect(cell_clicked.bind(k)); grid.add_child(c)
+				c.add_theme_color_override("font_disabled_color",Color.BLACK)
+			c.tile_dropped.connect(place); c.pressed.connect(cell_clicked.bind(k)); c.drag_cancelled.connect(cancel_drag); grid.add_child(c)
+			cell_nodes[k]=c
 	if mine:
 		for i in Drafts.available(drafts,game.hand.size()):
 			var b=Tile.new()
 			b.tile_index=i; b.text=game.hand[i]; b.custom_minimum_size=Vector2(76,66)
 			Style.button(b,Style.GOLD if selected==i else Color.WHITE,Style.NAVY,32,12)
-			b.pressed.connect(select_tile.bind(i)); tray.add_child(b)
+			b.pressed.connect(select_tile.bind(i)); b.drag_cancelled.connect(cancel_drag); tray.add_child(b)
 	else:
 		var waiting:=Style.label("Результат ходу" if reviewing else ("Гра завершена" if game.finished else "Суперник обирає літери…"),20)
 		waiting.custom_minimum_size.y=66; tray.add_child(waiting)
 	submit_button.disabled=not mine; clear_button.disabled=not mine
+func update_score_labels() -> void:
+	score_you.text="Ви  %d"%visible_scores[0]
+	score_bot.text="%d  Бот"%visible_scores[1]
+
+func cancel_drag() -> void:
+	# Invalid drops do not change the draft map. Rebuild after the drag ends
+	# to clear the native touch button's stuck pressed/hover state.
+	if reviewing or game.finished: return
+	selected=-1
+	render.call_deferred()
+
 func show_clue(k: String) -> void:
 	var cl: Dictionary=game.clues[k]
 	clue_line.text=str(cl.text)+"  "+str(cl.arrow)
@@ -145,14 +167,58 @@ func bot_turn() -> void:
 func begin_review(result: Dictionary) -> void:
 	turn_timer.stop()
 	reviewing=true; review_cells=result.review
+	review_actor=int(result.actor)
+	visible_scores.assign(game.scores)
+	visible_scores[review_actor]-=int(result.points)
 	var who: String="Ви" if result.actor==0 else "Бот"
 	var wrong: int=review_cells.size()-int(result.correct)
 	feedback.text="%s: +%d • помилки: %d"%[who,result.points,wrong]
 	if int(result.word_bonus)>0: feedback.text+=" • за слова +%d"%int(result.word_bonus)
 	render()
+	animate_review.call_deferred(result)
 	review_timer.start()
+func animate_review(result: Dictionary) -> void:
+	await get_tree().process_frame
+	if not reviewing: return
+	var awards: Array=[]
+	for k in review_cells:
+		var mark: Dictionary=review_cells[k]
+		if mark.correct: awards.append({"cell":k,"points":int(mark.points)})
+	for w in result.get("word_awards",[]): awards.append(w)
+	var count: int=awards.size()
+	if count==0: return
+	var interval: float=minf(0.15,0.65/maxi(1,count-1))
+	for i in range(count):
+		var award: Dictionary=awards[i]
+		var k: String=award.cell
+		if not cell_nodes.has(k): continue
+		var target: Label=score_you if review_actor==0 else score_bot
+		var origin: Vector2=cell_nodes[k].get_global_rect().get_center()-global_position
+		var destination: Vector2=target.get_global_rect().get_center()-global_position
+		var points: int=int(award.points)
+		var pop:=Style.label("+%d"%points,26,Color("#136c3a"))
+		pop.add_theme_color_override("font_outline_color",Color.WHITE)
+		pop.add_theme_constant_override("outline_size",6)
+		pop.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		pop.z_index=20; pop.custom_minimum_size=Vector2(68,36)
+		add_child(pop); pop.size=Vector2(68,36); pop.position=origin-pop.size*0.5
+		pop.modulate.a=0.0
+		var flight:=create_tween()
+		flight.tween_interval(0.32+i*interval)
+		flight.tween_callback(show_flight.bind(pop))
+		flight.tween_property(pop,"position",destination-pop.size*0.5,0.66).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+		flight.parallel().tween_property(pop,"scale",Vector2(0.65,0.65),0.66)
+		flight.tween_callback(credit_points.bind(review_actor,points))
+		flight.tween_callback(pop.queue_free)
+func show_flight(pop: Label) -> void:
+	pop.modulate.a=1.0
+func credit_points(actor: int,points: int) -> void:
+	if not reviewing: return
+	visible_scores[actor]+=points
+	update_score_labels()
 func finish_review() -> void:
 	reviewing=false; review_cells.clear()
+	visible_scores.assign(game.scores)
 	if game.finished: show_result()
 	elif game.player==1: bot_timer.start()
 	else:
