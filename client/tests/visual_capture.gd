@@ -1,6 +1,6 @@
 extends SceneTree
 const DIR="res://../visual-previews"
-const PRIMARY=["01-home","02-modes","10-game","12-shop"]
+const PRIMARY=["01-home","02-modes","10-game","12-shop","09-settings","19-purchase","20-result","13-packs"]
 var samples: Dictionary={}
 var failed:=false
 func _initialize() -> void:
@@ -69,9 +69,9 @@ func run() -> void:
 	get_root().add_child(room); await capture("18-room")
 	room.queue_free(); await process_frame
 	if samples.size()==PRIMARY.size():
-		var sheet:=Image.create(480,960,false,Image.FORMAT_RGB8)
+		var sheet:=Image.create(960,960,false,Image.FORMAT_RGB8)
 		for i in range(PRIMARY.size()):
-			sheet.blit_rect(samples[PRIMARY[i]],Rect2i(0,0,240,480),Vector2i((i%2)*240,(i/2)*480))
+			sheet.blit_rect(samples[PRIMARY[i]],Rect2i(0,0,240,480),Vector2i((i%4)*240,(i/4)*480))
 		var encoded: String=Marshalls.raw_to_base64(sheet.save_jpg_to_buffer(0.72))
 		for offset in range(0,encoded.length(),1800): print("KROZIQ_PREVIEW:"+encoded.substr(offset,1800))
 	print("Rendered 20 visual previews")

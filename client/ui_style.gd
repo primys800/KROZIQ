@@ -167,3 +167,21 @@ static func primary_button(value: String,icon_id: String,height: int=94) -> Butt
 	title.add_theme_constant_override("shadow_offset_y",2)
 	title.mouse_filter=Control.MOUSE_FILTER_IGNORE; row.add_child(title)
 	return b
+
+static var cell_cache: Dictionary={}
+static func cell_skin(tint: Color,clue: bool=false) -> StyleBoxFlat:
+	var key:=tint.to_html()+str(clue)
+	if cell_cache.has(key): return cell_cache[key]
+	var skin:=StyleBoxFlat.new()
+	skin.bg_color=tint
+	skin.border_color=Color("#9dcedf") if not clue else Color("#ffffff")
+	if tint==Color("#ffda75"): skin.border_color=Color("#e7b83c")
+	elif tint!=Color("#cbecf5") and not clue: skin.border_color=tint.darkened(0.14)
+	skin.set_border_width_all(1)
+	skin.border_width_bottom=3
+	skin.set_corner_radius_all(7)
+	skin.shadow_color=Color(0.15,0.44,0.58,0.12)
+	skin.shadow_size=2; skin.shadow_offset=Vector2(0,1)
+	for side in [SIDE_LEFT,SIDE_TOP,SIDE_RIGHT,SIDE_BOTTOM]: skin.set_content_margin(side,2)
+	cell_cache[key]=skin
+	return skin

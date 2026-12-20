@@ -45,8 +45,12 @@ func _ready() -> void:
 	stack.add_theme_constant_override("separation",5)
 	var top:=HBoxContainer.new(); stack.add_child(top)
 	var back:=Button.new(); back.text="←"; back.custom_minimum_size=Vector2(54,48); Style.button(back); back.pressed.connect(confirm_exit); top.add_child(back)
-	var name_label:=Style.label("KROZIQ • БОТ",25)
+	var name_label:=Style.heading("KROZIQ • БОТ",25)
 	name_label.size_flags_horizontal=Control.SIZE_EXPAND_FILL; top.add_child(name_label)
+	var coin_panel:=PanelContainer.new(); coin_panel.custom_minimum_size.x=54; coin_panel.add_theme_stylebox_override("panel",Style.panel(Color("#fff1bf"),Color.WHITE,14)); top.add_child(coin_panel)
+	var coin_row:=HBoxContainer.new(); coin_panel.add_child(coin_row)
+	coin_row.add_child(Style.art("coin",Vector2(25,25)))
+	var coin_balance:=Style.heading(str(Wallet.coins),17); coin_row.add_child(coin_balance)
 	var score_row:=HBoxContainer.new(); stack.add_child(score_row)
 	score_you=player_card(score_row,profile_name,"avatar"+str(Profile.avatar),false)
 	round_clock=preload("res://round_clock.gd").new(); score_row.add_child(round_clock)
@@ -65,7 +69,7 @@ func _ready() -> void:
 	clear_button=Button.new(); clear_button.text="↶"; clear_button.custom_minimum_size=Vector2(46,60)
 	Style.button(clear_button,Color.WHITE,Style.NAVY,24,14); clear_button.pressed.connect(clear_drafts); buttons.add_child(clear_button)
 	var rack_panel:=PanelContainer.new(); rack_panel.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	var rack_skin:=Style.panel(Color("#bcf0f2"),Color.WHITE,18)
+	var rack_skin:=Style.panel(Color("#a8e5e9"),Color.WHITE,18)
 	for side in [SIDE_LEFT,SIDE_TOP,SIDE_RIGHT,SIDE_BOTTOM]: rack_skin.set_content_margin(side,4)
 	rack_panel.add_theme_stylebox_override("panel",rack_skin); buttons.add_child(rack_panel)
 	tray=Rack.new(); tray.add_theme_constant_override("separation",4); tray.alignment=BoxContainer.ALIGNMENT_CENTER
@@ -113,6 +117,10 @@ func render() -> void:
 				var cl: Dictionary=game.clues[k]
 				q.text=short_clue(str(cl.text),str(cl.arrow)).to_upper()
 				q.custom_minimum_size=Vector2(56,36); q.size_flags_vertical=Control.SIZE_EXPAND_FILL; q.size_flags_horizontal=Control.SIZE_EXPAND_FILL; Style.button(q,Color("#f5fbff"),Style.NAVY,10,7); q.add_theme_font_override("font",Style.title_font())
+				q.add_theme_stylebox_override("normal",Style.cell_skin(Color("#f5fbff"),true))
+				q.add_theme_stylebox_override("hover",Style.cell_skin(Color("#def6ff"),true))
+				q.add_theme_stylebox_override("pressed",Style.cell_skin(Color("#b6e7ff"),true))
+				q.tooltip_text=str(cl.text)
 				if not str(cl.image).is_empty():
 					q.icon=load("res://art/clues/"+str(cl.image)+".svg")
 					q.text=str(cl.arrow); q.expand_icon=true
@@ -145,11 +153,14 @@ func render() -> void:
 				font_size=15
 			Style.button(c,color,Color.BLACK,font_size,7)
 			c.add_theme_font_override("font",Style.title_font())
+			c.add_theme_stylebox_override("normal",Style.cell_skin(color))
+			c.add_theme_stylebox_override("hover",Style.cell_skin(color.lightened(0.12)))
+			c.add_theme_stylebox_override("pressed",Style.cell_skin(color.darkened(0.07)))
 			if game.bonuses.has(k) and not game.board.has(k) and draft_id<0 and not (reviewing and review_cells.has(k)) and k!=hinted_cell:
 				c.text=""; Style.icon_button(c,"bonus_star",40); c.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
 			c.disabled=not mine or game.board.has(k)
 			if c.disabled:
-				c.add_theme_stylebox_override("disabled",Style.panel(color,color.darkened(0.15),7))
+				c.add_theme_stylebox_override("disabled",Style.cell_skin(color))
 				c.add_theme_color_override("font_disabled_color",Color.BLACK)
 			c.tile_dropped.connect(place); c.pressed.connect(cell_clicked.bind(k)); c.drag_cancelled.connect(cancel_drag); grid.add_child(c)
 			cell_nodes[k]=c
@@ -434,7 +445,7 @@ func confirm_exit() -> void:
 	exit_overlay=dialog.overlay
 	var col: VBoxContainer=dialog.content
 	col.add_child(Style.art("history",Vector2(80,80)))
-	col.add_child(Style.label("Вийти з матчу?",30))
+	col.add_child(Style.heading("Вийти з матчу?",30))
 	var detail:=Style.label("Поточний тренувальний матч не буде збережено.",20)
 	detail.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; col.add_child(detail)
 	var buttons:=HBoxContainer.new(); col.add_child(buttons)

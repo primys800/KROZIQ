@@ -29,7 +29,7 @@ func _ready() -> void:
 	wallet_panel.add_theme_stylebox_override("panel",wallet_skin); head.add_child(wallet_panel)
 	var wallet_row:=HBoxContainer.new(); wallet_panel.add_child(wallet_row)
 	wallet_row.add_child(Style.art("coin",Vector2(38,38)))
-	balance=Style.label("",21); wallet_row.add_child(balance)
+	balance=Style.heading("",21); wallet_row.add_child(balance)
 	var tabs:=HBoxContainer.new(); stack.add_child(tabs)
 	for i in range(3):
 		var b:=Button.new()
@@ -74,13 +74,14 @@ func show_tab(index: int,preserve_scroll: bool=false) -> void:
 			var col: VBoxContainer=product_card()
 			var header:=HBoxContainer.new(); header.add_theme_constant_override("separation",8); col.add_child(header)
 			var art_col:=VBoxContainer.new(); art_col.add_theme_constant_override("separation",0); header.add_child(art_col)
-			art_col.add_child(Style.art(id,Vector2(70,70)))
+			var icon_panel:=PanelContainer.new(); icon_panel.add_theme_stylebox_override("panel",Style.panel(Color("#d9f9f7"),Color.WHITE,18)); art_col.add_child(icon_panel)
+			icon_panel.add_child(Style.art(id,Vector2(76,70)))
 			var stock:=Style.label("×%d"%Wallet.stock[id],17,Color.WHITE)
 			var badge:=PanelContainer.new(); badge.add_theme_stylebox_override("panel",Style.panel(Style.TEAL,Color.WHITE,12)); badge.add_child(stock); art_col.add_child(badge)
-			var labels:=VBoxContainer.new(); labels.size_flags_horizontal=Control.SIZE_EXPAND_FILL; header.add_child(labels)
+			var labels:=VBoxContainer.new(); labels.size_flags_horizontal=Control.SIZE_EXPAND_FILL; labels.alignment=BoxContainer.ALIGNMENT_CENTER; header.add_child(labels)
 			var name_label:=Style.heading(Wallet.NAMES[id],20); name_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT; labels.add_child(name_label)
 			var desc:=Style.label(descriptions[i],15); desc.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT; desc.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; labels.add_child(desc)
-			var controls:=VBoxContainer.new(); controls.custom_minimum_size.x=150; controls.alignment=BoxContainer.ALIGNMENT_CENTER; header.add_child(controls)
+			var controls:=VBoxContainer.new(); controls.custom_minimum_size.x=144; controls.alignment=BoxContainer.ALIGNMENT_CENTER; header.add_child(controls)
 			var quantity_panel:=PanelContainer.new()
 			var quantity_skin:=Style.panel(Color("#e5f5fc"),Color.WHITE,22)
 			for side in [SIDE_LEFT,SIDE_TOP,SIDE_RIGHT,SIDE_BOTTOM]: quantity_skin.set_content_margin(side,2)
@@ -90,15 +91,15 @@ func show_tab(index: int,preserve_scroll: bool=false) -> void:
 			var minus:=Button.new(); minus.text="−"; minus.custom_minimum_size=Vector2(44,44); Style.button(minus,Color("#e0eef8"),Style.NAVY,22); minus.pressed.connect(set_quantity.bind(id,1)); row.add_child(minus)
 			var amount:=Style.label(str(qty),23); amount.size_flags_horizontal=Control.SIZE_EXPAND_FILL; row.add_child(amount); quantity_labels[id]=amount
 			var plus:=Button.new(); plus.text="+"; plus.custom_minimum_size=Vector2(44,44); Style.button(plus,Style.TEAL,Color.WHITE,22); plus.pressed.connect(set_quantity.bind(id,5)); row.add_child(plus)
-			var purchase:=Button.new(); purchase.custom_minimum_size.y=46
+			var purchase:=Button.new(); purchase.custom_minimum_size.y=50
 			Style.button(purchase,Style.ORANGE,Color.WHITE,20,18); Style.icon_button(purchase,"coin",26); purchase.pressed.connect(buy_selected.bind(id)); controls.add_child(purchase); price_buttons[id]=purchase
 			set_quantity(id,qty)
 
-		content.add_child(Style.heading("Вигідні набори",27))
+		add_pack_heading()
 		add_pack_cards()
 		var coins_button:=Button.new(); coins_button.text="Купити монети  ›"; coins_button.custom_minimum_size.y=64; Style.button(coins_button,Style.TEAL,Color.WHITE,24); Style.icon_button(coins_button,"coin",42); coins_button.pressed.connect(show_tab.bind(2)); content.add_child(coins_button)
 	elif tab==1:
-		content.add_child(Style.heading("Вигідні набори",29))
+		add_pack_heading()
 		add_pack_cards()
 	else:
 		var daily:=Button.new(); daily.text="Щоденний бонус +20 KRO"; daily.custom_minimum_size.y=68
@@ -139,6 +140,12 @@ func set_quantity(id: String,n: int) -> void:
 	if price_buttons.has(id): price_buttons[id].text="%d KRO"%Wallet.price(id,n)
 func buy_selected(id: String) -> void:
 	buy(id,int(quantities.get(id,1)))
+func add_pack_heading() -> void:
+	var header:=HBoxContainer.new(); header.alignment=BoxContainer.ALIGNMENT_CENTER; content.add_child(header)
+	var left:=HSeparator.new(); left.size_flags_horizontal=Control.SIZE_EXPAND_FILL; left.modulate=Color("#8ebed6"); header.add_child(left)
+	header.add_child(Style.art("gift",Vector2(34,34)))
+	header.add_child(Style.heading("Вигідні набори",26))
+	var right:=HSeparator.new(); right.size_flags_horizontal=Control.SIZE_EXPAND_FILL; right.modulate=Color("#8ebed6"); header.add_child(right)
 func add_pack_cards() -> void:
 	var names=["Стартовий","Любитель","Професіонал","Експерт"]
 	var counts=[1,3,5,10]
@@ -149,11 +156,17 @@ func add_pack_cards() -> void:
 	for i in range(counts.size()):
 		var n: int=counts[i]
 		var col: VBoxContainer=product_card(grid,tints[i])
-		col.add_child(Style.art("gift"+str(i),Vector2(88,76)))
-		col.add_child(Style.heading(names[i],21))
-		col.add_child(Style.label("По %d кожного"%n,16))
+		col.add_child(Style.art("gift"+str(i),Vector2(104,85)))
+		var name_plate:=PanelContainer.new(); name_plate.add_theme_stylebox_override("panel",Style.glossy(tints[i],18)); col.add_child(name_plate)
+		name_plate.add_child(Style.heading(names[i],20))
+		var body:=PanelContainer.new()
+		var body_skin:=Style.panel(Color("#f8fcff"),Color.WHITE,15)
+		for side in [SIDE_LEFT,SIDE_TOP,SIDE_RIGHT,SIDE_BOTTOM]: body_skin.set_content_margin(side,6)
+		body.add_theme_stylebox_override("panel",body_skin); col.add_child(body)
+		var details:=VBoxContainer.new(); body.add_child(details)
+		details.add_child(Style.label("По %d кожного"%n,16))
 		for id in Wallet.IDS:
-			var row:=HBoxContainer.new(); col.add_child(row)
+			var row:=HBoxContainer.new(); details.add_child(row)
 			row.add_child(Style.art(id,Vector2(26,26)))
 			var text_label:=Style.label(Wallet.NAMES[id],14)
 			text_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
@@ -161,7 +174,7 @@ func add_pack_cards() -> void:
 			row.add_child(Style.heading("×%d"%n,16))
 		var purchase:=Button.new(); purchase.text="%d KRO"%Wallet.PACKS[n]; purchase.custom_minimum_size.y=49
 		Style.button(purchase,Style.ORANGE,Color.WHITE,20,18); Style.icon_button(purchase,"coin",26)
-		purchase.pressed.connect(buy_pack.bind(n)); col.add_child(purchase)
+		purchase.pressed.connect(buy_pack.bind(n)); details.add_child(purchase)
 
 func buy(id: String,n: int) -> void:
 	if is_instance_valid(notice): return
