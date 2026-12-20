@@ -1,0 +1,16 @@
+config_version=5
+[application]
+config/name="KROZIQ"
+config/version="0.1.0"
+run/main_scene="res://Main.tscn"
+config/icon="res://icon.png"
+[display]
+window/size/viewport_width=540
+window/size/viewport_height=960
+window/stretch/mode="canvas_items"
+window/handheld/orientation=1
+[rendering]
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+[autoload]
+Network="*res://network_manager.gd"
