@@ -16,7 +16,7 @@ func sign_in() -> Dictionary:
 			return {"ok":false,"error":"Немає токена авторизації"}
 	return r
 
-func rpc(name: String, body: Dictionary) -> Dictionary:
+func call_rpc(name: String, body: Dictionary) -> Dictionary:
 	return await post("/rest/v1/rpc/" + name, body, true)
 
 func post(path: String, body: Dictionary, authenticated: bool) -> Dictionary:
