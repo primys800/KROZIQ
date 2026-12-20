@@ -69,7 +69,8 @@ create function public.kroziq_state(match_id uuid) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare u uuid := auth.uid(); m public.kroziq_matches; p kroziq_private.puzzles; t jsonb := '[]'; cells jsonb;
 begin
- select * into m from public.kroziq_matches where id=match_id and u in (p1,p2);
+ -- Hold a shared lock until the snapshot and private hand are read consistently.
+ select * into m from public.kroziq_matches where id=match_id and u in (p1,p2) for share;
  if not found then raise exception 'ACCESS_DENIED'; end if;
  select * into p from kroziq_private.puzzles where id=m.puzzle_id;
  select jsonb_agg(key order by key) into cells from jsonb_each(p.solution);
@@ -96,9 +97,34 @@ begin
  if expired and jsonb_array_length(placements)>0 then raise exception 'TURN_EXPIRED'; end if;
  select * into p from kroziq_private.puzzles where id=m.puzzle_id;
  select tiles into t from kroziq_private.turns x where x.match_id=m.id and x.turn_no=m.turn_no;
+ if t is null then raise exception 'TURN_HAND_MISSING'; end if;
  new_board:=m.board;
  for a in select value from jsonb_array_elements(placements) loop
    if jsonb_typeof(a->'tile') is distinct from 'number' or jsonb_typeof(a->'cell') is distinct from 'string' then raise exception 'INVALID_PLACEMENT'; end if;
+   if (a->>'tile') !~ '^[0-4]
+   if idx<0 or idx>=jsonb_array_length(t) or idx=any(used) or k=any(seen) or not (p.solution ? k) or (m.board ? k) then raise exception 'INVALID_PLACEMENT'; end if;
+   used:=array_append(used,idx); seen:=array_append(seen,k); ch:=t->>idx;
+   if ch=p.solution->>k then
+     new_board:=new_board||jsonb_build_object(k,jsonb_build_object('letter',ch,'player',m.turn_player));
+     gain:=gain+case when m.bonus_cells ? k then 2 else 1 end;
+   end if;
+ end loop;
+ for w in select value from jsonb_array_elements(p.words) loop
+   if not exists(select 1 from jsonb_array_elements_text(w) c where not (new_board ? c.value)) and exists(select 1 from jsonb_array_elements_text(w) c where not (m.board ? c.value)) then gain:=gain+jsonb_array_length(w); end if;
+ end loop;
+ finished := not exists(select 1 from jsonb_each(p.solution) s where not (new_board ? s.key));
+ next_player:=case when m.turn_player=m.p1 then m.p2 else m.p1 end;
+ update public.kroziq_matches set board=new_board,score1=score1+case when m.turn_player=m.p1 then gain else 0 end,score2=score2+case when m.turn_player=m.p2 then gain else 0 end,
+ status=case when finished then 'finished' else 'playing' end,turn_player=case when finished then null else next_player end,turn_no=m.turn_no+1,deadline=case when finished then null else clock_timestamp()+interval '60 seconds' end where id=m.id;
+ if not finished then insert into kroziq_private.turns values(m.id,m.turn_no+1,next_player,kroziq_private.deal(p.solution,new_board)); end if;
+ res:=jsonb_build_object('points',gain,'finished',finished,'turn_no',m.turn_no+1);
+ insert into kroziq_private.requests values(m.id,u,request_id,res);
+ return res;
+end $$;
+revoke execute on function public.kroziq_create(),public.kroziq_join(text),public.kroziq_state(uuid),public.kroziq_submit(uuid,int,uuid,jsonb) from public,anon;
+grant execute on function public.kroziq_create(),public.kroziq_join(text),public.kroziq_state(uuid),public.kroziq_submit(uuid,int,uuid,jsonb) to authenticated;
+commit;
+ then raise exception 'INVALID_PLACEMENT'; end if;
    idx := (a->>'tile')::int; k:=a->>'cell';
    if idx<0 or idx>=jsonb_array_length(t) or idx=any(used) or k=any(seen) or not (p.solution ? k) or (m.board ? k) then raise exception 'INVALID_PLACEMENT'; end if;
    used:=array_append(used,idx); seen:=array_append(seen,k); ch:=t->>idx;
