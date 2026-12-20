@@ -6,6 +6,7 @@ on:
       - '.github/workflows/android.yml'
       - 'client/icon.webp'
       - 'client/export_presets.cfg'
+      - 'client/ui_style.gd'
 permissions:
   contents: read
 concurrency:
