@@ -32,16 +32,22 @@ func run() -> void:
 	await process_frame
 	var shop=load("res://Shop.tscn").instantiate()
 	get_root().add_child(shop)
-	await process_frame
+	for frame in range(4): await process_frame
+	check(shop.scroll.scroll_deadzone==12 and shop.price_buttons.hint.mouse_filter==Control.MOUSE_FILTER_PASS,"touch scroll configuration")
+	check(shop.price_buttons.hint.action_mode==BaseButton.ACTION_MODE_BUTTON_RELEASE,"purchase on release")
+	check(shop.scroll.get_v_scroll_bar().max_value>shop.scroll.get_v_scroll_bar().page,"scroll content exceeds viewport")
+	shop.scroll.scroll_vertical=120
 	shop.set_quantity("hint",5)
 	check(shop.quantity_labels.hint.text=="5" and shop.price_buttons.hint.text=="135 KRO","quantity and price display")
 	shop.set_quantity("hint",1)
 	shop.buy_selected("hint")
-	check(wallet.coins==170 and shop.notice_title.text=="Покупка успішна!","purchase popup")
+	check(wallet.coins==170 and shop.notice_title.text=="Покупка вдала!","purchase popup")
+	check(shop.notice_detail.text.contains("Залишок: 170 KRO") and shop.notice_detail.text.contains("У запасі: ×3"),"purchase receipt")
 	shop.buy("hint",1)
 	check(wallet.coins==170,"modal blocks duplicate purchase")
 	shop.close_notice()
-	await process_frame
+	for frame in range(5): await process_frame
+	check(shop.scroll.scroll_vertical==120,"purchase keeps scroll position")
 	shop.buy_pack(1)
 	check(wallet.coins==170 and shop.notice_title.text=="Недостатньо монет","shortage popup")
 	check(shop.notice_detail.text.contains("10 KRO"),"exact missing amount")

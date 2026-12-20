@@ -2,6 +2,9 @@ extends Control
 const Style=preload("res://ui_style.gd")
 var stack: VBoxContainer
 var content: VBoxContainer
+var scroll: ScrollContainer
+var scroll_revision: int=0
+var scroll_content: MarginContainer
 var balance: Label
 var info: Label
 var tab:=0
@@ -19,7 +22,7 @@ func _ready() -> void:
 	var head:=HBoxContainer.new(); stack.add_child(head)
 	var back:=Button.new(); back.text="←"; back.custom_minimum_size=Vector2(54,48); Style.button(back)
 	back.pressed.connect(go_home); head.add_child(back)
-	var title:=Style.label("Магазин",32); title.size_flags_horizontal=Control.SIZE_EXPAND_FILL; head.add_child(title)
+	var title:=Style.heading("Магазин",34); title.size_flags_horizontal=Control.SIZE_EXPAND_FILL; head.add_child(title)
 	var wallet_panel:=PanelContainer.new()
 	var wallet_skin:=Style.panel(Color("#f5fbff"),Color.WHITE,24)
 	for side in [SIDE_LEFT,SIDE_RIGHT,SIDE_TOP,SIDE_BOTTOM]: wallet_skin.set_content_margin(side,5)
@@ -34,16 +37,30 @@ func _ready() -> void:
 		b.size_flags_horizontal=Control.SIZE_EXPAND_FILL; Style.button(b,Color.WHITE,Style.NAVY,19)
 		Style.icon_button(b,["super","gift","coin"][i],28)
 		b.pressed.connect(show_tab.bind(i)); tabs.add_child(b); tab_buttons.append(b)
-	var scroll:=ScrollContainer.new()
+	scroll=ScrollContainer.new()
 	scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.vertical_scroll_mode=ScrollContainer.SCROLL_MODE_AUTO
+	scroll.scroll_deadzone=12
+	scroll.follow_focus=false
 	stack.add_child(scroll)
+	scroll_content=MarginContainer.new(); scroll_content.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	scroll_content.add_theme_constant_override("margin_top",6)
+	scroll_content.add_theme_constant_override("margin_bottom",20)
+	scroll_content.add_theme_constant_override("margin_right",7)
+	scroll.add_child(scroll_content)
 	content=VBoxContainer.new(); content.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	content.add_theme_constant_override("separation",9); scroll.add_child(content)
+	content.add_theme_constant_override("separation",11); scroll_content.add_child(content)
+	var bar:=scroll.get_v_scroll_bar()
+	bar.custom_minimum_size.x=7
+	bar.add_theme_stylebox_override("scroll",Style.panel(Color("#d4edf7"),Color("#d4edf7"),4))
+	bar.add_theme_stylebox_override("grabber",Style.panel(Color("#6eb6cf"),Color("#6eb6cf"),4))
 	info=Style.label("Тренувальна економіка • без реальних платежів",17)
 	info.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; info.custom_minimum_size.y=30; stack.add_child(info)
 	show_tab(0)
-func show_tab(index: int) -> void:
+func show_tab(index: int,preserve_scroll: bool=false) -> void:
+	var old_position: int=scroll.scroll_vertical if preserve_scroll and index==tab else 0
+	scroll_revision+=1
 	tab=index
 	for i in range(tab_buttons.size()):
 		Style.button(tab_buttons[i],Style.TEAL if i==tab else Color.WHITE,Color.WHITE if i==tab else Style.NAVY,18)
@@ -64,7 +81,11 @@ func show_tab(index: int) -> void:
 			var name_label:=Style.heading(Wallet.NAMES[id],20); name_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT; labels.add_child(name_label)
 			var desc:=Style.label(descriptions[i],15); desc.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT; desc.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; labels.add_child(desc)
 			var controls:=VBoxContainer.new(); controls.custom_minimum_size.x=150; controls.alignment=BoxContainer.ALIGNMENT_CENTER; header.add_child(controls)
-			var row:=HBoxContainer.new(); row.add_theme_constant_override("separation",3); controls.add_child(row)
+			var quantity_panel:=PanelContainer.new()
+			var quantity_skin:=Style.panel(Color("#e5f5fc"),Color.WHITE,22)
+			for side in [SIDE_LEFT,SIDE_TOP,SIDE_RIGHT,SIDE_BOTTOM]: quantity_skin.set_content_margin(side,2)
+			quantity_panel.add_theme_stylebox_override("panel",quantity_skin); controls.add_child(quantity_panel)
+			var row:=HBoxContainer.new(); row.add_theme_constant_override("separation",3); quantity_panel.add_child(row)
 			var qty: int=int(quantities.get(id,1))
 			var minus:=Button.new(); minus.text="−"; minus.custom_minimum_size=Vector2(44,44); Style.button(minus,Color("#e0eef8"),Style.NAVY,22); minus.pressed.connect(set_quantity.bind(id,1)); row.add_child(minus)
 			var amount:=Style.label(str(qty),23); amount.size_flags_horizontal=Control.SIZE_EXPAND_FILL; row.add_child(amount); quantity_labels[id]=amount
@@ -73,11 +94,11 @@ func show_tab(index: int) -> void:
 			Style.button(purchase,Style.ORANGE,Color.WHITE,20,18); Style.icon_button(purchase,"coin",26); purchase.pressed.connect(buy_selected.bind(id)); controls.add_child(purchase); price_buttons[id]=purchase
 			set_quantity(id,qty)
 
-		content.add_child(Style.label("Вигідні набори",27))
+		content.add_child(Style.heading("Вигідні набори",27))
 		add_pack_cards()
 		var coins_button:=Button.new(); coins_button.text="Купити монети  ›"; coins_button.custom_minimum_size.y=64; Style.button(coins_button,Style.TEAL,Color.WHITE,24); Style.icon_button(coins_button,"coin",42); coins_button.pressed.connect(show_tab.bind(2)); content.add_child(coins_button)
 	elif tab==1:
-		content.add_child(Style.label("Вигідні набори",29))
+		content.add_child(Style.heading("Вигідні набори",29))
 		add_pack_cards()
 	else:
 		var daily:=Button.new(); daily.text="Щоденний бонус +20 KRO"; daily.custom_minimum_size.y=68
@@ -90,6 +111,20 @@ func show_tab(index: int) -> void:
 			detail.add_child(Style.label("%d KRO"%offer[0],27))
 			detail.add_child(Style.label("%d грн • недоступно"%offer[1],18))
 			col.add_child(Style.label("Реальні платежі ще не підключено",16))
+	enable_touch_scroll(scroll_content)
+	restore_scroll.call_deferred(old_position,scroll_revision)
+func enable_touch_scroll(node: Node) -> void:
+	if node is BaseButton:
+		node.mouse_filter=Control.MOUSE_FILTER_PASS
+		node.action_mode=BaseButton.ACTION_MODE_BUTTON_RELEASE
+		node.focus_mode=Control.FOCUS_NONE
+	elif node is Control:
+		node.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	for child in node.get_children(): enable_touch_scroll(child)
+func restore_scroll(position: int,revision: int) -> void:
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if revision==scroll_revision: scroll.scroll_vertical=position
 func product_card(parent: Container=null,tint: Color=Color("#f8fcff")) -> VBoxContainer:
 	var card:=PanelContainer.new()
 	var skin:=Style.panel(tint,Color.WHITE,22)
@@ -134,8 +169,8 @@ func buy(id: String,n: int) -> void:
 	if Wallet.coins<cost:
 		show_shortage(cost); return
 	if Wallet.buy(id,n):
-		show_tab(tab)
-		show_notice("Покупка успішна!","%s × %d\nВитрачено %d KRO"%[Wallet.NAMES[id],n,cost],true)
+		show_tab(tab,true)
+		show_notice("Покупка вдала!","%s × %d\nСписано: %d KRO\nЗалишок: %d KRO\nУ запасі: ×%d"%[Wallet.NAMES[id],n,cost,Wallet.coins,Wallet.stock[id]],true,false,id)
 	else:
 		show_notice("Покупка не збережена","Монети не списано. Спробуйте ще раз.",false)
 func buy_pack(n: int) -> void:
@@ -144,20 +179,20 @@ func buy_pack(n: int) -> void:
 	if Wallet.coins<cost:
 		show_shortage(cost); return
 	if Wallet.buy_pack(n):
-		show_tab(tab)
-		show_notice("Набір придбано!","По %d кожного бустера\nВитрачено %d KRO"%[n,cost],true)
+		show_tab(tab,true)
+		show_notice("Покупка вдала!","Набір: по %d кожного бустера\nСписано: %d KRO\nЗалишок: %d KRO"%[n,cost,Wallet.coins],true,false,"gift")
 	else:
 		show_notice("Покупка не збережена","Монети не списано. Спробуйте ще раз.",false)
 func claim_daily() -> void:
 	if is_instance_valid(notice): return
 	if Wallet.claim_daily(Time.get_date_string_from_system()):
-		show_tab(tab)
+		show_tab(tab,true)
 		show_notice("Бонус отримано!","+20 KRO на вашому балансі",true)
 	else:
 		show_notice("Бонус недоступний","Ви вже отримали бонус сьогодні або виникла помилка збереження.",false)
 func show_shortage(cost: int) -> void:
 	show_notice("Недостатньо монет","Не вистачає %d KRO\nВаш баланс: %d KRO"%[cost-Wallet.coins,Wallet.coins],false,true)
-func show_notice(headline: String,detail: String,success: bool,offer_coins: bool=false) -> void:
+func show_notice(headline: String,detail: String,success: bool,offer_coins: bool=false,item_icon: String="") -> void:
 	if is_instance_valid(notice): return
 	notice=ColorRect.new()
 	notice.color=Color(0.07,0.18,0.29,0.62)
@@ -172,17 +207,22 @@ func show_notice(headline: String,detail: String,success: bool,offer_coins: bool
 	var card:=PanelContainer.new()
 	card.custom_minimum_size.x=398
 	var accent: Color=Color("#17834f") if success else Color("#c47715")
-	var box_style: StyleBoxFlat=Style.panel(Color.WHITE,accent,24)
+	var box_style: StyleBoxFlat=Style.panel(Color("#f8fcff"),Color.WHITE,27)
 	box_style.content_margin_left=22; box_style.content_margin_right=22
 	box_style.content_margin_top=20; box_style.content_margin_bottom=20
 	card.add_theme_stylebox_override("panel",box_style)
 	center.add_child(card)
 	var col:=VBoxContainer.new(); col.add_theme_constant_override("separation",12); card.add_child(col)
-	col.add_child(Style.art("success" if success else "coin",Vector2(92,92)))
-	notice_title=Style.label(headline,26,accent); notice_title.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; col.add_child(notice_title)
+	var emblem:=HBoxContainer.new(); emblem.alignment=BoxContainer.ALIGNMENT_CENTER; col.add_child(emblem)
+	emblem.add_child(Style.art("success" if success else "coin",Vector2(92,92)))
+	if not item_icon.is_empty(): emblem.add_child(Style.art(item_icon,Vector2(80,80)))
+	notice_title=Style.heading(headline,29,accent); notice_title.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; col.add_child(notice_title)
 	notice_detail=Style.label(detail,21)
-	notice_detail.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; col.add_child(notice_detail)
-	notice_action=Button.new(); notice_action.text="До монет" if offer_coins else "Добре"
+	notice_detail.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	var receipt:=PanelContainer.new(); var receipt_skin:=Style.panel(Color("#e8f7f8") if success else Color("#fff3d9"),Color.WHITE,17)
+	for side in [SIDE_LEFT,SIDE_TOP,SIDE_RIGHT,SIDE_BOTTOM]: receipt_skin.set_content_margin(side,12)
+	receipt.add_theme_stylebox_override("panel",receipt_skin); col.add_child(receipt); receipt.add_child(notice_detail)
+	notice_action=Button.new(); notice_action.text="До монет" if offer_coins else ("Продовжити покупки" if success else "Добре")
 	notice_action.custom_minimum_size.y=58
 	Style.button(notice_action,Style.TEAL if success else Style.GOLD,Color.WHITE if success else Style.NAVY,22)
 	notice_action.pressed.connect(close_notice.bind(offer_coins)); col.add_child(notice_action)

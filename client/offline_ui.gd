@@ -51,8 +51,8 @@ func _ready() -> void:
 	score_you=player_card(score_row,profile_name,"avatar"+str(Profile.avatar),false)
 	round_clock=preload("res://round_clock.gd").new(); score_row.add_child(round_clock)
 	score_bot=player_card(score_row,"Бот","bot",true)
-	clock_line=Style.label("",21,Style.NAVY)
-	var turn_badge:=PanelContainer.new(); turn_badge.add_theme_stylebox_override("panel",Style.panel(Color("#fff1b2"),Color.WHITE,18)); stack.add_child(turn_badge); turn_badge.add_child(clock_line)
+	clock_line=Style.heading("",20,Style.NAVY)
+	var turn_badge:=PanelContainer.new(); turn_badge.custom_minimum_size.x=245; turn_badge.size_flags_horizontal=Control.SIZE_SHRINK_CENTER; turn_badge.add_theme_stylebox_override("panel",Style.glossy(Color("#fff1b2"),18)); stack.add_child(turn_badge); turn_badge.add_child(clock_line)
 	clue_line=Style.label("Натисніть на запитання",18); clue_line.custom_minimum_size.y=36
 	clue_line.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; stack.add_child(clue_line)
 	grid=GridContainer.new(); grid.columns=Model.WIDTH
@@ -116,7 +116,7 @@ func render() -> void:
 				if not str(cl.image).is_empty():
 					q.icon=load("res://art/clues/"+str(cl.image)+".svg")
 					q.text=str(cl.arrow); q.expand_icon=true
-					q.add_theme_constant_override("icon_max_width",36)
+					q.add_theme_constant_override("icon_max_width",36); q.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
 				q.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 				q.pressed.connect(show_clue.bind(k)); grid.add_child(q); continue
 			if not game.solution.has(k):
@@ -146,7 +146,7 @@ func render() -> void:
 			Style.button(c,color,Color.BLACK,font_size,7)
 			c.add_theme_font_override("font",Style.title_font())
 			if game.bonuses.has(k) and not game.board.has(k) and draft_id<0 and not (reviewing and review_cells.has(k)) and k!=hinted_cell:
-				c.text=""; Style.icon_button(c,"bonus_star",35)
+				c.text=""; Style.icon_button(c,"bonus_star",40); c.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
 			c.disabled=not mine or game.board.has(k)
 			if c.disabled:
 				c.add_theme_stylebox_override("disabled",Style.panel(color,color.darkened(0.15),7))

@@ -47,6 +47,13 @@ func run() -> void:
 	shop.show_tab(1); await capture("13-packs")
 	shop.show_tab(2); await capture("14-coins")
 	shop.show_shortage(9999); await capture("15-shortage")
+	shop.close_notice(); await process_frame
+	var old_path: String=wallet.storage_path
+	var old_coins: int=wallet.coins
+	wallet.storage_path="user://ci_visual_purchase.cfg"; wallet.coins=200
+	shop.show_tab(0); shop.buy("hint",1); await capture("19-purchase")
+	wallet.coins=old_coins; wallet.storage_path=old_path
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://ci_visual_purchase.cfg"))
 	shop.queue_free(); await process_frame
 	wallet.stock=previous_stock
 	var profile=load("res://Profile.tscn").instantiate()
@@ -62,5 +69,5 @@ func run() -> void:
 			sheet.blit_rect(samples[PRIMARY[i]],Rect2i(0,0,240,480),Vector2i((i%2)*240,(i/2)*480))
 		var encoded: String=Marshalls.raw_to_base64(sheet.save_jpg_to_buffer(0.72))
 		for offset in range(0,encoded.length(),1800): print("KROZIQ_PREVIEW:"+encoded.substr(offset,1800))
-	print("Rendered 18 visual previews")
+	print("Rendered 19 visual previews")
 	quit(1 if failed else 0)

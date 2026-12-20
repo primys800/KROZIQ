@@ -93,7 +93,7 @@ var selected_level: int=1
 func show_modes() -> void:
 	clear()
 	action("←  Головне меню",Color.WHITE,show_home,50)
-	space()
+	var gap:=Control.new(); gap.custom_minimum_size.y=22; stack.add_child(gap)
 	stack.add_child(Style.heading("Вибір режиму",34))
 	mode_card("Гра з другом","Запроси друга за кодом кімнати","friends",open_online)
 	mode_card("Випадкова гра","Знайди суперника серед гравців онлайн","random",show_search)
