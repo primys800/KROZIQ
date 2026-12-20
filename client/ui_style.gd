@@ -130,3 +130,13 @@ static func counter_badge(button: Button,count: int) -> void:
 	var number:=label(str(count),15,Color("#49330e"))
 	number.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	badge.add_child(number)
+
+static var bold_font: FontVariation
+static func heading(value: String,font_size: int=24,color: Color=NAVY) -> Label:
+	var l:=label(value,font_size,color)
+	if bold_font==null:
+		bold_font=FontVariation.new()
+		bold_font.base_font=ThemeDB.fallback_font
+		bold_font.variation_embolden=0.65
+	l.add_theme_font_override("font",bold_font)
+	return l

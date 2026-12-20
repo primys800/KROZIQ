@@ -46,3 +46,15 @@ jobs:
           if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/navigation-test.log; then exit 1; fi
           "$engine" --headless --path client --script res://tests/layout_test.gd 2>&1 | tee /tmp/layout-test.log
           if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/layout-test.log; then exit 1; fi
+      - name: Capture rendered screen previews
+        run: |
+          set -o pipefail
+          engine=/tmp/godot/Godot_v4.4.1-stable_linux.x86_64
+          xvfb-run -a -s '-screen 0 1280x1440x24' "$engine" --path client --rendering-method gl_compatibility --script res://tests/visual_capture.gd 2>&1 | tee /tmp/visual-capture.log
+          if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/visual-capture.log; then exit 1; fi
+          test "$(find visual-previews -name '*.png' | wc -l)" -eq 18
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KROZIQ-rendered-previews
+          path: visual-previews/*.png
+          if-no-files-found: error

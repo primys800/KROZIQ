@@ -44,7 +44,7 @@ func show_home() -> void:
 	var header:=HBoxContainer.new(); identity.add_child(header)
 	header.add_child(Style.art("avatar"+str(Profile.avatar),Vector2(94,94)))
 	var details:=VBoxContainer.new(); details.size_flags_horizontal=Control.SIZE_EXPAND_FILL; header.add_child(details)
-	var nick:=Style.label(Profile.nickname,28); nick.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS; nick.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT; details.add_child(nick)
+	var nick:=Style.heading(Profile.nickname,28); nick.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS; nick.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT; details.add_child(nick)
 	var local:=Style.label("Локальний профіль",17); local.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT; details.add_child(local)
 	var balance:=HBoxContainer.new(); details.add_child(balance)
 	balance.add_child(Style.art("coin",Vector2(30,30))); balance.add_child(Style.label(str(Wallet.coins)+" KRO",22))
@@ -74,7 +74,7 @@ func mode_card(title: String,desc: String,icon: String,callback: Callable,enable
 	var row:=HBoxContainer.new(); row.add_theme_constant_override("separation",12); margin.add_child(row)
 	row.add_child(Style.art(icon,Vector2(80,80)))
 	var text_col:=VBoxContainer.new(); text_col.size_flags_horizontal=Control.SIZE_EXPAND_FILL; text_col.alignment=BoxContainer.ALIGNMENT_CENTER; row.add_child(text_col)
-	var heading:=Style.label(title,24); heading.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT; text_col.add_child(heading)
+	var heading:=Style.heading(title,24); heading.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT; text_col.add_child(heading)
 	var l:=Style.label(desc,17); l.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT; l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; text_col.add_child(l)
 	row.add_child(Style.label("›",38))
 	ignore_child_input(margin)
@@ -153,7 +153,7 @@ func open_profile() -> void:
 func section(title: String) -> void:
 	clear()
 	action("←  Головне меню",Color.WHITE,show_home,50)
-	stack.add_child(Style.label(title,34))
+	stack.add_child(Style.heading(title,34))
 func note(parent: VBoxContainer,value: String) -> void:
 	var l:=Style.label(value,20)
 	l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART

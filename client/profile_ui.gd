@@ -62,8 +62,12 @@ func show_tab(index: int) -> void:
 		Style.button(save,Style.TEAL,Color.WHITE,20); save.pressed.connect(save_identity); identity.add_child(save)
 		message=Style.label("",16); identity.add_child(message)
 		var totals: Dictionary=Profile.totals
+		var metrics:=HBoxContainer.new(); content.add_child(metrics)
+		metric(metrics,"trophy",str(totals.wins),"Перемоги")
+		metric(metrics,"stats",str(totals.best),"Рекорд")
+		metric(metrics,"history",str(totals.games),"Матчі")
 		var summary:=card()
-		summary.add_child(Style.label("МАТЧІ З БОТОМ",25))
+		summary.add_child(Style.heading("Матчі з ботом",25))
 		stat(summary,"Зіграно",str(totals.games))
 		stat(summary,"Перемоги",str(totals.wins))
 		stat(summary,"Поразки",str(totals.losses))
@@ -72,7 +76,7 @@ func show_tab(index: int) -> void:
 		stat(summary,"Найкращий рахунок",str(totals.best))
 		stat(summary,"Серія перемог","%d / %d"%[totals.streak,totals.best_streak])
 		var details:=card()
-		details.add_child(Style.label("ІГРОВІ ПОКАЗНИКИ",24))
+		details.add_child(Style.heading("Ігрові показники",24))
 		stat(details,"Правильні літери",str(totals.correct))
 		stat(details,"Помилки",str(totals.wrong))
 		stat(details,"Точність","%.1f%%"%(100.0*totals.correct/maxi(1,totals.correct+totals.wrong)))
@@ -92,6 +96,16 @@ func show_tab(index: int) -> void:
 			c.add_child(Style.label("%d : %d"%[row.score,row.rival],32))
 			c.add_child(Style.label("%s • %s"%[row.date,Profile.LEVELS[int(row.level)]],17))
 			stat(c,"Слова / літери","%d / %d"%[row.words,row.correct])
+func metric(row: HBoxContainer,icon: String,value: String,caption: String) -> void:
+	var p:=PanelContainer.new()
+	p.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	var skin:=Style.panel(Color("#f5fbff"),Color.WHITE,18)
+	for side in [SIDE_LEFT,SIDE_TOP,SIDE_RIGHT,SIDE_BOTTOM]: skin.set_content_margin(side,6)
+	p.add_theme_stylebox_override("panel",skin); row.add_child(p)
+	var col:=VBoxContainer.new(); p.add_child(col)
+	col.add_child(Style.art(icon,Vector2(42,42)))
+	col.add_child(Style.heading(value,27))
+	col.add_child(Style.label(caption,16))
 func save_identity() -> void:
 	if Profile.set_identity(input.text,avatar_select.selected):
 		show_tab(0); message.text="Профіль збережено"
