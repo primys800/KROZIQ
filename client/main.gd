@@ -23,54 +23,83 @@ var retry_id := ""
 var retry_placements: Array = []
 var retry_turn := -1
 var timer: Timer
+var connection_panel: PanelContainer
+var lobby_panel: PanelContainer
+var play_panel: VBoxContainer
+var room_label: Label
+var opponent_label: Label
+var config_button: Button
 
 func _ready() -> void:
-	var bg := ColorRect.new()
-	bg.color = Color("dceff8")
-	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(bg)
-	var margin := MarginContainer.new()
-	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	for side in ["left","right","top","bottom"]:
-		margin.add_theme_constant_override("margin_"+side,16)
-	add_child(margin)
-	root = VBoxContainer.new()
-	root.add_theme_constant_override("separation",10)
-	margin.add_child(root)
-	var logo := Label.new()
-	logo.text = "KROZIQ • " + str(ProjectSettings.get_setting("application/config/version"))
-	logo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	logo.add_theme_font_size_override("font_size",34)
-	logo.add_theme_color_override("font_color",Color("14365a"))
-	root.add_child(logo)
+	root=Style.layout(self,true)
+	root.add_child(Style.brand(Vector2(280,82)))
 	add_button("← Головне меню",_go_home)
-	message = Label.new()
-	message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	message.add_theme_color_override("font_color",Color("14365a"))
-	root.add_child(message)
-	url = LineEdit.new(); url.placeholder_text = "HTTPS URL проєкту Supabase"; root.add_child(url)
-	key = LineEdit.new(); key.placeholder_text = "Publishable / anon key (не service_role)"; root.add_child(key)
-	add_button("Підключитися як гість",_sign_in)
-	room = LineEdit.new(); room.placeholder_text = "Код кімнати"; root.add_child(room)
-	add_button("Створити кімнату",_create)
-	add_button("Приєднатися",_join)
-	title_line = Label.new(); title_line.add_theme_color_override("font_color",Color("14365a")); root.add_child(title_line)
-	grid = GridContainer.new(); root.add_child(grid)
-	tray = Rack.new(); tray.custom_minimum_size.y=52; tray.mouse_filter=Control.MOUSE_FILTER_STOP; tray.tile_returned.connect(_return_tile); root.add_child(tray)
-	confirm = add_button("Підтвердити / пропустити",_submit)
-	confirm.disabled = true
-	add_button("Повернути літери",_clear)
-	timer = Timer.new(); timer.wait_time=2.5; timer.timeout.connect(_poll); add_child(timer); timer.start()
-	message.text = "Технічний прототип приватної кімнати. Спочатку введіть параметри тестового сервера."
-	var saved: Dictionary = Network.saved_config()
+	root.add_child(Style.label("Приватна кімната",32))
+	connection_panel=PanelContainer.new()
+	connection_panel.add_theme_stylebox_override("panel",Style.panel(Color.WHITE,Color("#b9d9ed"),18))
+	root.add_child(connection_panel)
+	var connection:=VBoxContainer.new(); connection_panel.add_child(connection)
+	connection.add_child(Style.label("Налаштування тестового сервера",21))
+	url=LineEdit.new(); url.placeholder_text="HTTPS URL проєкту Supabase"; url.custom_minimum_size.y=48; connection.add_child(url)
+	key=LineEdit.new(); key.placeholder_text="Публічний publishable / anon key"; key.custom_minimum_size.y=48; connection.add_child(key)
+	var login:=add_button("Підключитися як гість",_sign_in,connection,Style.TEAL)
+	config_button=add_button("Налаштування сервера",toggle_connection)
+	lobby_panel=PanelContainer.new()
+	var skin:=Style.panel(Color("#f2faff"),Color.WHITE,22)
+	for side in [SIDE_LEFT,SIDE_TOP,SIDE_RIGHT,SIDE_BOTTOM]: skin.set_content_margin(side,12)
+	lobby_panel.add_theme_stylebox_override("panel",skin); root.add_child(lobby_panel)
+	var lobby:=VBoxContainer.new(); lobby_panel.add_child(lobby)
+	lobby.add_child(Style.art("friends",Vector2(78,78)))
+	lobby.add_child(Style.label("Код кімнати",20))
+	var code_row:=HBoxContainer.new(); lobby.add_child(code_row)
+	room_label=Style.label("— — —",30); room_label.size_flags_horizontal=Control.SIZE_EXPAND_FILL; code_row.add_child(room_label)
+	var copy_button:=add_button("Копіювати",copy_code,code_row); copy_button.custom_minimum_size.x=130
+	lobby.add_child(Style.label("Поділися кодом із другом",18))
+	var players:=HBoxContainer.new(); lobby.add_child(players)
+	var me:=VBoxContainer.new(); me.size_flags_horizontal=Control.SIZE_EXPAND_FILL; players.add_child(me)
+	me.add_child(Style.art("avatar"+str(Profile.avatar),Vector2(65,65)))
+	me.add_child(Style.label("Ви",20))
+	var other:=VBoxContainer.new(); other.size_flags_horizontal=Control.SIZE_EXPAND_FILL; players.add_child(other)
+	other.add_child(Style.art("friends",Vector2(65,65)))
+	opponent_label=Style.label("Очікуємо друга",17); other.add_child(opponent_label)
+	add_button("Створити кімнату",_create,lobby,Style.ORANGE)
+	room=LineEdit.new(); room.placeholder_text="Введіть код друга"; room.custom_minimum_size.y=50; lobby.add_child(room)
+	add_button("Приєднатися",_join,lobby,Style.TEAL)
+	message=Style.label("Для онлайн потрібен тестовий сервер.",18)
+	message.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; root.add_child(message)
+	play_panel=VBoxContainer.new(); play_panel.size_flags_vertical=Control.SIZE_EXPAND_FILL; root.add_child(play_panel)
+	title_line=Style.label("",23); play_panel.add_child(title_line)
+	grid=GridContainer.new(); grid.size_flags_vertical=Control.SIZE_EXPAND_FILL; play_panel.add_child(grid)
+	tray=Rack.new(); tray.custom_minimum_size.y=64; tray.mouse_filter=Control.MOUSE_FILTER_STOP; tray.tile_returned.connect(_return_tile); play_panel.add_child(tray)
+	confirm=add_button("Підтвердити / пропустити",_submit,play_panel,Style.ORANGE); confirm.disabled=true
+	add_button("Повернути літери",_clear,play_panel)
+	play_panel.hide()
+	timer=Timer.new(); timer.wait_time=2.5; timer.timeout.connect(_poll); add_child(timer); timer.start()
+	var saved: Dictionary=Network.saved_config()
 	if not saved.is_empty():
-		url.text = saved.url
-		key.text = saved.key
+		url.text=saved.url; key.text=saved.key
+		connection_panel.hide()
 		_sign_in.call_deferred()
-
-func add_button(label: String, callback: Callable) -> Button:
-	var b := Button.new(); b.text=label; b.custom_minimum_size.y=44; root.add_child(b); b.pressed.connect(callback); return b
+func add_button(value: String,callback: Callable,parent: Container=null,color: Color=Color.WHITE) -> Button:
+	var b:=Button.new(); b.text=value; b.custom_minimum_size.y=48
+	Style.button(b,color,Color.WHITE if color==Style.ORANGE or color==Style.TEAL else Style.NAVY,20)
+	(root if parent==null else parent).add_child(b); b.pressed.connect(callback)
+	return b
+func toggle_connection() -> void:
+	if not busy and play_panel.visible==false: connection_panel.visible=not connection_panel.visible
+func copy_code() -> void:
+	if room_code.is_empty(): return
+	DisplayServer.clipboard_set(room_code)
+	message.text="Код скопійовано: "+room_code
+func update_lobby() -> void:
+	room_label.text=room_code if not room_code.is_empty() else "— — —"
+	var status: String=str(snapshot.get("status",""))
+	var playing: bool=status=="playing" or status=="finished"
+	lobby_panel.visible=not playing
+	config_button.visible=not playing
+	play_panel.visible=playing
+	if playing: connection_panel.hide()
+	opponent_label.text="Друг приєднався" if playing else "Очікуємо друга"
 
 func _sign_in() -> void:
 	if busy: return
@@ -80,7 +109,9 @@ func _sign_in() -> void:
 	busy=false
 	message.text="Гостьова сесія активна" if r.ok else r.error
 	if r.ok:
+		connection_panel.hide()
 		match_id=""; snapshot={}; drafts={}; retry_id=""; title_line.text=""; _clear_children(grid); _clear_children(tray); confirm.disabled=true
+		room_code=""; update_lobby()
 		var cfg := ConfigFile.new()
 		if cfg.load("user://active_match.cfg")==OK and cfg.get_value("match","url","")==url.text.strip_edges().trim_suffix("/") and cfg.get_value("match","key","")==key.text.strip_edges():
 			match_id=str(cfg.get_value("match","id",""))
@@ -97,6 +128,7 @@ func _create() -> void:
 	match_id=str(r.data.id); room_code=str(r.data.code); room.text=room_code
 	snapshot={}; drafts={}; retry_id=""
 	message.text="Код кімнати: "+room_code
+	update_lobby()
 	_save_match()
 	await _poll()
 
@@ -107,6 +139,7 @@ func _join() -> void:
 	busy=false
 	if not r.ok: message.text=r.error; return
 	match_id=str(r.data.id); room_code=room.text; snapshot={}; drafts={}; retry_id=""
+	update_lobby()
 	_save_match()
 	await _poll()
 
@@ -130,6 +163,7 @@ func _poll() -> void:
 	if changed:
 		drafts.clear(); chosen=-1; retry_id=""
 	snapshot=s
+	update_lobby()
 	message.text="Кімната: "+room_code
 	var mine: bool=s.turn_player==s.you and s.status=="playing"
 	title_line.text="%s : %s   •   %s" % [s.score1,s.score2,"Ваш хід" if mine else ("Матч завершено" if s.status=="finished" else ("Очікуємо друга" if s.status=="waiting" else "Хід суперника"))]
@@ -155,7 +189,7 @@ func _render() -> void:
 	for y in range(int(snapshot.height)):
 		for x in range(int(snapshot.width)):
 			var k: String="%d:%d"%[y,x]
-			var c=Cell.new(); c.cell_id=k; c.custom_minimum_size=Vector2(79,54); c.add_theme_font_size_override("font_size",22)
+			var c=Cell.new(); c.cell_id=k; c.custom_minimum_size=Vector2(48,44); c.size_flags_horizontal=Control.SIZE_EXPAND_FILL; c.size_flags_vertical=Control.SIZE_EXPAND_FILL; Style.button(c,Color("#e8f8ff"),Color.BLACK,22,7)
 			c.disabled=not mine or not snapshot.cells.has(k) or snapshot.board.has(k) or not retry_id.is_empty()
 			if clue_map.has(k): c.text=clue_map[k]; c.add_theme_font_size_override("font_size",10); c.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS; c.tooltip_text=clue_map[k]
 			elif snapshot.board.has(k):
@@ -181,7 +215,7 @@ func _render() -> void:
 			else: c.modulate=Color("8da9bc")
 			c.tile_dropped.connect(_place); c.pressed.connect(_click_cell.bind(k)); c.drag_cancelled.connect(_cancel_drag); grid.add_child(c)
 	for i in Drafts.available(drafts,snapshot.tiles.size()):
-		var b=Tile.new(); b.tile_index=i; b.text=snapshot.tiles[i]; b.custom_minimum_size=Vector2(70,52); b.add_theme_font_size_override("font_size",28)
+		var b=Tile.new(); b.tile_index=i; b.text=snapshot.tiles[i]; b.custom_minimum_size=Vector2(70,52); Style.button(b,Color.WHITE,Style.NAVY,28,12)
 		b.disabled=not mine or not retry_id.is_empty(); b.pressed.connect(_choose.bind(i)); b.drag_cancelled.connect(_cancel_drag); tray.add_child(b)
 	confirm.disabled=not mine
 

@@ -52,13 +52,13 @@ func show_home() -> void:
 	space()
 	action("Грати",Style.ORANGE,show_modes,88,true,"play")
 	var row1:=HBoxContainer.new(); stack.add_child(row1)
-	tile(row1,"Рейтинг","trophy",Callable(),false)
-	tile(row1,"Друзі","friends",Callable(),false)
+	tile(row1,"Рейтинг","trophy",show_rank)
+	tile(row1,"Друзі","friends",show_friends)
 	var row2:=HBoxContainer.new(); stack.add_child(row2)
 	tile(row2,"Статистика","stats",open_profile)
 	tile(row2,"Налаштування","settings",show_settings)
 	var row3:=HBoxContainer.new(); stack.add_child(row3)
-	tile(row3,"Активні ігри","history",open_online)
+	tile(row3,"Активні ігри","history",show_active)
 	tile(row3,"Магазин","shop",open_shop)
 	space(); version()
 func mode_card(title: String,desc: String,icon: String,callback: Callable,enabled: bool=true) -> void:
@@ -76,7 +76,7 @@ func show_modes() -> void:
 	clear(); action("←  Головне меню",Color.WHITE,show_home,50); space()
 	stack.add_child(Style.label("Вибір режиму",34))
 	mode_card("Гра з другом","Приватна кімната · тест сервера","friends",open_online)
-	mode_card("Випадкова гра","Онлайн-підбір ще не підключено","random",Callable(),false)
+	mode_card("Випадкова гра","Знайди суперника серед гравців онлайн","random",show_search)
 	mode_card("Гра з ботом","Тренуйся та покращуй свої навички","bot",show_difficulty)
 	space(); version()
 var selected_level: int=1
@@ -107,6 +107,7 @@ func show_settings() -> void:
 	col.add_child(Style.label("Версія  •  "+str(ProjectSettings.get_setting("application/config/version")),22))
 	col.add_child(Style.label("Звук, музика та сповіщення ще не підключено",16))
 	action("Профіль гравця",Color.WHITE,open_profile,58,true,"stats")
+	action("Обліковий запис",Color.WHITE,show_auth,58,true,"friends")
 	space(); version()
 func start_bot(level: int) -> void:
 	var scene: PackedScene=load("res://Offline.tscn")
@@ -123,3 +124,76 @@ func open_shop() -> void:
 
 func open_profile() -> void:
 	get_tree().change_scene_to_file("res://Profile.tscn")
+
+func section(title: String) -> void:
+	clear()
+	action("←  Головне меню",Color.WHITE,show_home,50)
+	stack.add_child(Style.label(title,34))
+func note(parent: VBoxContainer,value: String) -> void:
+	var l:=Style.label(value,20)
+	l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	parent.add_child(l)
+func tabs(names: Array,active: int,callback: Callable) -> void:
+	var row:=HBoxContainer.new(); stack.add_child(row)
+	for i in range(names.size()):
+		var b:=Button.new(); b.text=names[i]; b.custom_minimum_size.y=48
+		b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		Style.button(b,Style.TEAL if i==active else Color.WHITE,Color.WHITE if i==active else Style.NAVY,16)
+		b.pressed.connect(callback.bind(i)); row.add_child(b)
+func show_rank(index: int=0) -> void:
+	section("Рейтинг")
+	tabs(["Загальний","Тиждень","Місяць","Друзі"],index,show_rank)
+	space()
+	var col:=card()
+	col.add_child(Style.art("trophy",Vector2(124,124)))
+	col.add_child(Style.label("Рейтинг ще недоступний",26))
+	note(col,"Потрібно підключити онлайн-сервер. Тренувальні матчі з ботом не впливають на рейтинг.")
+	action("Моя статистика",Style.ORANGE,open_profile,62,true,"stats")
+	space(); version()
+func show_friends(index: int=0) -> void:
+	section("Друзі")
+	tabs(["Друзі","Запрошення"],index,show_friends)
+	space()
+	var col:=card()
+	col.add_child(Style.art("friends",Vector2(120,120)))
+	col.add_child(Style.label("Список друзів" if index==0 else "Запрошення",26))
+	note(col,"Цей розділ стане доступним після підключення онлайн-акаунтів. Поки можна протестувати приватну кімнату за кодом.")
+	action("Приватна кімната",Style.ORANGE,open_online,64,true,"friends")
+	space(); version()
+func show_search() -> void:
+	clear()
+	action("←  Режими гри",Color.WHITE,show_modes,50)
+	stack.add_child(Style.label("Пошук суперника",34))
+	space()
+	stack.add_child(Style.art("radar",Vector2(240,240)))
+	var col:=card()
+	col.add_child(Style.label("Підбір суперника недоступний",24))
+	note(col,"Для автоматичного пошуку потрібен підключений сервер. Пошук не запущено.")
+	action("До режимів гри",Style.ORANGE,show_modes,64)
+	space(); version()
+func show_auth() -> void:
+	section("Увійти в гру")
+	space()
+	stack.add_child(Style.art("logo",Vector2(220,150)))
+	stack.add_child(Style.brand(Vector2(340,100)))
+	var col:=card()
+	note(col,"Збереження прогресу між пристроями потребує онлайн-акаунта.")
+	action("Продовжити з Google",Color.WHITE,Callable(),66,false,"google")
+	action("Продовжити з Facebook",Style.BLUE,Callable(),66,false,"facebook")
+	action("Увійти за e-mail",Color.WHITE,Callable(),66,false,"mail")
+	note(stack,"Авторизація провайдерів ще не підключена")
+	action("Грати як гість",Style.ORANGE,show_home,72,true,"play")
+	space(); version()
+func show_active(index: int=0) -> void:
+	section("Активні ігри")
+	tabs(["Мої ходи","Очікування","Завершені"],index,show_active)
+	var col:=card()
+	if index==2:
+		col.add_child(Style.art("history",Vector2(100,100)))
+		note(col,"Завершених тренувальних матчів: %d"%Profile.totals.games)
+		action("Історія матчів",Style.ORANGE,open_profile,62,true,"history")
+	else:
+		col.add_child(Style.art("friends",Vector2(100,100)))
+		note(col,"Список онлайн-матчів ще не підключено. Збережену приватну кімнату можна відкрити в тестовому режимі.")
+		action("Відкрити приватну кімнату",Style.ORANGE,open_online,68,true,"friends")
+	space(); version()

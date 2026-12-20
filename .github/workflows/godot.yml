@@ -40,3 +40,7 @@ jobs:
           if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/ui-regression.log; then exit 1; fi
           "$engine" --headless --path client res://Profile.tscn --quit-after 60 2>&1 | tee /tmp/profile-scene.log
           if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/profile-scene.log; then exit 1; fi
+          "$engine" --headless --path client res://Main.tscn --quit-after 60 2>&1 | tee /tmp/room-scene.log
+          if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/room-scene.log; then exit 1; fi
+          "$engine" --headless --path client --script res://tests/navigation_test.gd 2>&1 | tee /tmp/navigation-test.log
+          if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/navigation-test.log; then exit 1; fi
