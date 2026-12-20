@@ -1,6 +1,9 @@
 extends Control
 const Tile = preload("res://tile.gd")
 const Cell = preload("res://cell.gd")
+const Drafts = preload("res://drafts.gd")
+const Rack = preload("res://rack.gd")
+const Style = preload("res://ui_style.gd")
 var root: VBoxContainer
 var message: Label
 var url: LineEdit
@@ -54,7 +57,7 @@ func _ready() -> void:
 	add_button("Приєднатися",_join)
 	title_line = Label.new(); title_line.add_theme_color_override("font_color",Color("14365a")); root.add_child(title_line)
 	grid = GridContainer.new(); root.add_child(grid)
-	tray = HBoxContainer.new(); root.add_child(tray)
+	tray = Rack.new(); tray.custom_minimum_size.y=52; tray.mouse_filter=Control.MOUSE_FILTER_STOP; tray.tile_returned.connect(_return_tile); root.add_child(tray)
 	confirm = add_button("Підтвердити / пропустити",_submit)
 	confirm.disabled = true
 	add_button("Повернути літери",_clear)
@@ -146,6 +149,7 @@ func _render() -> void:
 	if snapshot.is_empty(): return
 	grid.columns=int(snapshot.width)
 	var mine: bool=snapshot.status=="playing" and snapshot.turn_player==snapshot.you
+	tray.accepts_tiles=mine and retry_id.is_empty()
 	var clue_map: Dictionary={}
 	for clue in snapshot.clues: clue_map[clue.cell]=clue.text+(" ↓" if clue.direction=="down" else " →")
 	for y in range(int(snapshot.height)):
@@ -168,23 +172,36 @@ func _render() -> void:
 					bonus.bg_color=Color("ffe197")
 					bonus.set_corner_radius_all(6)
 					c.add_theme_stylebox_override("normal",bonus)
-				for i in drafts:
-					if drafts[i]==k: c.text=snapshot.tiles[int(i)]
+				var draft_id: int=Drafts.index_at(drafts,k)
+				if draft_id>=0:
+					c.text=snapshot.tiles[draft_id]; c.draft_index=draft_id
+					var draft_color: Color=Style.GOLD if chosen==draft_id else Color("#b5eddf")
+					c.add_theme_stylebox_override("normal",Style.panel(draft_color,draft_color.darkened(0.15),7))
+					c.add_theme_color_override("font_color",Style.NAVY)
 			else: c.modulate=Color("8da9bc")
 			c.tile_dropped.connect(_place); c.pressed.connect(_click_cell.bind(k)); grid.add_child(c)
-	for i in range(snapshot.tiles.size()):
+	for i in Drafts.available(drafts,snapshot.tiles.size()):
 		var b=Tile.new(); b.tile_index=i; b.text=snapshot.tiles[i]; b.custom_minimum_size=Vector2(70,52); b.add_theme_font_size_override("font_size",28)
-		b.disabled=not mine or not retry_id.is_empty(); b.modulate=Color("91a9bb") if drafts.has(i) else Color.WHITE; b.pressed.connect(_choose.bind(i)); tray.add_child(b)
+		b.disabled=not mine or not retry_id.is_empty(); b.pressed.connect(_choose.bind(i)); tray.add_child(b)
 	confirm.disabled=not mine
 
-func _choose(i: int) -> void: chosen=i
+func _choose(i: int) -> void:
+	if busy or not retry_id.is_empty(): return
+	chosen=-1 if chosen==i else i
+	_render()
 func _click_cell(k: String) -> void:
-	if chosen>=0: _place(k,chosen)
+	if busy or not retry_id.is_empty(): return
+	var occupant: int=Drafts.index_at(drafts,k)
+	if chosen>=0:
+		if chosen==occupant: chosen=-1; _render()
+		else: _place(k,chosen)
+	elif occupant>=0: chosen=occupant; _render()
+func _return_tile(i: int) -> void:
+	if busy or not retry_id.is_empty(): return
+	drafts.erase(i); chosen=-1; _render()
 func _place(k: String, i: int) -> void:
 	if busy or not retry_id.is_empty() or snapshot.get("turn_player")!=snapshot.get("you") or not snapshot.cells.has(k) or snapshot.board.has(k) or i<0 or i>=snapshot.tiles.size(): return
-	for old in drafts.keys():
-		if drafts[old]==k: drafts.erase(old)
-	drafts[i]=k; chosen=-1; _render()
+	Drafts.move(drafts,i,k); chosen=-1; _render()
 func _clear() -> void:
 	if busy or not retry_id.is_empty(): return
 	drafts.clear(); chosen=-1; _render()

@@ -1,9 +1,11 @@
 extends SceneTree
 const Model=preload("res://offline_game.gd")
+const Drafts=preload("res://drafts.gd")
 var failed:=false
 func check(value: bool,reason: String) -> void:
 	if not value: failed=true; push_error(reason)
 func _initialize() -> void:
+	test_drafts_and_review()
 	for level in range(3):
 		for seed_value in range(25):
 			var g=Model.new(); g.start(level,seed_value)
@@ -26,3 +28,27 @@ func _initialize() -> void:
 			check(g.scores[0]+g.scores[1]==total,"score total incorrect")
 	print("Offline tests: 75 complete games, all difficulties")
 	quit(1 if failed else 0)
+
+func test_drafts_and_review() -> void:
+	var d: Dictionary={}
+	Drafts.move(d,0,"1:1"); Drafts.move(d,1,"1:2")
+	check(Drafts.available(d,5)==[2,3,4],"rack compaction")
+	Drafts.move(d,0,"1:2")
+	check(d[0]=="1:2" and d[1]=="1:1","swap two board tiles")
+	Drafts.move(d,0,"1:3")
+	check(d[0]=="1:3" and Drafts.index_at(d,"1:2")==-1,"move to empty cell")
+	Drafts.move(d,2,"1:1")
+	check(not d.has(1) and d[2]=="1:1" and Drafts.available(d,5)==[1,3,4],"replace with rack tile")
+	d.erase(0)
+	check(Drafts.available(d,5)==[0,1,3,4],"return to rack")
+	var g=Model.new(); g.start(0,23)
+	var target: String=g.bonuses[0]
+	var other: String=""
+	for k in g.solution:
+		if k!=target and g.solution[k]!=g.solution[target]: other=k; break
+	g.hand=[g.solution[target],g.solution[target]]
+	var r: Dictionary=g.submit({0:target,1:other})
+	check(r.ok and r.review[target].correct and r.review[target].points==2,"correct double letter review")
+	check(not r.review[other].correct and r.review[other].points==0 and not g.board.has(other),"wrong red review data")
+	check(r.points==2 and r.word_bonus==0,"review points")
+	print("Draft movement, rack and per-cell review tests passed")

@@ -13,6 +13,8 @@ concurrency:
   cancel-in-progress: true
 jobs:
   apk:
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
@@ -67,3 +69,18 @@ jobs:
           path: build/KROZIQ-debug.apk
           if-no-files-found: error
           retention-days: 7
+      - name: Publish direct APK in private test prerelease
+        if: github.ref == 'refs/heads/main'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^version\/name="\([^"]*\)"/\1/p' client/export_presets.cfg)
+          test -n "$version"
+          apk="build/KROZIQ-$version.apk"
+          cp build/KROZIQ-debug.apk "$apk"
+          tag="test-v$version-${GITHUB_RUN_ID}"
+          gh release create "$tag" "$apk" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "KROZIQ $version — Android test" --notes "Private debug APK for device testing. Not a production release."
+          echo "Direct APK: https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/KROZIQ-$version.apk"
