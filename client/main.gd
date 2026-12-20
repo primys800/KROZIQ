@@ -59,6 +59,11 @@ func _ready() -> void:
 	add_button("Повернути літери",_clear)
 	timer = Timer.new(); timer.wait_time=2.5; timer.timeout.connect(_poll); add_child(timer); timer.start()
 	message.text = "Технічний прототип приватної кімнати. Спочатку введіть параметри тестового сервера."
+	var saved: Dictionary = Network.saved_config()
+	if not saved.is_empty():
+		url.text = saved.url
+		key.text = saved.key
+		_sign_in.call_deferred()
 
 func add_button(label: String, callback: Callable) -> Button:
 	var b := Button.new(); b.text=label; b.custom_minimum_size.y=44; root.add_child(b); b.pressed.connect(callback); return b
@@ -69,9 +74,15 @@ func _sign_in() -> void:
 	Network.configure(url.text,key.text)
 	var r: Dictionary=await Network.sign_in()
 	busy=false
-	message.text="Гостьова сесія створена" if r.ok else r.error
+	message.text="Гостьова сесія активна" if r.ok else r.error
 	if r.ok:
 		match_id=""; snapshot={}; drafts={}; retry_id=""; title_line.text=""; _clear_children(grid); _clear_children(tray); confirm.disabled=true
+		var cfg := ConfigFile.new()
+		if cfg.load("user://active_match.cfg")==OK and cfg.get_value("match","url","")==url.text.strip_edges().trim_suffix("/") and cfg.get_value("match","key","")==key.text.strip_edges():
+			match_id=str(cfg.get_value("match","id",""))
+			room_code=str(cfg.get_value("match","code",""))
+			room.text=room_code
+			await _poll()
 
 func _create() -> void:
 	if busy: return
@@ -82,6 +93,7 @@ func _create() -> void:
 	match_id=str(r.data.id); room_code=str(r.data.code); room.text=room_code
 	snapshot={}; drafts={}; retry_id=""
 	message.text="Код кімнати: "+room_code
+	_save_match()
 	await _poll()
 
 func _join() -> void:
@@ -91,7 +103,17 @@ func _join() -> void:
 	busy=false
 	if not r.ok: message.text=r.error; return
 	match_id=str(r.data.id); room_code=room.text; snapshot={}; drafts={}; retry_id=""
+	_save_match()
 	await _poll()
+
+func _save_match() -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value("match","url",url.text.strip_edges().trim_suffix("/"))
+	cfg.set_value("match","key",key.text.strip_edges())
+	cfg.set_value("match","id",match_id)
+	cfg.set_value("match","code",room_code)
+	if cfg.save("user://active_match.cfg")!=OK:
+		push_warning("Could not persist active match")
 
 func _poll() -> void:
 	if busy or match_id.is_empty(): return
