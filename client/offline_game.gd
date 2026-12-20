@@ -113,3 +113,24 @@ func bot_move() -> Dictionary:
 			var target: String=candidates[rng.randi_range(0,candidates.size()-1)]
 			planned[i]=target; used.append(target)
 	return submit(planned)
+
+# Find a matching vacant cell without disturbing existing draft letters.
+func hint_target(tile_id: int,drafts: Dictionary) -> String:
+	if tile_id<0 or tile_id>=hand.size(): return ""
+	for k in solution:
+		if not board.has(k) and not drafts.values().has(k) and solution[k]==hand[tile_id]: return k
+	return ""
+
+func replacement_hand(drafts: Dictionary) -> Array:
+	var pool: Array=[]
+	for k in solution:
+		if not board.has(k): pool.append(solution[k])
+	for i in drafts:
+		if i<0 or i>=hand.size() or not pool.has(hand[i]): return []
+		pool.erase(hand[i])
+	var updated: Array=hand.duplicate()
+	for i in range(hand.size()):
+		if drafts.has(i): continue
+		if pool.is_empty(): return []
+		updated[i]=pool.pop_at(rng.randi_range(0,pool.size()-1))
+	return updated

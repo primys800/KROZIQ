@@ -30,6 +30,9 @@ var selected: int=-1
 var seconds:=60
 var turn_timer: Timer
 var bot_timer: Timer
+var booster_row: HBoxContainer
+var used_boosters: Dictionary={}
+var hinted_cell: String=""
 func _ready() -> void:
 	game.start(difficulty); stack=Style.layout(self)
 	var top:=HBoxContainer.new(); stack.add_child(top)
@@ -49,6 +52,7 @@ func _ready() -> void:
 	feedback=Style.label("Перетягніть літери або виберіть клітинку",18)
 	feedback.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; feedback.custom_minimum_size.y=44; stack.add_child(feedback)
 	tray=Rack.new(); tray.add_theme_constant_override("separation",8); tray.alignment=BoxContainer.ALIGNMENT_CENTER; tray.custom_minimum_size.y=66; tray.mouse_filter=Control.MOUSE_FILTER_STOP; tray.tile_returned.connect(return_tile); stack.add_child(tray)
+	booster_row=HBoxContainer.new(); booster_row.add_theme_constant_override("separation",5); stack.add_child(booster_row)
 	var buttons:=HBoxContainer.new(); stack.add_child(buttons)
 	clear_button=Button.new(); clear_button.text="↶"; clear_button.custom_minimum_size=Vector2(62,60)
 	Style.button(clear_button); clear_button.pressed.connect(clear_drafts); buttons.add_child(clear_button)
@@ -92,6 +96,7 @@ func render() -> void:
 			if draft_id>=0:
 				c.text=game.hand[draft_id]; c.draft_index=draft_id
 				color=Style.GOLD if selected==draft_id else Color("#b5eddf")
+			if k==hinted_cell and draft_id<0 and mine: color=Color("#a8eab3")
 			var font_size:=23
 			if reviewing and review_cells.has(k):
 				var mark: Dictionary=review_cells[k]
@@ -115,6 +120,59 @@ func render() -> void:
 		var waiting:=Style.label("Результат ходу" if reviewing else ("Гра завершена" if game.finished else "Суперник обирає літери…"),20)
 		waiting.custom_minimum_size.y=66; tray.add_child(waiting)
 	submit_button.disabled=not mine; clear_button.disabled=not mine
+	render_boosters(mine)
+
+func render_boosters(mine: bool) -> void:
+	clear_children(booster_row)
+	var short_names=["Підказка","+15 с","Заміна","Супер"]
+	var colors=[Color("#c8b0f2"),Color("#b7e5ac"),Color("#b6def5"),Color("#ffda75")]
+	for i in range(4):
+		var id: String=Wallet.IDS[i]
+		var b:=Button.new()
+		b.text="%s · %d"%[short_names[i],Wallet.stock[id]]
+		b.custom_minimum_size.y=46; b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		Style.button(b,colors[i],Style.NAVY,15,10)
+		b.disabled=not mine or used_boosters.has(id) or int(Wallet.stock[id])<=0
+		b.pressed.connect(use_booster.bind(id)); booster_row.add_child(b)
+
+func use_booster(id: String) -> void:
+	if reviewing or game.player!=0 or game.finished or used_boosters.has(id): return
+	var tile_id: int=selected
+	var target: String=""
+	var updated: Array=[]
+	if id=="hint" or id=="super":
+		if id=="hint":
+			if tile_id<0 or drafts.has(tile_id):
+				feedback.text="Спочатку виберіть літеру з нижнього ряду"; return
+			target=game.hint_target(tile_id,drafts)
+		else:
+			for i in Drafts.available(drafts,game.hand.size()):
+				target=game.hint_target(i,drafts)
+				if not target.is_empty(): tile_id=i; break
+		if target.is_empty():
+			feedback.text="Немає вільної клітинки для цієї літери"; return
+	elif id=="replace":
+		if Drafts.available(drafts,game.hand.size()).is_empty(): return
+		updated=game.replacement_hand(drafts)
+		if updated.is_empty() or updated==game.hand:
+			feedback.text="Іншого набору зараз немає"; return
+	elif id!="time": return
+	if not Wallet.consume(id):
+		feedback.text="Бустер недоступний"; return
+	used_boosters[id]=true
+	if id=="hint":
+		hinted_cell=target
+		feedback.text="Правильна клітинка підсвічена зеленим"
+	elif id=="super":
+		Drafts.move(drafts,tile_id,target); selected=-1
+		feedback.text="Суперпідказка розмістила літеру"
+	elif id=="replace":
+		game.hand=updated; selected=-1
+		feedback.text="Літери замінено"
+	else:
+		seconds+=15; feedback.text="Додано 15 секунд"
+	render()
+
 func update_score_labels() -> void:
 	score_you.text="Ви  %d"%visible_scores[0]
 	score_bot.text="%d  Бот"%visible_scores[1]
@@ -131,7 +189,7 @@ func show_clue(k: String) -> void:
 	clue_line.text=str(cl.text)+"  "+str(cl.arrow)
 func select_tile(i: int) -> void:
 	if reviewing or game.player!=0 or game.finished: return
-	selected=-1 if selected==i else i; render()
+	hinted_cell=""; selected=-1 if selected==i else i; render()
 func cell_clicked(k: String) -> void:
 	if reviewing or game.player!=0 or game.finished: return
 	var occupant: int=Drafts.index_at(drafts,k)
@@ -142,13 +200,13 @@ func cell_clicked(k: String) -> void:
 		selected=occupant; render()
 func place(k: String,i: int) -> void:
 	if reviewing or game.player!=0 or game.finished or not game.solution.has(k) or game.board.has(k) or i<0 or i>=game.hand.size(): return
-	Drafts.move(drafts,i,k); selected=-1; render()
+	Drafts.move(drafts,i,k); hinted_cell=""; selected=-1; render()
 func return_tile(i: int) -> void:
 	if reviewing or game.player!=0 or game.finished: return
 	drafts.erase(i); selected=-1; render()
 func clear_drafts() -> void:
 	if reviewing or game.player!=0 or game.finished: return
-	drafts.clear(); selected=-1; render()
+	drafts.clear(); hinted_cell=""; selected=-1; render()
 func tick() -> void:
 	if reviewing or game.player!=0 or game.finished: return
 	seconds=maxi(0,seconds-1); clock_line.text="Ваш хід • %02d с"%seconds
@@ -157,7 +215,7 @@ func submit_turn() -> void:
 	if reviewing or game.player!=0 or game.finished: return
 	var result: Dictionary=game.submit(drafts)
 	if not result.ok: return
-	drafts.clear(); selected=-1
+	drafts.clear(); hinted_cell=""; selected=-1
 	begin_review(result)
 func bot_turn() -> void:
 	if reviewing: return
@@ -222,7 +280,7 @@ func finish_review() -> void:
 	if game.finished: show_result()
 	elif game.player==1: bot_timer.start()
 	else:
-		seconds=60; turn_timer.start()
+		seconds=60; used_boosters.clear(); hinted_cell=""; turn_timer.start()
 	render()
 func show_result() -> void:
 	turn_timer.stop()
@@ -233,6 +291,6 @@ func show_result() -> void:
 	dialog.confirmed.connect(restart); dialog.canceled.connect(go_home); add_child(dialog); dialog.popup_centered(Vector2i(390,220))
 func restart() -> void:
 	review_timer.stop(); bot_timer.stop(); reviewing=false; review_cells.clear()
-	game.start(difficulty); drafts.clear(); selected=-1; seconds=60; feedback.text="Нова тренувальна гра"; turn_timer.start(); render()
+	game.start(difficulty); drafts.clear(); used_boosters.clear(); hinted_cell=""; selected=-1; seconds=60; feedback.text="Нова тренувальна гра"; turn_timer.start(); render()
 func go_home() -> void:
 	get_tree().change_scene_to_file("res://Home.tscn")

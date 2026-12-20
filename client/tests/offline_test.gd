@@ -6,6 +6,7 @@ func check(value: bool,reason: String) -> void:
 	if not value: failed=true; push_error(reason)
 func _initialize() -> void:
 	test_drafts_and_review()
+	test_wallet_and_boosters()
 	for level in range(3):
 		for seed_value in range(25):
 			var g=Model.new(); g.start(level,seed_value)
@@ -63,3 +64,30 @@ func test_drafts_and_review() -> void:
 	check(award.word_bonus==word.size() and award.word_awards.size()==1,"word flight award")
 	check(animated_sum==award.points,"animated points equal awarded points")
 	print("Draft movement, rack and per-cell review tests passed")
+
+func test_wallet_and_boosters() -> void:
+	var w=preload("res://wallet.gd").new()
+	w.storage_path="user://ci_wallet_test.cfg"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(w.storage_path))
+	check(w.price("hint",5)==135,"bundle pricing")
+	check(w.buy("hint",5) and w.coins==65 and w.stock.hint==5,"buy five")
+	check(not w.buy("super",1),"insufficient balance")
+	check(w.consume("hint") and w.stock.hint==4,"consume")
+	check(w.claim_daily("2026-12-20") and not w.claim_daily("2026-12-20"),"daily once")
+	var restored=preload("res://wallet.gd").new()
+	restored.storage_path=w.storage_path; restored.load_wallet()
+	check(restored.coins==85 and restored.stock.hint==4,"wallet persistence")
+	restored.coins=200
+	check(restored.buy_pack(1) and restored.coins==20 and restored.stock.super==1,"mixed pack")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(w.storage_path))
+	w.free(); restored.free()
+	var g=Model.new(); g.start(0,10)
+	var target: String=g.hint_target(0,{})
+	check(not target.is_empty() and g.solution[target]==g.hand[0],"valid hint")
+	var drafts: Dictionary={0:target}
+	var replacement: Array=g.replacement_hand(drafts)
+	check(replacement.size()==g.hand.size() and replacement[0]==g.hand[0],"keep placed tile")
+	var pool: Array=g.solution.values()
+	for letter in replacement:
+		check(pool.has(letter),"valid replacement multiset"); pool.erase(letter)
+	print("Wallet and booster model tests passed")

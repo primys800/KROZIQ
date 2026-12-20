@@ -34,3 +34,5 @@ jobs:
           if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/offline-test.log; then exit 1; fi
           "$engine" --headless --path client res://Offline.tscn --quit-after 60 2>&1 | tee /tmp/offline-scene.log
           if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/offline-scene.log; then exit 1; fi
+          "$engine" --headless --path client res://Shop.tscn --quit-after 60 2>&1 | tee /tmp/shop-scene.log
+          if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/shop-scene.log; then exit 1; fi

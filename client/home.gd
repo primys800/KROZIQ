@@ -18,7 +18,7 @@ func version() -> void:
 	stack.add_child(Style.label("v"+str(ProjectSettings.get_setting("application/config/version")),16))
 func show_home() -> void:
 	clear()
-	stack.add_child(Style.label("Гість  •  Тренувальний режим",19)); space()
+	stack.add_child(Style.label("Гість  •  %d KRO"%Wallet.coins,19)); space()
 	var picture:=TextureRect.new()
 	picture.texture=preload("res://icon.webp"); picture.custom_minimum_size=Vector2(160,160)
 	picture.expand_mode=TextureRect.EXPAND_IGNORE_SIZE; picture.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -28,7 +28,7 @@ func show_home() -> void:
 	action("Рейтинг",Color.WHITE,Callable(),58,false)
 	action("Друзі",Color.WHITE,Callable(),58,false)
 	action("Профіль і статистика",Color.WHITE,Callable(),58,false)
-	action("Магазин",Style.GOLD,Callable(),58,false)
+	action("Магазин",Style.GOLD,open_shop,58)
 	space(); version()
 func show_modes() -> void:
 	clear(); action("←  Головне меню",Color.WHITE,show_home,56); space()
@@ -53,3 +53,6 @@ func start_bot(level: int) -> void:
 	queue_free()
 func open_online() -> void:
 	get_tree().change_scene_to_file("res://Main.tscn")
+
+func open_shop() -> void:
+	get_tree().change_scene_to_file("res://Shop.tscn")

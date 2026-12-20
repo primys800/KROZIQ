@@ -1,7 +1,7 @@
 config_version=5
 [application]
 config/name="KROZIQ"
-config/version="0.1.5"
+config/version="0.1.6"
 run/main_scene="res://Home.tscn"
 config/icon="res://icon.webp"
 [display]
@@ -17,3 +17,4 @@ renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 [autoload]
 Network="*res://network_manager.gd"
+Wallet="*res://wallet.gd"
