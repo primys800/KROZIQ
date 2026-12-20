@@ -1,0 +1,194 @@
+extends Control
+const Tile = preload("res://tile.gd")
+const Cell = preload("res://cell.gd")
+var root: VBoxContainer
+var message: Label
+var url: LineEdit
+var key: LineEdit
+var room: LineEdit
+var grid: GridContainer
+var tray: HBoxContainer
+var title_line: Label
+var confirm: Button
+var match_id := ""
+var room_code := ""
+var snapshot: Dictionary = {}
+var drafts: Dictionary = {} # tile index -> cell id
+var chosen: int = -1
+var busy := false
+var retry_id := ""
+var retry_placements: Array = []
+var retry_turn := -1
+var timer: Timer
+
+func _ready() -> void:
+	var bg := ColorRect.new()
+	bg.color = Color("dceff8")
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(bg)
+	var margin := MarginContainer.new()
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	for side in ["left","right","top","bottom"]:
+		margin.add_theme_constant_override("margin_"+side,16)
+	add_child(margin)
+	root = VBoxContainer.new()
+	root.add_theme_constant_override("separation",10)
+	margin.add_child(root)
+	var logo := Label.new()
+	logo.text = "KROZIQ • 0.1.0"
+	logo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	logo.add_theme_font_size_override("font_size",34)
+	logo.add_theme_color_override("font_color",Color("14365a"))
+	root.add_child(logo)
+	message = Label.new()
+	message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	message.add_theme_color_override("font_color",Color("14365a"))
+	root.add_child(message)
+	url = LineEdit.new(); url.placeholder_text = "HTTPS URL проєкту Supabase"; root.add_child(url)
+	key = LineEdit.new(); key.placeholder_text = "Publishable / anon key (не service_role)"; root.add_child(key)
+	add_button("Підключитися як гість",_sign_in)
+	room = LineEdit.new(); room.placeholder_text = "Код кімнати"; root.add_child(room)
+	add_button("Створити кімнату",_create)
+	add_button("Приєднатися",_join)
+	title_line = Label.new(); title_line.add_theme_color_override("font_color",Color("14365a")); root.add_child(title_line)
+	grid = GridContainer.new(); root.add_child(grid)
+	tray = HBoxContainer.new(); root.add_child(tray)
+	confirm = add_button("Підтвердити / пропустити",_submit)
+	confirm.disabled = true
+	add_button("Повернути літери",_clear)
+	timer = Timer.new(); timer.wait_time=2.5; timer.timeout.connect(_poll); add_child(timer); timer.start()
+	message.text = "Технічний прототип приватної кімнати. Спочатку введіть параметри тестового сервера."
+
+func add_button(label: String, callback: Callable) -> Button:
+	var b := Button.new(); b.text=label; b.custom_minimum_size.y=44; root.add_child(b); b.pressed.connect(callback); return b
+
+func _sign_in() -> void:
+	if busy: return
+	busy=true
+	Network.configure(url.text,key.text)
+	var r: Dictionary=await Network.sign_in()
+	busy=false
+	message.text="Гостьова сесія створена" if r.ok else r.error
+	if r.ok:
+		match_id=""; snapshot={}; drafts={}; retry_id=""; title_line.text=""; _clear_children(grid); _clear_children(tray); confirm.disabled=true
+
+func _create() -> void:
+	if busy: return
+	busy=true
+	var r: Dictionary=await Network.create_room()
+	busy=false
+	if not r.ok: message.text=r.error; return
+	match_id=str(r.data.id); room_code=str(r.data.code); room.text=room_code
+	snapshot={}; drafts={}; retry_id=""
+	message.text="Код кімнати: "+room_code
+	await _poll()
+
+func _join() -> void:
+	if busy: return
+	busy=true
+	var r: Dictionary=await Network.join_room(room.text)
+	busy=false
+	if not r.ok: message.text=r.error; return
+	match_id=str(r.data.id); room_code=room.text; snapshot={}; drafts={}; retry_id=""
+	await _poll()
+
+func _poll() -> void:
+	if busy or match_id.is_empty(): return
+	busy=true
+	var r: Dictionary=await Network.state(match_id)
+	busy=false
+	if not r.ok: message.text=r.error; return
+	var s: Dictionary=r.data
+	var changed: bool=s.get("turn_no")!=snapshot.get("turn_no") or s.get("status")!=snapshot.get("status")
+	if changed:
+		drafts.clear(); chosen=-1; retry_id=""
+	snapshot=s
+	message.text="Кімната: "+room_code
+	var mine: bool=s.turn_player==s.you and s.status=="playing"
+	title_line.text="%s : %s   •   %s" % [s.score1,s.score2,"Ваш хід" if mine else ("Матч завершено" if s.status=="finished" else ("Очікуємо друга" if s.status=="waiting" else "Хід суперника"))]
+	if changed or grid.get_child_count()==0: _render()
+	if s.status=="playing":
+		var remaining: int=maxi(0, _timestamp(str(s.deadline))-_timestamp(str(s.server_time)))
+		title_line.text += "  •  %02d с" % remaining
+	# Only the server deadline is authoritative. An empty request advances an expired turn.
+	if s.status=="playing" and _timestamp(str(s.server_time))>=_timestamp(str(s.deadline)):
+		drafts.clear(); await _submit(true)
+
+func _clear_children(n: Node) -> void:
+	for c in n.get_children(): n.remove_child(c); c.queue_free()
+
+func _render() -> void:
+	_clear_children(grid); _clear_children(tray)
+	if snapshot.is_empty(): return
+	grid.columns=int(snapshot.width)
+	var mine: bool=snapshot.status=="playing" and snapshot.turn_player==snapshot.you
+	var clue_map: Dictionary={}
+	for clue in snapshot.clues: clue_map[clue.cell]=clue.text+(" ↓" if clue.direction=="down" else " →")
+	for y in range(int(snapshot.height)):
+		for x in range(int(snapshot.width)):
+			var k: String="%d:%d"%[y,x]
+			var c=Cell.new(); c.cell_id=k; c.custom_minimum_size=Vector2(79,54); c.add_theme_font_size_override("font_size",22)
+			c.disabled=not mine or not snapshot.cells.has(k) or snapshot.board.has(k) or not retry_id.is_empty()
+			if clue_map.has(k): c.text=clue_map[k]; c.add_theme_font_size_override("font_size",10); c.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS; c.tooltip_text=clue_map[k]
+			elif snapshot.board.has(k):
+				c.text=snapshot.board[k].letter
+				c.add_theme_color_override("font_disabled_color", Color("234c70"))
+				var filled := StyleBoxFlat.new()
+				filled.bg_color=Color("b6dff4") if snapshot.board[k].player==snapshot.p1 else Color("ffd4a5")
+				filled.set_corner_radius_all(6)
+				c.add_theme_stylebox_override("disabled",filled)
+			elif snapshot.cells.has(k):
+				c.text="×2" if snapshot.bonus_cells.has(k) else ""
+				if snapshot.bonus_cells.has(k):
+					var bonus := StyleBoxFlat.new()
+					bonus.bg_color=Color("ffe197")
+					bonus.set_corner_radius_all(6)
+					c.add_theme_stylebox_override("normal",bonus)
+				for i in drafts:
+					if drafts[i]==k: c.text=snapshot.tiles[int(i)]
+			else: c.modulate=Color("8da9bc")
+			c.tile_dropped.connect(_place); c.pressed.connect(_click_cell.bind(k)); grid.add_child(c)
+	for i in range(snapshot.tiles.size()):
+		var b=Tile.new(); b.tile_index=i; b.text=snapshot.tiles[i]; b.custom_minimum_size=Vector2(70,52); b.add_theme_font_size_override("font_size",28)
+		b.disabled=not mine or not retry_id.is_empty(); b.modulate=Color("91a9bb") if drafts.has(i) else Color.WHITE; b.pressed.connect(_choose.bind(i)); tray.add_child(b)
+	confirm.disabled=not mine
+
+func _choose(i: int) -> void: chosen=i
+func _click_cell(k: String) -> void:
+	if chosen>=0: _place(k,chosen)
+func _place(k: String, i: int) -> void:
+	if busy or not retry_id.is_empty() or snapshot.get("turn_player")!=snapshot.get("you") or not snapshot.cells.has(k) or snapshot.board.has(k) or i<0 or i>=snapshot.tiles.size(): return
+	for old in drafts.keys():
+		if drafts[old]==k: drafts.erase(old)
+	drafts[i]=k; chosen=-1; _render()
+func _clear() -> void:
+	if busy or not retry_id.is_empty(): return
+	drafts.clear(); chosen=-1; _render()
+func _submit(expire: bool=false) -> void:
+	if busy or snapshot.is_empty() or snapshot.status!="playing": return
+	if not expire and snapshot.turn_player!=snapshot.you: return
+	if retry_id.is_empty():
+		retry_id=_uuid(); retry_turn=int(snapshot.turn_no); retry_placements=[]
+		if not expire:
+			for i in drafts: retry_placements.append({"tile":i,"cell":drafts[i]})
+	elif expire and not retry_placements.is_empty():
+		# An authoritative snapshot still shows this turn expired. The server
+		# serializes requests and rejects stale turns, so abandon the late draft.
+		retry_id=_uuid(); retry_turn=int(snapshot.turn_no); retry_placements=[]
+	busy=true
+	var r: Dictionary=await Network.submit(match_id,retry_turn,retry_id,retry_placements)
+	busy=false
+	if not r.ok:
+		message.text=r.error
+		if int(r.get("status",0))>=400 and int(r.get("status",0))<500: retry_id=""
+		return
+	retry_id=""; drafts.clear(); await _poll()
+func _uuid() -> String:
+	var bytes: PackedByteArray=Crypto.new().generate_random_bytes(16)
+	bytes[6]=(bytes[6]&15)|64; bytes[8]=(bytes[8]&63)|128
+	var h: String=bytes.hex_encode()
+	return "%s-%s-%s-%s-%s"%[h.substr(0,8),h.substr(8,4),h.substr(12,4),h.substr(16,4),h.substr(20,12)]
+
+func _timestamp(value: String) -> int:
+	return Time.get_unix_time_from_datetime_string(value.substr(0,19))
