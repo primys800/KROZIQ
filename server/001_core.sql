@@ -101,7 +101,8 @@ begin
  new_board:=m.board;
  for a in select value from jsonb_array_elements(placements) loop
    if jsonb_typeof(a->'tile') is distinct from 'number' or jsonb_typeof(a->'cell') is distinct from 'string' then raise exception 'INVALID_PLACEMENT'; end if;
-   if (a->>'tile') !~ '^[0-4]
+   if (a->>'tile') not in ('0','1','2','3','4') then raise exception 'INVALID_PLACEMENT'; end if;
+   idx := (a->>'tile')::int; k:=a->>'cell';
    if idx<0 or idx>=jsonb_array_length(t) or idx=any(used) or k=any(seen) or not (p.solution ? k) or (m.board ? k) then raise exception 'INVALID_PLACEMENT'; end if;
    used:=array_append(used,idx); seen:=array_append(seen,k); ch:=t->>idx;
    if ch=p.solution->>k then
