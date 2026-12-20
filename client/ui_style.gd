@@ -75,3 +75,17 @@ static func layout(screen: Control,scenic: bool=false) -> VBoxContainer:
 	var fade:=screen.create_tween()
 	fade.tween_property(stack,"modulate:a",1.0,0.18)
 	return stack
+
+static func brand(dimensions: Vector2) -> Control:
+	var root:=Control.new()
+	root.custom_minimum_size=dimensions
+	root.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	var mark:=art("brand",Vector2.ZERO)
+	root.add_child(mark); mark.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var subtitle:=label("Crossword Battle",int(dimensions.y*0.155),Color.WHITE)
+	root.add_child(subtitle)
+	subtitle.set_anchor(SIDE_LEFT,0.0); subtitle.set_anchor(SIDE_RIGHT,1.0)
+	subtitle.set_anchor(SIDE_TOP,0.68); subtitle.set_anchor(SIDE_BOTTOM,0.89)
+	subtitle.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+	subtitle.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	return root

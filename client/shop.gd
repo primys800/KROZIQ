@@ -15,7 +15,7 @@ var notice_detail: Label
 var notice_action: Button
 func _ready() -> void:
 	stack=Style.layout(self,true)
-	stack.add_child(Style.art("brand",Vector2(210,62)))
+	stack.add_child(Style.brand(Vector2(210,62)))
 	var head:=HBoxContainer.new(); stack.add_child(head)
 	var back:=Button.new(); back.text="←"; back.custom_minimum_size=Vector2(54,48); Style.button(back)
 	back.pressed.connect(go_home); head.add_child(back)

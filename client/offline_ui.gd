@@ -45,15 +45,10 @@ func _ready() -> void:
 	var back:=Button.new(); back.text="←"; back.custom_minimum_size=Vector2(54,48); Style.button(back); back.pressed.connect(go_home); top.add_child(back)
 	var name_label:=Style.label("KROZIQ • БОТ",25)
 	name_label.size_flags_horizontal=Control.SIZE_EXPAND_FILL; top.add_child(name_label)
-	var score_panel:=PanelContainer.new()
-	score_panel.add_theme_stylebox_override("panel",Style.panel(Color.WHITE,Color("#b2d8eb"),20))
-	stack.add_child(score_panel)
-	var score_row:=HBoxContainer.new(); score_panel.add_child(score_row)
-	score_row.add_child(Style.art("avatar"+str(Profile.avatar),Vector2(55,55)))
-	score_you=Style.label("",29,Color("#087eb8")); score_you.size_flags_horizontal=Control.SIZE_EXPAND_FILL; score_row.add_child(score_you)
+	var score_row:=HBoxContainer.new(); stack.add_child(score_row)
+	score_you=player_card(score_row,profile_name,"avatar"+str(Profile.avatar),false)
 	round_clock=preload("res://round_clock.gd").new(); score_row.add_child(round_clock)
-	score_bot=Style.label("",29,Color("#bb651d")); score_bot.size_flags_horizontal=Control.SIZE_EXPAND_FILL; score_row.add_child(score_bot)
-	score_row.add_child(Style.art("bot",Vector2(55,55)))
+	score_bot=player_card(score_row,"Бот","bot",true)
 	clock_line=Style.label("",21,Style.NAVY)
 	var turn_badge:=PanelContainer.new(); turn_badge.add_theme_stylebox_override("panel",Style.panel(Color("#fff1b2"),Color.WHITE,18)); stack.add_child(turn_badge); turn_badge.add_child(clock_line)
 	clue_line=Style.label("Натисніть на запитання",18); clue_line.custom_minimum_size.y=44
@@ -75,6 +70,21 @@ func _ready() -> void:
 	bot_timer=Timer.new(); bot_timer.wait_time=1.0; bot_timer.one_shot=true; bot_timer.timeout.connect(bot_turn); add_child(bot_timer)
 	review_timer=Timer.new(); review_timer.wait_time=REVIEW_SECONDS; review_timer.one_shot=true; review_timer.timeout.connect(finish_review); add_child(review_timer)
 	turn_timer.start(); render()
+func player_card(row: HBoxContainer,nickname: String,icon_id: String,right: bool) -> Label:
+	var card:=PanelContainer.new()
+	card.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	var skin:=Style.panel(Color("#eff9ff"),Color.WHITE,19)
+	for side in [SIDE_LEFT,SIDE_TOP,SIDE_RIGHT,SIDE_BOTTOM]: skin.set_content_margin(side,5)
+	card.add_theme_stylebox_override("panel",skin)
+	row.add_child(card)
+	var body:=HBoxContainer.new(); card.add_child(body)
+	if not right: body.add_child(Style.art(icon_id,Vector2(53,53)))
+	var col:=VBoxContainer.new(); col.size_flags_horizontal=Control.SIZE_EXPAND_FILL; body.add_child(col)
+	var player_name:=Style.label(nickname,15); player_name.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS; col.add_child(player_name)
+	var score_bg:=PanelContainer.new(); score_bg.add_theme_stylebox_override("panel",Style.panel(Color("#ffedac"),Color("#ffe6a0"),11)); col.add_child(score_bg)
+	var score:=Style.label("",24,Style.NAVY); score_bg.add_child(score)
+	if right: body.add_child(Style.art(icon_id,Vector2(53,53)))
+	return score
 func clear_children(node: Node) -> void:
 	for c in node.get_children(): node.remove_child(c); c.queue_free()
 func render() -> void:
@@ -91,8 +101,8 @@ func render() -> void:
 			if game.clues.has(k):
 				var q:=Button.new()
 				var cl: Dictionary=game.clues[k]
-				q.text=str(cl.text).substr(0,9)+"…\n"+str(cl.arrow)
-				q.custom_minimum_size=Vector2(60,44); q.size_flags_vertical=Control.SIZE_EXPAND_FILL; q.size_flags_horizontal=Control.SIZE_EXPAND_FILL; Style.button(q,Color("#d2eaf6"),Style.NAVY,11,7)
+				q.text=short_clue(str(cl.text),str(cl.arrow))
+				q.custom_minimum_size=Vector2(60,44); q.size_flags_vertical=Control.SIZE_EXPAND_FILL; q.size_flags_horizontal=Control.SIZE_EXPAND_FILL; Style.button(q,Color("#f5fbff"),Style.NAVY,10,7)
 				if not str(cl.image).is_empty():
 					q.icon=load("res://art/clues/"+str(cl.image)+".svg")
 					q.text=str(cl.arrow); q.expand_icon=true
@@ -105,7 +115,7 @@ func render() -> void:
 			var c=Cell.new()
 			c.cell_id=k; c.custom_minimum_size=Vector2(60,44); c.text=""
 			c.size_flags_vertical=Control.SIZE_EXPAND_FILL; c.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-			var color: Color=Color.WHITE
+			var color: Color=Color("#d4eff8")
 			if game.board.has(k):
 				var placed: Dictionary=game.board[k]
 				c.text=placed.letter; color=CONFIRMED_COLOR
@@ -123,6 +133,8 @@ func render() -> void:
 				color=Color("#90e6a5") if mark.correct else Color("#ff9696")
 				font_size=15
 			Style.button(c,color,Color.BLACK,font_size,7)
+			if game.bonuses.has(k) and not game.board.has(k) and draft_id<0 and not (reviewing and review_cells.has(k)) and k!=hinted_cell:
+				c.text=""; Style.icon_button(c,"bonus_star",35)
 			c.disabled=not mine or game.board.has(k)
 			if c.disabled:
 				c.add_theme_stylebox_override("disabled",Style.panel(color,color.darkened(0.15),7))
@@ -208,6 +220,21 @@ func cancel_drag() -> void:
 	selected=-1
 	render.call_deferred()
 
+func short_clue(value: String,arrow: String) -> String:
+	var lines: Array[String]=[]
+	var current: String=""
+	for word in value.split(" ",false):
+		if word.length()>9: word=word.substr(0,8)+"…"
+		if current.is_empty(): current=word
+		elif current.length()+word.length()+1<=9: current+=" "+word
+		else:
+			lines.append(current)
+			current=word
+	if not current.is_empty(): lines.append(current)
+	if lines.size()>2:
+		lines.resize(2)
+		lines[1]=lines[1].substr(0,8)+"…"
+	return "\n".join(lines)+"\n"+arrow
 func show_clue(k: String) -> void:
 	var cl: Dictionary=game.clues[k]
 	clue_line.text=str(cl.text)+"  "+str(cl.arrow)

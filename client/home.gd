@@ -39,7 +39,7 @@ func tile(parent: HBoxContainer,value: String,icon: String,callback: Callable,en
 func show_home() -> void:
 	clear()
 	space()
-	stack.add_child(Style.art("brand",Vector2(365,108)))
+	stack.add_child(Style.brand(Vector2(365,108)))
 	var identity:=card()
 	var header:=HBoxContainer.new(); identity.add_child(header)
 	header.add_child(Style.art("avatar"+str(Profile.avatar),Vector2(94,94)))
