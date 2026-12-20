@@ -22,3 +22,6 @@ func state(id: String) -> Dictionary:
 
 func submit(id: String, turn: int, request_id: String, placements: Array) -> Dictionary:
 	return await adapter.call_rpc("kroziq_submit", {"match_id":id,"expected_turn":turn,"request_id":request_id,"placements":placements})
+
+func saved_config() -> Dictionary:
+	return adapter.saved_config()
