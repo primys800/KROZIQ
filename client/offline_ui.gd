@@ -33,8 +33,13 @@ var bot_timer: Timer
 var booster_row: HBoxContainer
 var booster_used:=false
 var hinted_cell: String=""
+var match_started: int=0
+var match_id: String=""
+var match_saved:=false
+var match_stats: Dictionary={}
+var profile_name: String="Гість"
 func _ready() -> void:
-	game.start(difficulty); stack=Style.layout(self)
+	start_match(); stack=Style.layout(self)
 	var top:=HBoxContainer.new(); stack.add_child(top)
 	var back:=Button.new(); back.text="←"; back.custom_minimum_size=Vector2(54,48); Style.button(back); back.pressed.connect(go_home); top.add_child(back)
 	var name_label:=Style.label("KROZIQ • БОТ",25)
@@ -81,6 +86,10 @@ func render() -> void:
 				var cl: Dictionary=game.clues[k]
 				q.text=str(cl.text).substr(0,7)+"…\n"+str(cl.arrow)
 				q.custom_minimum_size=Vector2(60,44); q.size_flags_vertical=Control.SIZE_EXPAND_FILL; q.size_flags_horizontal=Control.SIZE_EXPAND_FILL; Style.button(q,Color("#d2eaf6"),Style.NAVY,11,7)
+				if not str(cl.image).is_empty():
+					q.icon=load("res://art/clues/"+str(cl.image)+".svg")
+					q.text=str(cl.arrow); q.expand_icon=true
+					q.add_theme_constant_override("icon_max_width",36)
 				q.pressed.connect(show_clue.bind(k)); grid.add_child(q); continue
 			if not game.solution.has(k):
 				var blank:=ColorRect.new(); blank.color=Color("#c1ddec"); blank.custom_minimum_size=Vector2(60,44)
@@ -164,6 +173,7 @@ func use_booster(id: String) -> void:
 	if not Wallet.consume(id):
 		feedback.text="Бустер недоступний"; return
 	booster_used=true
+	match_stats.boosters+=1
 	if id=="hint":
 		hinted_cell=target
 		feedback.text="Правильна клітинка підсвічена зеленим"
@@ -230,6 +240,13 @@ func begin_review(result: Dictionary) -> void:
 	turn_timer.stop()
 	reviewing=true; review_cells=result.review
 	review_actor=int(result.actor)
+	if review_actor==0:
+		match_stats.correct+=int(result.correct)
+		match_stats.wrong+=result.review.size()-int(result.correct)
+		match_stats.words+=int(result.words)
+		for mark in result.review.values():
+			if int(mark.points)==2: match_stats.doubles+=1
+	if game.finished: save_match_stats()
 	visible_scores.assign(game.scores)
 	visible_scores[review_actor]-=int(result.points)
 	var who: String="Ви" if result.actor==0 else "Бот"
@@ -286,8 +303,23 @@ func finish_review() -> void:
 	else:
 		seconds=60; booster_used=false; hinted_cell=""; turn_timer.start()
 	render()
+func start_match() -> void:
+	game.start(difficulty,-1,Profile.next_puzzle())
+	match_started=Time.get_ticks_msec()
+	match_id=Crypto.new().generate_random_bytes(16).hex_encode()
+	match_saved=false
+	match_stats={"correct":0,"wrong":0,"words":0,"doubles":0,"boosters":0}
+	profile_name=Profile.nickname
+
+func save_match_stats() -> void:
+	if match_saved or not game.finished: return
+	var row: Dictionary=match_stats.duplicate()
+	row.merge({"id":match_id,"score":game.scores[0],"rival":game.scores[1],"level":difficulty,"puzzle":game.puzzle_index,"seconds":int((Time.get_ticks_msec()-match_started)/1000),"date":Time.get_date_string_from_system()})
+	match_saved=Profile.record(row)
+
 func show_result() -> void:
 	turn_timer.stop()
+	save_match_stats()
 	var headline: String="Перемога!" if game.scores[0]>game.scores[1] else ("Нічия!" if game.scores[0]==game.scores[1] else "Переміг бот")
 	var dialog:=ConfirmationDialog.new()
 	dialog.title=headline; dialog.dialog_text="%d : %d\nТренувальна гра не впливає на рейтинг."%[game.scores[0],game.scores[1]]
@@ -295,6 +327,6 @@ func show_result() -> void:
 	dialog.confirmed.connect(restart); dialog.canceled.connect(go_home); add_child(dialog); dialog.popup_centered(Vector2i(390,220))
 func restart() -> void:
 	review_timer.stop(); bot_timer.stop(); reviewing=false; review_cells.clear()
-	game.start(difficulty); drafts.clear(); booster_used=false; hinted_cell=""; selected=-1; seconds=60; feedback.text="Нова тренувальна гра"; turn_timer.start(); render()
+	start_match(); drafts.clear(); booster_used=false; hinted_cell=""; selected=-1; seconds=60; feedback.text="Нова тренувальна гра"; turn_timer.start(); render()
 func go_home() -> void:
 	get_tree().change_scene_to_file("res://Home.tscn")

@@ -7,6 +7,7 @@ func check(value: bool,reason: String) -> void:
 func _initialize() -> void:
 	test_drafts_and_review()
 	test_wallet_and_boosters()
+	test_puzzles_and_profile()
 	for level in range(3):
 		for seed_value in range(25):
 			var g=Model.new(); g.start(level,seed_value)
@@ -91,3 +92,38 @@ func test_wallet_and_boosters() -> void:
 	for letter in replacement:
 		check(pool.has(letter),"valid replacement multiset"); pool.erase(letter)
 	print("Wallet and booster model tests passed")
+
+func test_puzzles_and_profile() -> void:
+	var puzzles=preload("res://puzzles.gd")
+	var g=Model.new()
+	for index in range(puzzles.BOARDS.size()):
+		g.start(1,42,index)
+		check(g.solution.size()>=35 and g.words.size()>=9,"puzzle density")
+		var images:=0
+		for k in g.clues:
+			check(not g.solution.has(k),"clue overlap")
+			var clue: Dictionary=g.clues[k]
+			if not str(clue.image).is_empty():
+				images+=1
+				check(ResourceLoader.exists("res://art/clues/"+str(clue.image)+".svg"),"image asset")
+		check(images>=2,"picture clues")
+		for w in g.words:
+			for k in w: check(g.solution.has(k),"word cell")
+		var old: int=g.puzzle_index
+		g.start(1,42)
+		check(g.puzzle_index!=old,"no repeat puzzle")
+	var p=preload("res://profile_store.gd").new()
+	p.storage_path="user://ci_profile_test.cfg"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(p.storage_path))
+	p.load_profile()
+	check(p.set_identity("Тест",2),"save nickname")
+	var row={"id":"test1","score":30,"rival":20,"level":1,"puzzle":0,"seconds":75,"correct":15,"wrong":5,"words":3,"doubles":2,"boosters":1,"date":"2026-12-20"}
+	check(p.record(row) and p.record(row),"record idempotent")
+	check(p.totals.games==1 and p.totals.wins==1 and p.totals.correct==15,"aggregate stats")
+	var restored=preload("res://profile_store.gd").new()
+	restored.storage_path=p.storage_path; restored.load_profile()
+	check(restored.nickname=="Тест" and restored.avatar==2 and restored.history.size()==1,"restore profile")
+	check(restored.totals.best==30 and restored.totals.by_level[1]==1,"restore aggregate stats")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(p.storage_path))
+	p.free(); restored.free()
+	print("Six puzzle grids, image assets, profile and match history verified")

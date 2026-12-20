@@ -1,15 +1,8 @@
 extends RefCounted
 const WIDTH := 8
 const HEIGHT := 10
-const ENTRIES := [
-	["ЛИМОН",1,1,0,1,"Кислий цитрус"],
-	["ЛИСА",1,1,1,0,"Руда хижачка"],
-	["НІЖ",1,5,1,0,"Прилад для різання"],
-	["АРКА",4,1,0,1,"Дугоподібний отвір"],
-	["АНАНАС",4,4,1,0,"Тропічний фрукт"],
-	["АУРА",6,4,0,1,"Особлива атмосфера"],
-	["СЛОН",9,4,0,1,"Тварина з хоботом"]
-]
+const Puzzles=preload("res://puzzles.gd")
+var puzzle_index: int=-1
 var solution: Dictionary={}
 var clues: Dictionary={}
 var words: Array=[]
@@ -22,19 +15,25 @@ var finished:=false
 var difficulty:=1
 var rng:=RandomNumberGenerator.new()
 
-func start(level: int=1, seed_value: int=-1) -> void:
+func start(level: int=1, seed_value: int=-1, requested_puzzle: int=-1) -> void:
 	difficulty=clampi(level,0,2)
 	if seed_value<0: rng.randomize()
 	else: rng.seed=seed_value
 	solution.clear(); clues.clear(); words.clear(); board.clear(); bonuses.clear()
 	scores=[0,0]; player=0; finished=false
-	for e in ENTRIES:
+	var count: int=Puzzles.BOARDS.size()
+	if requested_puzzle>=0 and requested_puzzle<count: puzzle_index=requested_puzzle
+	else:
+		var next: int=rng.randi_range(0,count-1)
+		if next==puzzle_index: next=(next+1)%count
+		puzzle_index=next
+	for e in Puzzles.BOARDS[puzzle_index]:
 		var word: String=e[0]
 		var y: int=e[1]
 		var x: int=e[2]
 		var dy: int=e[3]
 		var dx: int=e[4]
-		clues[cell(y-dy,x-dx)]={"text":e[5],"arrow":"↓" if dy==1 else "→"}
+		clues[cell(y-dy,x-dx)]={"text":e[5],"arrow":"↓" if dy==1 else "→","image":e[6]}
 		var cells: Array=[]
 		for i in range(word.length()):
 			var k: String=cell(y+dy*i,x+dx*i)

@@ -1,0 +1,90 @@
+extends Control
+const Style=preload("res://ui_style.gd")
+var stack: VBoxContainer
+var content: VBoxContainer
+var input: LineEdit
+var avatar_select: OptionButton
+var message: Label
+var tab:=0
+func _ready() -> void:
+	stack=Style.layout(self)
+	var head:=HBoxContainer.new(); stack.add_child(head)
+	var back:=Button.new(); back.text="←"; back.custom_minimum_size=Vector2(54,48); Style.button(back)
+	back.pressed.connect(go_home); head.add_child(back)
+	var title:=Style.label("ПРОФІЛЬ",32); title.size_flags_horizontal=Control.SIZE_EXPAND_FILL; head.add_child(title)
+	var tabs:=HBoxContainer.new(); stack.add_child(tabs)
+	for i in range(2):
+		var b:=Button.new(); b.text=["Статистика","Історія"][i]; b.custom_minimum_size.y=58
+		b.size_flags_horizontal=Control.SIZE_EXPAND_FILL; Style.button(b,Style.BLUE,Color.WHITE,22)
+		b.pressed.connect(show_tab.bind(i)); tabs.add_child(b)
+	var scroll:=ScrollContainer.new(); scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED; stack.add_child(scroll)
+	content=VBoxContainer.new(); content.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	content.add_theme_constant_override("separation",12); scroll.add_child(content)
+	stack.add_child(Style.label("Локальна статистика • без рейтингу",17))
+	show_tab(0)
+func card() -> VBoxContainer:
+	var p:=PanelContainer.new(); p.add_theme_stylebox_override("panel",Style.panel(Color.WHITE,Color("#b8d8eb"),16))
+	content.add_child(p)
+	var margin:=MarginContainer.new()
+	for side in ["left","right","top","bottom"]: margin.add_theme_constant_override("margin_"+side,12)
+	p.add_child(margin)
+	var col:=VBoxContainer.new(); col.add_theme_constant_override("separation",8); margin.add_child(col)
+	return col
+func stat(col: VBoxContainer,label_text: String,value: String) -> void:
+	var r:=HBoxContainer.new(); col.add_child(r)
+	var title:=Style.label(label_text,19); title.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
+	title.size_flags_horizontal=Control.SIZE_EXPAND_FILL; r.add_child(title)
+	r.add_child(Style.label(value,21,Style.NAVY))
+func show_tab(index: int) -> void:
+	tab=index
+	for c in content.get_children(): content.remove_child(c); c.queue_free()
+	if tab==0:
+		var identity:=card()
+		identity.add_child(Style.label(Profile.AVATARS[Profile.avatar],48,Style.BLUE))
+		identity.add_child(Style.label("Ім’я гравця",19))
+		input=LineEdit.new(); input.text=Profile.nickname; input.max_length=24; input.custom_minimum_size.y=48
+		identity.add_child(input)
+		avatar_select=OptionButton.new(); avatar_select.custom_minimum_size.y=48
+		for a in Profile.AVATARS: avatar_select.add_item(a)
+		avatar_select.select(Profile.avatar); identity.add_child(avatar_select)
+		var save:=Button.new(); save.text="Зберегти профіль"; save.custom_minimum_size.y=50
+		Style.button(save,Style.TEAL,Color.WHITE,20); save.pressed.connect(save_identity); identity.add_child(save)
+		message=Style.label("",16); identity.add_child(message)
+		var totals: Dictionary=Profile.totals
+		var summary:=card()
+		summary.add_child(Style.label("МАТЧІ З БОТОМ",25))
+		stat(summary,"Зіграно",str(totals.games))
+		stat(summary,"Перемоги",str(totals.wins))
+		stat(summary,"Поразки",str(totals.losses))
+		stat(summary,"Нічиї",str(totals.draws))
+		stat(summary,"Частка перемог","%.1f%%"%(100.0*totals.wins/maxi(1,totals.games)))
+		stat(summary,"Найкращий рахунок",str(totals.best))
+		stat(summary,"Серія перемог","%d / %d"%[totals.streak,totals.best_streak])
+		var details:=card()
+		details.add_child(Style.label("ІГРОВІ ПОКАЗНИКИ",24))
+		stat(details,"Правильні літери",str(totals.correct))
+		stat(details,"Помилки",str(totals.wrong))
+		stat(details,"Точність","%.1f%%"%(100.0*totals.correct/maxi(1,totals.correct+totals.wrong)))
+		stat(details,"Завершені слова",str(totals.words))
+		stat(details,"Клітинки ×2",str(totals.doubles))
+		stat(details,"Використано бустерів",str(totals.boosters))
+		stat(details,"Час у грі","%d хв %02d с"%[int(totals.seconds)/60,int(totals.seconds)%60])
+		for i in range(3): stat(details,Profile.LEVELS[i],str(totals.by_level[i]))
+	else:
+		if Profile.history.is_empty():
+			card().add_child(Style.label("Ще немає завершених матчів",22)); return
+		for row in Profile.history:
+			var c:=card()
+			var won: bool=int(row.score)>int(row.rival)
+			var lost: bool=int(row.score)<int(row.rival)
+			c.add_child(Style.label("Перемога" if won else ("Поразка" if lost else "Нічия"),25,Style.TEAL if won else Style.NAVY))
+			c.add_child(Style.label("%d : %d"%[row.score,row.rival],32))
+			c.add_child(Style.label("%s • %s"%[row.date,Profile.LEVELS[int(row.level)]],17))
+			stat(c,"Слова / літери","%d / %d"%[row.words,row.correct])
+func save_identity() -> void:
+	if Profile.set_identity(input.text,avatar_select.selected):
+		show_tab(0); message.text="Профіль збережено"
+	else: message.text="Не вдалося зберегти"
+func go_home() -> void:
+	get_tree().change_scene_to_file("res://Home.tscn")
