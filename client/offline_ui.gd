@@ -37,12 +37,13 @@ var hinted_cell: String=""
 var match_started: int=0
 var match_id: String=""
 var match_saved:=false
+var exit_overlay: Control
 var match_stats: Dictionary={}
 var profile_name: String="Гість"
 func _ready() -> void:
 	start_match(); stack=Style.layout(self)
 	var top:=HBoxContainer.new(); stack.add_child(top)
-	var back:=Button.new(); back.text="←"; back.custom_minimum_size=Vector2(54,48); Style.button(back); back.pressed.connect(go_home); top.add_child(back)
+	var back:=Button.new(); back.text="←"; back.custom_minimum_size=Vector2(54,48); Style.button(back); back.pressed.connect(confirm_exit); top.add_child(back)
 	var name_label:=Style.label("KROZIQ • БОТ",25)
 	name_label.size_flags_horizontal=Control.SIZE_EXPAND_FILL; top.add_child(name_label)
 	var score_row:=HBoxContainer.new(); stack.add_child(score_row)
@@ -402,3 +403,22 @@ func restart() -> void:
 	start_match(); drafts.clear(); booster_used=false; hinted_cell=""; selected=-1; seconds=60; feedback.text="Нова тренувальна гра"; turn_timer.start(); render()
 func go_home() -> void:
 	get_tree().change_scene_to_file("res://Home.tscn")
+
+func confirm_exit() -> void:
+	if game.finished: go_home(); return
+	if is_instance_valid(exit_overlay): return
+	var dialog: Dictionary=Style.popup(self)
+	exit_overlay=dialog.overlay
+	var col: VBoxContainer=dialog.content
+	col.add_child(Style.art("history",Vector2(80,80)))
+	col.add_child(Style.label("Вийти з матчу?",30))
+	var detail:=Style.label("Поточний тренувальний матч не буде збережено.",20)
+	detail.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; col.add_child(detail)
+	var buttons:=HBoxContainer.new(); col.add_child(buttons)
+	var stay:=Button.new(); stay.text="Продовжити"; stay.custom_minimum_size.y=58; stay.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	Style.button(stay,Style.TEAL,Color.WHITE,19); stay.pressed.connect(close_exit); buttons.add_child(stay)
+	var leave:=Button.new(); leave.text="Вийти"; leave.custom_minimum_size.y=58; leave.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	Style.button(leave,Color("#d55858"),Color.WHITE,20); leave.pressed.connect(go_home); buttons.add_child(leave)
+func close_exit() -> void:
+	if is_instance_valid(exit_overlay): exit_overlay.hide(); exit_overlay.queue_free()
+	exit_overlay=null

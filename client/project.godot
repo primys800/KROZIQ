@@ -1,8 +1,8 @@
 config_version=5
 [application]
 config/name="KROZIQ"
-config/version="0.1.13"
-run/main_scene="res://Home.tscn"
+config/version="0.1.14"
+run/main_scene="res://Splash.tscn"
 config/icon="res://icon.webp"
 [display]
 window/size/viewport_width=540

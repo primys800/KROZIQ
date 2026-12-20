@@ -54,7 +54,7 @@ func show_tab(index: int) -> void:
 		name_col.add_child(Style.label("%d KRO"%Wallet.coins,22))
 		identity.add_child(Style.label("Ім’я гравця",19))
 		input=LineEdit.new(); input.text=Profile.nickname; input.max_length=24; input.custom_minimum_size.y=48
-		identity.add_child(input)
+		Style.input_field(input); identity.add_child(input)
 		avatar_select=OptionButton.new(); avatar_select.custom_minimum_size.y=48
 		for i in range(Profile.AVATARS.size()): avatar_select.add_icon_item(load("res://art/ui/avatar"+str(i)+".svg"),"Аватар %d"%(i+1))
 		avatar_select.select(Profile.avatar); identity.add_child(avatar_select)

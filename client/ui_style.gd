@@ -89,3 +89,31 @@ static func brand(dimensions: Vector2) -> Control:
 	subtitle.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
 	subtitle.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	return root
+
+static func input_field(field: LineEdit) -> void:
+	field.custom_minimum_size.y=maxf(48,field.custom_minimum_size.y)
+	var skin:=panel(Color("#f5fbff"),Color("#9fcce6"),15)
+	skin.content_margin_left=14; skin.content_margin_right=14
+	skin.content_margin_top=8; skin.content_margin_bottom=8
+	field.add_theme_stylebox_override("normal",skin)
+	field.add_theme_stylebox_override("focus",panel(Color("#ffffff"),TEAL,15))
+	field.add_theme_color_override("font_color",NAVY)
+	field.add_theme_color_override("font_placeholder_color",Color("#54718d"))
+	field.add_theme_color_override("caret_color",NAVY)
+	field.add_theme_font_size_override("font_size",20)
+static func popup(screen: Control,width: float=410.0) -> Dictionary:
+	var shade:=ColorRect.new()
+	shade.color=Color(0.05,0.18,0.30,0.63); shade.z_index=60
+	shade.mouse_filter=Control.MOUSE_FILTER_STOP
+	screen.add_child(shade); shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var center:=CenterContainer.new(); shade.add_child(center)
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var card:=PanelContainer.new()
+	card.custom_minimum_size.x=minf(width,maxf(240.0,screen.size.x-36.0))
+	var skin:=panel(Color.WHITE,Color("#b0d9ef"),24)
+	for side in [SIDE_LEFT,SIDE_TOP,SIDE_RIGHT,SIDE_BOTTOM]: skin.set_content_margin(side,18)
+	card.add_theme_stylebox_override("panel",skin); center.add_child(card)
+	var col:=VBoxContainer.new(); col.add_theme_constant_override("separation",12); card.add_child(col)
+	shade.modulate.a=0.0
+	var fade:=screen.create_tween(); fade.tween_property(shade,"modulate:a",1.0,0.18)
+	return {"overlay":shade,"content":col}
