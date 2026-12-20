@@ -32,7 +32,7 @@ static func glossy(color: Color,radius: int) -> StyleBoxTexture:
 	var top: String=(Color("#ffc23c") if color==ORANGE else color.lightened(0.38)).to_html(false)
 	var bottom: String=(Color("#ed7200") if color==ORANGE else color.darkened(0.10)).to_html(false)
 	var edge: String=color.darkened(0.23).to_html(false)
-	var source: String='<svg xmlns="http://www.w3.org/2000/svg" width="96" height="64"><defs><linearGradient id="g" x2="0" y2="1"><stop stop-color="#%s"/><stop offset="1" stop-color="#%s"/></linearGradient></defs><rect x="2" y="5" width="92" height="57" rx="%d" fill="#%s" opacity=".45"/><rect x="2" y="1" width="92" height="57" rx="%d" fill="url(#g)" stroke="#%s" stroke-width="2"/><path d="M18 6h60" stroke="white" stroke-width="2" opacity=".68" stroke-linecap="round"/></svg>'%[top,bottom,radius,edge,radius,edge]
+	var source: String='<svg xmlns="http://www.w3.org/2000/svg" width="96" height="64"><defs><linearGradient id="g" x1="0%" y1="0%" x2="0%" y2="100%"><stop stop-color="#%s"/><stop offset="1" stop-color="#%s"/></linearGradient></defs><rect x="2" y="5" width="92" height="57" rx="%d" fill="#%s" opacity=".45"/><rect x="2" y="1" width="92" height="57" rx="%d" fill="url(#g)" stroke="#%s" stroke-width="2"/><path d="M18 6h60" stroke="white" stroke-width="2" opacity=".68" stroke-linecap="round"/></svg>'%[top,bottom,radius,edge,radius,edge]
 	if image.load_svg_from_string(source)!=OK: return StyleBoxTexture.new()
 	var s:=StyleBoxTexture.new()
 	s.texture=ImageTexture.create_from_image(image)
@@ -117,3 +117,16 @@ static func popup(screen: Control,width: float=410.0) -> Dictionary:
 	shade.modulate.a=0.0
 	var fade:=screen.create_tween(); fade.tween_property(shade,"modulate:a",1.0,0.18)
 	return {"overlay":shade,"content":col}
+
+static func counter_badge(button: Button,count: int) -> void:
+	var badge:=PanelContainer.new()
+	badge.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	var skin:=panel(Color("#ffd64b"),Color.WHITE,13)
+	for side in [SIDE_LEFT,SIDE_TOP,SIDE_RIGHT,SIDE_BOTTOM]: skin.set_content_margin(side,2)
+	badge.add_theme_stylebox_override("panel",skin)
+	button.add_child(badge)
+	badge.set_anchor(SIDE_LEFT,1.0); badge.set_anchor(SIDE_RIGHT,1.0)
+	badge.offset_left=-29; badge.offset_right=-2; badge.offset_top=1; badge.offset_bottom=27
+	var number:=label(str(count),15,Color("#49330e"))
+	number.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	badge.add_child(number)

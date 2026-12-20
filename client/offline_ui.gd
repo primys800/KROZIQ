@@ -42,6 +42,7 @@ var match_stats: Dictionary={}
 var profile_name: String="Гість"
 func _ready() -> void:
 	start_match(); stack=Style.layout(self)
+	stack.add_theme_constant_override("separation",5)
 	var top:=HBoxContainer.new(); stack.add_child(top)
 	var back:=Button.new(); back.text="←"; back.custom_minimum_size=Vector2(54,48); Style.button(back); back.pressed.connect(confirm_exit); top.add_child(back)
 	var name_label:=Style.label("KROZIQ • БОТ",25)
@@ -52,20 +53,26 @@ func _ready() -> void:
 	score_bot=player_card(score_row,"Бот","bot",true)
 	clock_line=Style.label("",21,Style.NAVY)
 	var turn_badge:=PanelContainer.new(); turn_badge.add_theme_stylebox_override("panel",Style.panel(Color("#fff1b2"),Color.WHITE,18)); stack.add_child(turn_badge); turn_badge.add_child(clock_line)
-	clue_line=Style.label("Натисніть на запитання",18); clue_line.custom_minimum_size.y=44
+	clue_line=Style.label("Натисніть на запитання",18); clue_line.custom_minimum_size.y=36
 	clue_line.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; stack.add_child(clue_line)
 	grid=GridContainer.new(); grid.columns=Model.WIDTH
 	grid.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	grid.add_theme_constant_override("h_separation",3); grid.add_theme_constant_override("v_separation",3); stack.add_child(grid)
 	feedback=Style.label("Перетягніть літери або виберіть клітинку",18)
-	feedback.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; feedback.custom_minimum_size.y=44; stack.add_child(feedback)
-	tray=Rack.new(); tray.add_theme_constant_override("separation",8); tray.alignment=BoxContainer.ALIGNMENT_CENTER; tray.custom_minimum_size.y=66; tray.mouse_filter=Control.MOUSE_FILTER_STOP; tray.tile_returned.connect(return_tile); stack.add_child(tray)
-	booster_row=HBoxContainer.new(); booster_row.add_theme_constant_override("separation",5); stack.add_child(booster_row); stack.move_child(booster_row,tray.get_index())
-	var buttons:=HBoxContainer.new(); stack.add_child(buttons)
-	clear_button=Button.new(); clear_button.text="↶"; clear_button.custom_minimum_size=Vector2(62,60)
-	Style.button(clear_button); clear_button.pressed.connect(clear_drafts); buttons.add_child(clear_button)
-	submit_button=Button.new(); submit_button.text="Підтвердити хід"; submit_button.custom_minimum_size.y=60
-	submit_button.size_flags_horizontal=Control.SIZE_EXPAND_FILL; Style.button(submit_button,Style.ORANGE,Color.WHITE,22,22)
+	feedback.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; feedback.custom_minimum_size.y=34; stack.add_child(feedback)
+	booster_row=HBoxContainer.new(); booster_row.add_theme_constant_override("separation",5); stack.add_child(booster_row)
+	var buttons:=HBoxContainer.new(); buttons.add_theme_constant_override("separation",5); stack.add_child(buttons)
+	clear_button=Button.new(); clear_button.text="↶"; clear_button.custom_minimum_size=Vector2(46,60)
+	Style.button(clear_button,Color.WHITE,Style.NAVY,24,14); clear_button.pressed.connect(clear_drafts); buttons.add_child(clear_button)
+	var rack_panel:=PanelContainer.new(); rack_panel.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	var rack_skin:=Style.panel(Color("#bcf0f2"),Color.WHITE,18)
+	for side in [SIDE_LEFT,SIDE_TOP,SIDE_RIGHT,SIDE_BOTTOM]: rack_skin.set_content_margin(side,4)
+	rack_panel.add_theme_stylebox_override("panel",rack_skin); buttons.add_child(rack_panel)
+	tray=Rack.new(); tray.add_theme_constant_override("separation",4); tray.alignment=BoxContainer.ALIGNMENT_CENTER
+	tray.custom_minimum_size=Vector2(276,60); tray.mouse_filter=Control.MOUSE_FILTER_STOP; tray.tile_returned.connect(return_tile); rack_panel.add_child(tray)
+	submit_button=Button.new(); submit_button.text="✓  Хід"; submit_button.custom_minimum_size=Vector2(134,60)
+	Style.button(submit_button,Style.ORANGE,Color.WHITE,23,22)
+	submit_button.tooltip_text="Підтвердити хід або пропустити"
 	submit_button.pressed.connect(submit_turn); buttons.add_child(submit_button)
 	turn_timer=Timer.new(); turn_timer.wait_time=1.0; turn_timer.timeout.connect(tick); add_child(turn_timer)
 	bot_timer=Timer.new(); bot_timer.wait_time=1.0; bot_timer.one_shot=true; bot_timer.timeout.connect(bot_turn); add_child(bot_timer)
@@ -103,18 +110,19 @@ func render() -> void:
 				var q:=Button.new()
 				var cl: Dictionary=game.clues[k]
 				q.text=short_clue(str(cl.text),str(cl.arrow))
-				q.custom_minimum_size=Vector2(60,44); q.size_flags_vertical=Control.SIZE_EXPAND_FILL; q.size_flags_horizontal=Control.SIZE_EXPAND_FILL; Style.button(q,Color("#f5fbff"),Style.NAVY,10,7)
+				q.custom_minimum_size=Vector2(56,36); q.size_flags_vertical=Control.SIZE_EXPAND_FILL; q.size_flags_horizontal=Control.SIZE_EXPAND_FILL; Style.button(q,Color("#f5fbff"),Style.NAVY,10,7)
 				if not str(cl.image).is_empty():
 					q.icon=load("res://art/clues/"+str(cl.image)+".svg")
 					q.text=str(cl.arrow); q.expand_icon=true
 					q.add_theme_constant_override("icon_max_width",36)
+				q.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 				q.pressed.connect(show_clue.bind(k)); grid.add_child(q); continue
 			if not game.solution.has(k):
-				var blank:=ColorRect.new(); blank.color=Color("#d1e8f2"); blank.custom_minimum_size=Vector2(60,44)
+				var blank:=ColorRect.new(); blank.color=Color("#d1e8f2"); blank.custom_minimum_size=Vector2(56,36)
 				blank.size_flags_vertical=Control.SIZE_EXPAND_FILL; blank.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 				blank.mouse_filter=Control.MOUSE_FILTER_IGNORE; grid.add_child(blank); continue
 			var c=Cell.new()
-			c.cell_id=k; c.custom_minimum_size=Vector2(60,44); c.text=""
+			c.cell_id=k; c.custom_minimum_size=Vector2(56,36); c.text=""
 			c.size_flags_vertical=Control.SIZE_EXPAND_FILL; c.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 			var color: Color=Color("#d4eff8")
 			if game.board.has(k):
@@ -145,26 +153,26 @@ func render() -> void:
 	if mine:
 		for i in Drafts.available(drafts,game.hand.size()):
 			var b=Tile.new()
-			b.tile_index=i; b.text=game.hand[i]; b.custom_minimum_size=Vector2(76,66)
-			Style.button(b,Style.GOLD if selected==i else Color.WHITE,Style.NAVY,32,12)
+			b.tile_index=i; b.text=game.hand[i]; b.custom_minimum_size=Vector2(50,56)
+			Style.button(b,Style.GOLD if selected==i else Color.WHITE,Style.NAVY,29,10)
 			b.pressed.connect(select_tile.bind(i)); b.drag_cancelled.connect(cancel_drag); tray.add_child(b)
 	else:
-		var waiting:=Style.label("Результат ходу" if reviewing else ("Гра завершена" if game.finished else "Суперник обирає літери…"),20)
-		waiting.custom_minimum_size.y=66; tray.add_child(waiting)
+		var waiting:=Style.label("Результат ходу" if reviewing else ("Гра завершена" if game.finished else "Хід суперника…"),17)
+		waiting.custom_minimum_size.y=56; tray.add_child(waiting)
 	submit_button.disabled=not mine; clear_button.disabled=not mine
 	render_boosters(mine)
 
 func render_boosters(mine: bool) -> void:
 	clear_children(booster_row)
 	var short_names=["Підказка","+15 с","Заміна","Супер"]
-	var colors=[Color("#c8b0f2"),Color("#b7e5ac"),Color("#b6def5"),Color("#ffda75")]
 	for i in range(4):
 		var id: String=Wallet.IDS[i]
 		var b:=Button.new()
-		b.text="%s\n×%d"%[short_names[i],Wallet.stock[id]]
-		b.custom_minimum_size.y=72; b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		b.text=short_names[i]
+		b.custom_minimum_size.y=70; b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		Style.button(b,Color("#f1f9ff"),Style.NAVY,13,14)
-		Style.icon_button(b,id,34)
+		Style.icon_button(b,id,38)
+		Style.counter_badge(b,int(Wallet.stock[id]))
 		b.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
 		b.vertical_icon_alignment=VERTICAL_ALIGNMENT_TOP
 		b.disabled=not mine or booster_used or int(Wallet.stock[id])<=0
