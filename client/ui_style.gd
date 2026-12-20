@@ -32,7 +32,7 @@ static func glossy(color: Color,radius: int) -> StyleBoxTexture:
 	var top: String=(Color("#ffc23c") if color==ORANGE else color.lightened(0.38)).to_html(false)
 	var bottom: String=(Color("#ed7200") if color==ORANGE else color.darkened(0.10)).to_html(false)
 	var edge: String=color.darkened(0.23).to_html(false)
-	var source: String='<svg xmlns="http://www.w3.org/2000/svg" width="96" height="64"><defs><linearGradient id="g" x1="0%%" y1="0%%" x2="0%%" y2="100%%"><stop stop-color="#%s"/><stop offset="1" stop-color="#%s"/></linearGradient></defs><rect x="2" y="5" width="92" height="57" rx="%d" fill="#%s" opacity=".45"/><rect x="2" y="1" width="92" height="57" rx="%d" fill="url(#g)" stroke="#%s" stroke-width="2"/><path d="M18 6h60" stroke="white" stroke-width="2" opacity=".68" stroke-linecap="round"/></svg>'%[top,bottom,radius,edge,radius,edge]
+	var source: String='<svg xmlns="http://www.w3.org/2000/svg" width="96" height="64"><defs><linearGradient id="g" x1="0%%" y1="0%%" x2="0%%" y2="100%%"><stop stop-color="#%s"/><stop offset="1" stop-color="#%s"/></linearGradient></defs><rect x="2" y="6" width="92" height="56" rx="%d" fill="#%s" opacity=".48"/><rect x="2" y="1" width="92" height="56" rx="%d" fill="url(#g)" stroke="#%s" stroke-width="2"/><rect x="3.5" y="2.5" width="89" height="52.5" rx="12" fill="none" stroke="#ffffff" stroke-opacity=".8" stroke-width="1.7"/><path d="M19 6h58" stroke="white" stroke-width="2" opacity=".65" stroke-linecap="round"/></svg>'%[top,bottom,radius,edge,radius,edge]
 	if image.load_svg_from_string(source)!=OK: return StyleBoxTexture.new()
 	var s:=StyleBoxTexture.new()
 	s.texture=ImageTexture.create_from_image(image)

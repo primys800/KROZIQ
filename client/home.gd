@@ -81,31 +81,42 @@ func mode_card(title: String,desc: String,icon: String,callback: Callable,enable
 func ignore_child_input(node: Node) -> void:
 	if node is Control: node.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	for child in node.get_children(): ignore_child_input(child)
-func show_modes() -> void:
-	clear(); action("←  Головне меню",Color.WHITE,show_home,50); space()
-	stack.add_child(Style.label("Вибір режиму",34))
-	mode_card("Гра з другом","Приватна кімната · тест сервера","friends",open_online)
-	mode_card("Випадкова гра","Знайди суперника серед гравців онлайн","random",show_search)
-	mode_card("Гра з ботом","Тренуйся та покращуй свої навички","bot",show_difficulty)
-	space(); version()
 var selected_level: int=1
-func show_difficulty() -> void:
-	clear(); action("←  Режими гри",Color.WHITE,show_modes,50); space()
-	stack.add_child(Style.art("bot",Vector2(128,128)))
-	stack.add_child(Style.label("Гра з ботом",36))
-	var col:=card()
-	col.add_child(Style.label("Рівень складності:",24))
-	var row:=HBoxContainer.new(); col.add_child(row)
+func show_modes() -> void:
+	clear()
+	action("←  Головне меню",Color.WHITE,show_home,50)
+	space()
+	stack.add_child(Style.heading("Вибір режиму",34))
+	mode_card("Гра з другом","Запроси друга за кодом кімнати","friends",open_online)
+	mode_card("Випадкова гра","Знайди суперника серед гравців онлайн","random",show_search)
+	var panel:=PanelContainer.new()
+	var skin:=Style.panel(Color("#fff8e7"),Color("#f8bd38"),22)
+	for side in [SIDE_LEFT,SIDE_TOP,SIDE_RIGHT,SIDE_BOTTOM]: skin.set_content_margin(side,12)
+	panel.add_theme_stylebox_override("panel",skin); stack.add_child(panel)
+	var col:=VBoxContainer.new(); col.add_theme_constant_override("separation",8); panel.add_child(col)
+	var header:=HBoxContainer.new(); col.add_child(header)
+	header.add_child(Style.art("bot",Vector2(85,85)))
+	var words:=VBoxContainer.new(); words.size_flags_horizontal=Control.SIZE_EXPAND_FILL; words.alignment=BoxContainer.ALIGNMENT_CENTER; header.add_child(words)
+	var title:=Style.heading("Гра з ботом",25); title.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT; words.add_child(title)
+	var detail:=Style.label("Тренуйся та покращуй свої навички",17); detail.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT; detail.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; words.add_child(detail)
+	var inner:=PanelContainer.new(); var inner_skin:=Style.panel(Color("#f8fcff"),Color.WHITE,16)
+	for side in [SIDE_LEFT,SIDE_TOP,SIDE_RIGHT,SIDE_BOTTOM]: inner_skin.set_content_margin(side,8)
+	inner.add_theme_stylebox_override("panel",inner_skin); col.add_child(inner)
+	var level_col:=VBoxContainer.new(); inner.add_child(level_col)
+	level_col.add_child(Style.heading("Рівень складності:",20))
+	var row:=HBoxContainer.new(); level_col.add_child(row)
 	for i in range(3):
-		var b:=Button.new(); b.text=["Легка","Середня","Складна"][i]
-		b.size_flags_horizontal=Control.SIZE_EXPAND_FILL; b.custom_minimum_size.y=62
-		Style.button(b,Style.ORANGE if i==selected_level else Color("#e0edf8"),Color.WHITE if i==selected_level else Style.NAVY,19)
-		b.pressed.connect(choose_level.bind(i)); row.add_child(b)
-	action("Почати гру",Style.ORANGE,start_bot.bind(selected_level),82,true,"play")
+		var button:=Button.new(); button.text=["Легка","Середня","Складна"][i]
+		button.size_flags_horizontal=Control.SIZE_EXPAND_FILL; button.custom_minimum_size.y=51
+		Style.button(button,Style.ORANGE if i==selected_level else Color("#e0edf8"),Color.WHITE if i==selected_level else Style.NAVY,18,20)
+		button.pressed.connect(choose_level.bind(i)); row.add_child(button)
+	action("Почати гру",Style.ORANGE,start_bot.bind(selected_level),80,true,"play")
 	space(); version()
+func show_difficulty() -> void:
+	show_modes()
 func choose_level(level: int) -> void:
 	selected_level=level
-	show_difficulty()
+	show_modes()
 func show_settings() -> void:
 	section("Налаштування")
 	var col:=card()

@@ -1,5 +1,8 @@
 extends SceneTree
 const DIR="res://../visual-previews"
+const PRIMARY=["01-home","02-modes","10-game","12-shop"]
+var samples: Dictionary={}
+var failed:=false
 func _initialize() -> void:
 	run.call_deferred()
 func capture(name: String) -> void:
@@ -7,10 +10,18 @@ func capture(name: String) -> void:
 	await RenderingServer.frame_post_draw
 	var frame: Image=get_root().get_texture().get_image()
 	if frame==null or frame.is_empty():
-		push_error("No rendered image for "+name); quit(1); return
-	frame.save_png(DIR+"/"+name+".png")
+		push_error("No rendered image for "+name); failed=true; return
+	var path: String=ProjectSettings.globalize_path(DIR).simplify_path()+"/"+name+".png"
+	if frame.save_png(path)!=OK:
+		push_error("Could not save "+name); failed=true; return
+	if name in PRIMARY:
+		var preview: Image=frame.duplicate()
+		preview.resize(240,480,Image.INTERPOLATE_LANCZOS)
+		preview.convert(Image.FORMAT_RGB8)
+		samples[name]=preview
 func run() -> void:
-	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(DIR))
+	if DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(DIR).simplify_path())!=OK:
+		push_error("Could not create preview directory"); quit(1); return
 	get_root().size=Vector2i(540,1080)
 	var home=load("res://Home.tscn").instantiate()
 	get_root().add_child(home)
@@ -41,5 +52,11 @@ func run() -> void:
 	var room=load("res://Main.tscn").instantiate()
 	get_root().add_child(room); await capture("18-room")
 	room.queue_free(); await process_frame
+	if samples.size()==PRIMARY.size():
+		var sheet:=Image.create(480,960,false,Image.FORMAT_RGB8)
+		for i in range(PRIMARY.size()):
+			sheet.blit_rect(samples[PRIMARY[i]],Rect2i(0,0,240,480),Vector2i((i%2)*240,(i/2)*480))
+		var encoded: String=Marshalls.raw_to_base64(sheet.save_jpg_to_buffer(0.72))
+		for offset in range(0,encoded.length(),1800): print("KROZIQ_PREVIEW:"+encoded.substr(offset,1800))
 	print("Rendered 18 visual previews")
-	quit(0)
+	quit(1 if failed else 0)
