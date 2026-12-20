@@ -1,26 +1,78 @@
 extends Node
+const SESSION_PATH := "user://session.cfg"
 var base_url: String = ""
 var key: String = ""
 var token: String = ""
+var refresh_token: String = ""
+var expires_at: float = 0.0
 
 func configure(url: String, public_key: String) -> void:
 	base_url = url.strip_edges().trim_suffix("/")
 	key = public_key.strip_edges()
 	token = ""
+	refresh_token = ""
+	expires_at = 0.0
+	var cfg := ConfigFile.new()
+	if cfg.load(SESSION_PATH) == OK and cfg.get_value("session","url","") == base_url and cfg.get_value("session","key","") == key:
+		refresh_token = str(cfg.get_value("session","refresh",""))
+
+func saved_config() -> Dictionary:
+	var cfg := ConfigFile.new()
+	if cfg.load(SESSION_PATH) != OK: return {}
+	return {"url":str(cfg.get_value("session","url","")),"key":str(cfg.get_value("session","key",""))}
+
+func valid_config() -> bool:
+	if not base_url.begins_with("https://") or key.is_empty() or key.begins_with("sb_secret_"): return false
+	if key.begins_with("sb_publishable_"): return true
+	var parts := key.split(".")
+	if parts.size()!=3: return false
+	var encoded: String = parts[1].replace("-","+").replace("_","/")
+	while encoded.length()%4!=0: encoded+="="
+	var claims: Variant = JSON.parse_string(Marshalls.base64_to_utf8(encoded))
+	return claims is Dictionary and claims.get("role","")=="anon"
 
 func sign_in() -> Dictionary:
-	var r := await post("/auth/v1/signup", {}, false)
-	if r.ok and r.data is Dictionary:
-		token = str(r.data.get("access_token", ""))
-		if token.is_empty():
-			return {"ok":false,"error":"Немає токена авторизації"}
-	return r
+	if not valid_config(): return {"ok":false,"error":"Вкажіть HTTPS URL і публічний publishable або anon ключ"}
+	if not refresh_token.is_empty(): return await refresh_session()
+	var r: Dictionary = await post("/auth/v1/signup", {}, false)
+	if not r.ok: return r
+	return accept_session(r)
+
+func refresh_session() -> Dictionary:
+	if refresh_token.is_empty(): return {"ok":false,"error":"Немає збереженої сесії"}
+	var r: Dictionary = await post("/auth/v1/token?grant_type=refresh_token", {"refresh_token":refresh_token}, false)
+	if not r.ok: return r
+	return accept_session(r)
+
+func accept_session(r: Dictionary) -> Dictionary:
+	if not r.data is Dictionary: return {"ok":false,"error":"Некоректна відповідь авторизації"}
+	var next_token: String = str(r.data.get("access_token",""))
+	var next_refresh: String = str(r.data.get("refresh_token",""))
+	if next_token.is_empty() or next_refresh.is_empty(): return {"ok":false,"error":"Немає токена авторизації"}
+	token=next_token
+	refresh_token=next_refresh
+	expires_at=Time.get_unix_time_from_system()+float(r.data.get("expires_in",3600))
+	var cfg := ConfigFile.new()
+	cfg.set_value("session","url",base_url)
+	cfg.set_value("session","key",key)
+	cfg.set_value("session","refresh",refresh_token)
+	if cfg.save(SESSION_PATH)!=OK:
+		return {"ok":false,"error":"Не вдалося зберегти сесію на пристрої"}
+	return {"ok":true}
 
 func call_rpc(name: String, body: Dictionary) -> Dictionary:
-	return await post("/rest/v1/rpc/" + name, body, true)
+	if token.is_empty() or Time.get_unix_time_from_system()+60>=expires_at:
+		var refreshed: Dictionary = await refresh_session()
+		if not refreshed.ok: return refreshed
+	var r: Dictionary = await post("/rest/v1/rpc/"+name,body,true)
+	if int(r.get("status",0))==401:
+		var refreshed: Dictionary=await refresh_session()
+		if not refreshed.ok: return refreshed
+		r=await post("/rest/v1/rpc/"+name,body,true)
+	return r
 
 func post(path: String, body: Dictionary, authenticated: bool) -> Dictionary:
-	if not base_url.begins_with("https://") or key.is_empty():
+	if not valid_config():
 		return {"ok":false,"error":"Потрібні HTTPS URL та публічний ключ"}
 	if authenticated and token.is_empty():
 		return {"ok":false,"error":"Потрібна авторизація"}
@@ -38,6 +90,8 @@ func post(path: String, body: Dictionary, authenticated: bool) -> Dictionary:
 	req.queue_free()
 	var raw := (res[3] as PackedByteArray).get_string_from_utf8()
 	var parsed: Variant = JSON.parse_string(raw)
-	if res[0] != HTTPRequest.RESULT_SUCCESS or res[1] < 200 or res[1] >= 300:
-		return {"ok":false,"error":str(parsed.get("message",raw)) if parsed is Dictionary else raw,"status":res[1]}
+	if res[0] != HTTPRequest.RESULT_SUCCESS:
+		return {"ok":false,"error":"Немає зв'язку із сервером"}
+	if res[1] < 200 or res[1] >= 300:
+		return {"ok":false,"error":str(parsed.get("message",parsed.get("msg","HTTP "+str(res[1])))) if parsed is Dictionary else "HTTP "+str(res[1]),"status":res[1]}
 	return {"ok":true,"data":parsed}
