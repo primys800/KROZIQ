@@ -6,8 +6,9 @@ var input: LineEdit
 var avatar_select: OptionButton
 var message: Label
 var tab:=0
+var tab_buttons: Array[Button]=[]
 func _ready() -> void:
-	stack=Style.layout(self)
+	stack=Style.layout(self,true)
 	var head:=HBoxContainer.new(); stack.add_child(head)
 	var back:=Button.new(); back.text="←"; back.custom_minimum_size=Vector2(54,48); Style.button(back)
 	back.pressed.connect(go_home); head.add_child(back)
@@ -16,7 +17,7 @@ func _ready() -> void:
 	for i in range(2):
 		var b:=Button.new(); b.text=["Статистика","Історія"][i]; b.custom_minimum_size.y=58
 		b.size_flags_horizontal=Control.SIZE_EXPAND_FILL; Style.button(b,Style.BLUE,Color.WHITE,22)
-		b.pressed.connect(show_tab.bind(i)); tabs.add_child(b)
+		b.pressed.connect(show_tab.bind(i)); tabs.add_child(b); tab_buttons.append(b)
 	var scroll:=ScrollContainer.new(); scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED; stack.add_child(scroll)
 	content=VBoxContainer.new(); content.size_flags_horizontal=Control.SIZE_EXPAND_FILL
@@ -33,15 +34,24 @@ func card() -> VBoxContainer:
 	return col
 func stat(col: VBoxContainer,label_text: String,value: String) -> void:
 	var r:=HBoxContainer.new(); col.add_child(r)
+	var mark:=Style.label("•",19,Style.BLUE); mark.custom_minimum_size.x=18; r.add_child(mark)
 	var title:=Style.label(label_text,19); title.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
 	title.size_flags_horizontal=Control.SIZE_EXPAND_FILL; r.add_child(title)
 	r.add_child(Style.label(value,21,Style.NAVY))
+	var line:=HSeparator.new(); line.modulate=Color("#b9ddeb"); col.add_child(line)
 func show_tab(index: int) -> void:
 	tab=index
+	for i in range(tab_buttons.size()):
+		Style.button(tab_buttons[i],Style.BLUE if i==tab else Color.WHITE,Color.WHITE if i==tab else Style.NAVY,22)
 	for c in content.get_children(): content.remove_child(c); c.queue_free()
 	if tab==0:
 		var identity:=card()
-		identity.add_child(Style.art("avatar"+str(Profile.avatar),Vector2(96,96)))
+		var header:=HBoxContainer.new(); identity.add_child(header)
+		header.add_child(Style.art("avatar"+str(Profile.avatar),Vector2(96,96)))
+		var name_col:=VBoxContainer.new(); name_col.size_flags_horizontal=Control.SIZE_EXPAND_FILL; header.add_child(name_col)
+		var nick:=Style.label(Profile.nickname,27); nick.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS; name_col.add_child(nick)
+		name_col.add_child(Style.label("Локальний профіль",17))
+		name_col.add_child(Style.label("%d KRO"%Wallet.coins,22))
 		identity.add_child(Style.label("Ім’я гравця",19))
 		input=LineEdit.new(); input.text=Profile.nickname; input.max_length=24; input.custom_minimum_size.y=48
 		identity.add_child(input)

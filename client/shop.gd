@@ -5,13 +5,17 @@ var content: VBoxContainer
 var balance: Label
 var info: Label
 var tab:=0
+var quantities: Dictionary={}
+var price_buttons: Dictionary={}
+var quantity_labels: Dictionary={}
 var tab_buttons: Array[Button]=[]
 var notice: ColorRect
 var notice_title: Label
 var notice_detail: Label
 var notice_action: Button
 func _ready() -> void:
-	stack=Style.layout(self)
+	stack=Style.layout(self,true)
+	stack.add_child(Style.art("brand",Vector2(210,62)))
 	var head:=HBoxContainer.new(); stack.add_child(head)
 	var back:=Button.new(); back.text="←"; back.custom_minimum_size=Vector2(54,48); Style.button(back)
 	back.pressed.connect(go_home); head.add_child(back)
@@ -39,41 +43,78 @@ func show_tab(index: int) -> void:
 	for i in range(tab_buttons.size()):
 		Style.button(tab_buttons[i],Style.TEAL if i==tab else Color.WHITE,Color.WHITE if i==tab else Style.NAVY,18)
 	balance.text="%d KRO"%Wallet.coins
+	price_buttons.clear(); quantity_labels.clear()
 	for c in content.get_children(): content.remove_child(c); c.queue_free()
 	if tab==0:
-		var descriptions=["Показує клітинку для вибраної літери.","Додає 15 секунд до ходу.","Замінює невикористані літери.","Ставить одну правильну літеру на поле."]
-		var colors=[Color("#a17add"),Color("#68bb70"),Style.BLUE,Style.GOLD]
+		var descriptions=["Показує правильну клітинку для вибраної літери.","Додає 15 секунд до ходу.","Замінює невикористані літери.","Ставить одну правильну літеру на поле."]
 		for i in range(4):
 			var id: String=Wallet.IDS[i]
-			var card:=PanelContainer.new()
-			card.add_theme_stylebox_override("panel",Style.panel(Color.WHITE,Color("#c1ddec")))
-			content.add_child(card)
-			var col:=VBoxContainer.new(); card.add_child(col)
+			var col: VBoxContainer=product_card()
 			var header:=HBoxContainer.new(); col.add_child(header)
-			header.add_child(Style.art(id,Vector2(70,70)))
+			var art_col:=VBoxContainer.new(); header.add_child(art_col)
+			art_col.add_child(Style.art(id,Vector2(82,82)))
+			var stock:=Style.label("×%d"%Wallet.stock[id],19,Color.WHITE)
+			var badge:=PanelContainer.new(); badge.add_theme_stylebox_override("panel",Style.panel(Style.TEAL,Color.WHITE,14)); badge.add_child(stock); art_col.add_child(badge)
 			var labels:=VBoxContainer.new(); labels.size_flags_horizontal=Control.SIZE_EXPAND_FILL; header.add_child(labels)
-			labels.add_child(Style.label(Wallet.NAMES[id],23,Style.NAVY))
-			labels.add_child(Style.label("У запасі: ×%d"%Wallet.stock[id],18,colors[i].darkened(0.35)))
-			var desc:=Style.label(descriptions[i],17)
-			desc.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; col.add_child(desc)
+			var name_label:=Style.label(Wallet.NAMES[id],23); name_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT; labels.add_child(name_label)
+			var desc:=Style.label(descriptions[i],18); desc.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT; desc.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; labels.add_child(desc)
 			var row:=HBoxContainer.new(); col.add_child(row)
-			for n in [1,5]:
-				var b:=Button.new(); b.text="%d шт. · %d KRO"%[n,Wallet.price(id,n)]
-				b.size_flags_horizontal=Control.SIZE_EXPAND_FILL; b.custom_minimum_size.y=50
-				Style.button(b,Style.GOLD,Style.NAVY,18); Style.icon_button(b,"coin",26); b.pressed.connect(buy.bind(id,n)); row.add_child(b)
+			var qty: int=int(quantities.get(id,1))
+			var minus:=Button.new(); minus.text="−"; minus.custom_minimum_size=Vector2(50,48); Style.button(minus,Color("#e0eef8"),Style.NAVY,23); minus.pressed.connect(set_quantity.bind(id,1)); row.add_child(minus)
+			var amount:=Style.label(str(qty),24); amount.custom_minimum_size.x=42; row.add_child(amount); quantity_labels[id]=amount
+			var plus:=Button.new(); plus.text="+"; plus.custom_minimum_size=Vector2(50,48); Style.button(plus,Style.TEAL,Color.WHITE,23); plus.pressed.connect(set_quantity.bind(id,5)); row.add_child(plus)
+			var purchase:=Button.new(); purchase.custom_minimum_size.y=52; purchase.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+			Style.button(purchase,Style.ORANGE,Color.WHITE,22,18); Style.icon_button(purchase,"coin",31); purchase.pressed.connect(buy_selected.bind(id)); row.add_child(purchase); price_buttons[id]=purchase
+			set_quantity(id,qty)
+		content.add_child(Style.label("Вигідні набори",27))
+		add_pack_cards()
+		var coins_button:=Button.new(); coins_button.text="Купити монети  ›"; coins_button.custom_minimum_size.y=64; Style.button(coins_button,Style.TEAL,Color.WHITE,24); Style.icon_button(coins_button,"coin",42); coins_button.pressed.connect(show_tab.bind(2)); content.add_child(coins_button)
 	elif tab==1:
-		for n in [1,3,5,10]:
-			var b:=Button.new()
-			b.text="%s · %d кожного\n%d KRO"%[["Стартовий","Любитель","Професіонал","Експерт"][[1,3,5,10].find(n)],n,Wallet.PACKS[n]]
-			b.custom_minimum_size.y=100; Style.button(b,Style.GOLD,Style.NAVY,23)
-			Style.icon_button(b,"gift",64)
-			b.pressed.connect(buy_pack.bind(n)); content.add_child(b)
+		content.add_child(Style.label("Вигідні набори",29))
+		add_pack_cards()
 	else:
 		var daily:=Button.new(); daily.text="Щоденний бонус +20 KRO"; daily.custom_minimum_size.y=68
-		Style.button(daily,Style.TEAL,Color.WHITE,22); daily.pressed.connect(claim_daily); content.add_child(daily)
+		Style.button(daily,Style.TEAL,Color.WHITE,22); Style.icon_button(daily,"gift",42); daily.pressed.connect(claim_daily); content.add_child(daily)
 		for offer in [[100,39],[300,99],[650,199],[1400,399]]:
-			var b:=Button.new(); b.text="%d KRO · %d грн\nПлатежі ще не підключено"%offer
-			b.custom_minimum_size.y=86; Style.button(b,Color.WHITE,Style.NAVY,20); b.disabled=true; content.add_child(b)
+			var col: VBoxContainer=product_card()
+			var row:=HBoxContainer.new(); col.add_child(row)
+			row.add_child(Style.art("coin",Vector2(70,70)))
+			var detail:=VBoxContainer.new(); detail.size_flags_horizontal=Control.SIZE_EXPAND_FILL; row.add_child(detail)
+			detail.add_child(Style.label("%d KRO"%offer[0],27))
+			detail.add_child(Style.label("%d грн • недоступно"%offer[1],18))
+			col.add_child(Style.label("Реальні платежі ще не підключено",16))
+func product_card() -> VBoxContainer:
+	var card:=PanelContainer.new()
+	var skin:=Style.panel(Color("#f8fcff"),Color.WHITE,22)
+	for side in [SIDE_LEFT,SIDE_TOP,SIDE_RIGHT,SIDE_BOTTOM]: skin.set_content_margin(side,12)
+	card.add_theme_stylebox_override("panel",skin); content.add_child(card)
+	var col:=VBoxContainer.new(); col.add_theme_constant_override("separation",7); card.add_child(col)
+	return col
+func set_quantity(id: String,n: int) -> void:
+	quantities[id]=n
+	if quantity_labels.has(id): quantity_labels[id].text=str(n)
+	if price_buttons.has(id): price_buttons[id].text="%d KRO"%Wallet.price(id,n)
+func buy_selected(id: String) -> void:
+	buy(id,int(quantities.get(id,1)))
+func add_pack_cards() -> void:
+	var names=["Стартовий","Любитель","Професіонал","Експерт"]
+	var counts=[1,3,5,10]
+	for i in range(counts.size()):
+		var n: int=counts[i]
+		var col: VBoxContainer=product_card()
+		var header:=HBoxContainer.new(); col.add_child(header)
+		header.add_child(Style.art("gift",Vector2(82,82)))
+		var details:=VBoxContainer.new(); details.size_flags_horizontal=Control.SIZE_EXPAND_FILL; header.add_child(details)
+		details.add_child(Style.label(names[i],25))
+		details.add_child(Style.label("По %d кожного бустера"%n,18))
+		var icons:=HBoxContainer.new(); icons.alignment=BoxContainer.ALIGNMENT_CENTER; col.add_child(icons)
+		for id in Wallet.IDS:
+			var item:=VBoxContainer.new(); item.size_flags_horizontal=Control.SIZE_EXPAND_FILL; icons.add_child(item)
+			item.add_child(Style.art(id,Vector2(42,42))); item.add_child(Style.label("×%d"%n,17))
+		var purchase:=Button.new(); purchase.text="%d KRO"%Wallet.PACKS[n]; purchase.custom_minimum_size.y=54
+		Style.button(purchase,Style.ORANGE,Color.WHITE,23,18); Style.icon_button(purchase,"coin",30)
+		purchase.pressed.connect(buy_pack.bind(n)); col.add_child(purchase)
+
 func buy(id: String,n: int) -> void:
 	if is_instance_valid(notice): return
 	var cost: int=Wallet.price(id,n)
@@ -124,7 +165,7 @@ func show_notice(headline: String,detail: String,success: bool,offer_coins: bool
 	card.add_theme_stylebox_override("panel",box_style)
 	center.add_child(card)
 	var col:=VBoxContainer.new(); col.add_theme_constant_override("separation",12); card.add_child(col)
-	col.add_child(Style.label("✓" if success else "!",52,accent))
+	col.add_child(Style.art("success" if success else "coin",Vector2(92,92)))
 	notice_title=Style.label(headline,26,accent); notice_title.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; col.add_child(notice_title)
 	notice_detail=Style.label(detail,21)
 	notice_detail.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; col.add_child(notice_detail)

@@ -33,7 +33,10 @@ func run() -> void:
 	var shop=load("res://Shop.tscn").instantiate()
 	get_root().add_child(shop)
 	await process_frame
-	shop.buy("hint",1)
+	shop.set_quantity("hint",5)
+	check(shop.quantity_labels.hint.text=="5" and shop.price_buttons.hint.text=="135 KRO","quantity and price display")
+	shop.set_quantity("hint",1)
+	shop.buy_selected("hint")
 	check(wallet.coins==170 and shop.notice_title.text=="Покупка успішна!","purchase popup")
 	shop.buy("hint",1)
 	check(wallet.coins==170,"modal blocks duplicate purchase")
