@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - '.github/workflows/android.yml'
+      - 'client/icon.webp'
 permissions:
   contents: read
 concurrency:
