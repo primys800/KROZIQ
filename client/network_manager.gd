@@ -5,7 +5,19 @@ var adapter = preload("res://supabase_adapter.gd").new()
 func _ready() -> void:
 	add_child(adapter)
 
+# APK builds can include a public, non-privileged endpoint. Never include a service key.
+func embedded_config() -> Dictionary:
+	var url: String=str(ProjectSettings.get_setting("kroziq/server/url","")).strip_edges().trim_suffix("/")
+	var key: String=str(ProjectSettings.get_setting("kroziq/server/publishable_key","")).strip_edges()
+	if url!="https://qxrwtbrtfrbytgznfxgk.supabase.co" or not key.begins_with("sb_publishable_") or key.length()<=20:
+		return {}
+	return {"url":url,"key":key}
+
 func configure(url: String, public_key: String) -> void:
+	var embedded: Dictionary=embedded_config()
+	if not embedded.is_empty():
+		url=embedded.url
+		public_key=embedded.key
 	adapter.configure(url, public_key)
 	inbox={}; inbox_scope=""
 
@@ -37,7 +49,8 @@ func submit(id: String, turn: int, request_id: String, placements: Array) -> Dic
 	return await adapter.call_rpc("kroziq_submit", {"match_id":id,"expected_turn":turn,"request_id":request_id,"placements":placements})
 
 func saved_config() -> Dictionary:
-	return adapter.saved_config()
+	var embedded: Dictionary=embedded_config()
+	return adapter.saved_config() if embedded.is_empty() else embedded
 
 func account_scope() -> String:
 	var parts: PackedStringArray=adapter.token.split(".")
@@ -66,7 +79,11 @@ func sign_out() -> Dictionary:
 		inbox={}; inbox_scope=""; open_match_id=""; open_match_code=""
 	return r
 func has_saved_session() -> bool:
-	return adapter.session_saved()
+	if not adapter.session_saved(): return false
+	var embedded: Dictionary=embedded_config()
+	if embedded.is_empty(): return true
+	var saved: Dictionary=adapter.saved_config()
+	return saved.get("url","")==embedded.url and saved.get("key","")==embedded.key
 func resume_session() -> Dictionary:
 	if adapter.token.is_empty():
 		var cfg: Dictionary=saved_config()

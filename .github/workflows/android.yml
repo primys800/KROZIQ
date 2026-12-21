@@ -20,6 +20,24 @@ jobs:
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
+      - name: Configure public Supabase endpoint
+        env:
+          KROZIQ_SUPABASE_PUBLISHABLE_KEY: ${{ vars.KROZIQ_SUPABASE_PUBLISHABLE_KEY }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os, re
+          from pathlib import Path
+          key = os.environ.get("KROZIQ_SUPABASE_PUBLISHABLE_KEY", "").strip()
+          if not re.fullmatch(r"sb_publishable_[A-Za-z0-9_-]{10,}", key):
+              raise SystemExit("Set repository Actions variable KROZIQ_SUPABASE_PUBLISHABLE_KEY to the Supabase publishable key, never a secret key.")
+          path = Path("client/project.godot")
+          data = path.read_text(encoding="utf-8")
+          marker = 'server/publishable_key=""'
+          if data.count(marker) != 1:
+              raise SystemExit("Expected one empty publishable key marker.")
+          path.write_text(data.replace(marker, 'server/publishable_key="' + key + '"'), encoding="utf-8")
+          PY
       - name: Prepare Android SDK and JDK
         shell: bash
         run: |

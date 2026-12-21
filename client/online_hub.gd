@@ -90,6 +90,8 @@ func show_login() -> void:
 	var cfg: Dictionary=Network.saved_config()
 	url_field=input_field(body,"HTTPS URL Supabase",str(cfg.get("url","")))
 	key_field=input_field(body,"Публічний publishable / anon ключ",str(cfg.get("key","")))
+	var embedded: bool=not Network.embedded_config().is_empty()
+	url_field.visible=not embedded; key_field.visible=not embedded
 	email_field=input_field(body,"Електронна пошта")
 	password_field=input_field(body,"Пароль (від 8 символів)","",true)
 	make_button(body,"Увійти",email_action.bind(false),Style.ORANGE)

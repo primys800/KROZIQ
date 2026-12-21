@@ -83,12 +83,15 @@ func _ready() -> void:
 	connection_panel.add_theme_stylebox_override("panel",Style.panel(Color.WHITE,Color("#b9d9ed"),18))
 	root.add_child(connection_panel)
 	var connection:=VBoxContainer.new(); connection_panel.add_child(connection)
-	connection.add_child(Style.label("Налаштування тестового сервера",21))
+	var embedded: bool=not Network.embedded_config().is_empty()
+	connection.add_child(Style.label("Онлайн-акаунт" if embedded else "Налаштування тестового сервера",21))
 	url=LineEdit.new(); url.placeholder_text="HTTPS URL проєкту Supabase"; url.custom_minimum_size.y=48; Style.input_field(url); connection.add_child(url)
 	key=LineEdit.new(); key.placeholder_text="Публічний publishable / anon key"; key.custom_minimum_size.y=48; Style.input_field(key); connection.add_child(key)
+	url.visible=not embedded; key.visible=not embedded
 	var login:=add_button("Підключитися як гість",_sign_in.bind(true),connection,Style.TEAL)
 	add_button("Увійти через email",open_login,connection)
 	config_button=add_button("Налаштування сервера",toggle_connection)
+	config_button.visible=not embedded
 	field_bar=HBoxContainer.new(); root.add_child(field_bar)
 	field_bar.add_child(Style.art("field",Vector2(32,32)))
 	field_selector=OptionButton.new(); field_selector.size_flags_horizontal=Control.SIZE_EXPAND_FILL; field_selector.custom_minimum_size.y=44
@@ -130,7 +133,7 @@ func _ready() -> void:
 	online_shop_button.disabled=true
 	room=LineEdit.new(); room.placeholder_text="Введіть код друга"; room.custom_minimum_size.y=50; Style.input_field(room); lobby.add_child(room)
 	add_button("Приєднатися",_join,lobby,Style.TEAL)
-	message=Style.label("Для онлайн потрібен тестовий сервер.",18)
+	message=Style.label("Увійдіть, щоб грати онлайн." if embedded else "Для онлайн потрібен тестовий сервер.",18)
 	message.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; root.add_child(message)
 	play_panel=VBoxContainer.new(); play_panel.size_flags_vertical=Control.SIZE_EXPAND_FILL; root.add_child(play_panel)
 	title_line=Style.label("",23); play_panel.add_child(title_line)
@@ -167,7 +170,7 @@ func update_lobby() -> void:
 	var status: String=str(snapshot.get("status",""))
 	var playing: bool=status=="playing" or status=="finished"
 	lobby_panel.visible=not playing
-	config_button.visible=not playing
+	config_button.visible=not playing and Network.embedded_config().is_empty()
 	play_panel.visible=playing
 	header_brand.visible=not playing; header_title.visible=not playing
 	if playing: connection_panel.hide()
