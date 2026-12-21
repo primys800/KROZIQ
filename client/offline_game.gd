@@ -1,6 +1,6 @@
 extends RefCounted
 const WIDTH := 8
-const HEIGHT := 12
+const HEIGHT := 14
 const Puzzles=preload("res://puzzles.gd")
 var puzzle_index: int=-1
 var solution: Dictionary={}

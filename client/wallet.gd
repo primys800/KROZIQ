@@ -23,7 +23,7 @@ func save_wallet() -> bool:
 	for id in IDS: c.set_value("stock",id,stock[id])
 	return c.save(storage_path)==OK
 func price(id: String,quantity: int) -> int:
-	if not PRICES.has(id) or quantity not in [1,5]: return -1
+	if not PRICES.has(id) or quantity not in [1,2,5]: return -1
 	return int(PRICES[id])*quantity*(9 if quantity==5 else 10)/10
 func buy(id: String,quantity: int) -> bool:
 	var cost:=price(id,quantity)

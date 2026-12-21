@@ -33,6 +33,14 @@ var turn_timer: Timer
 var bot_timer: Timer
 var booster_row: HBoxContainer
 var booster_used:=false
+var coin_balance: Label
+var booster_overlay: Control
+var booster_offer_id: String=""
+var booster_notice: Label
+var booster_buy_button: Button
+var booster_ad_button: Button
+var booster_buttons: Dictionary={}
+var booster_plus: Dictionary={}
 var hinted_cell: String=""
 var match_started: int=0
 var match_id: String=""
@@ -50,7 +58,7 @@ func _ready() -> void:
 	var coin_panel:=PanelContainer.new(); coin_panel.custom_minimum_size.x=54; coin_panel.add_theme_stylebox_override("panel",Style.panel(Color("#fff1bf"),Color.WHITE,14)); top.add_child(coin_panel)
 	var coin_row:=HBoxContainer.new(); coin_panel.add_child(coin_row)
 	coin_row.add_child(Style.art("coin",Vector2(25,25)))
-	var coin_balance:=Style.heading(str(Wallet.coins),17); coin_row.add_child(coin_balance)
+	coin_balance=Style.heading(str(Wallet.coins),17); coin_row.add_child(coin_balance)
 	var score_row:=HBoxContainer.new(); stack.add_child(score_row)
 	score_you=player_card(score_row,profile_name,"avatar"+str(Profile.avatar),false)
 	round_clock=preload("res://round_clock.gd").new(); score_row.add_child(round_clock)
@@ -61,7 +69,7 @@ func _ready() -> void:
 	clue_line.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; stack.add_child(clue_line)
 	grid=GridContainer.new(); grid.columns=Model.WIDTH
 	grid.size_flags_vertical=Control.SIZE_EXPAND_FILL
-	grid.add_theme_constant_override("h_separation",3); grid.add_theme_constant_override("v_separation",3); stack.add_child(grid)
+	grid.add_theme_constant_override("h_separation",2); grid.add_theme_constant_override("v_separation",2); stack.add_child(grid)
 	feedback=Style.label("Перетягніть літери або виберіть клітинку",18)
 	feedback.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; feedback.custom_minimum_size.y=34; stack.add_child(feedback)
 	booster_row=HBoxContainer.new(); booster_row.add_theme_constant_override("separation",5); stack.add_child(booster_row)
@@ -115,11 +123,11 @@ func render() -> void:
 			if game.clues.has(k):
 				grid.add_child(clue_button(k,game.clues[k])); continue
 			if not game.solution.has(k):
-				var blank:=ColorRect.new(); blank.color=Color("#b9e1ed"); blank.custom_minimum_size=Vector2(56,30)
+				var blank:=ColorRect.new(); blank.color=Color("#b9e1ed"); blank.custom_minimum_size=Vector2(56,26)
 				blank.size_flags_vertical=Control.SIZE_EXPAND_FILL; blank.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 				blank.mouse_filter=Control.MOUSE_FILTER_IGNORE; grid.add_child(blank); continue
 			var c=Cell.new()
-			c.cell_id=k; c.custom_minimum_size=Vector2(56,30); c.text=""
+			c.cell_id=k; c.custom_minimum_size=Vector2(56,26); c.text=""
 			c.size_flags_vertical=Control.SIZE_EXPAND_FILL; c.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 			var color: Color=Color("#cbecf5")
 			if game.board.has(k):
@@ -144,7 +152,7 @@ func render() -> void:
 			c.add_theme_stylebox_override("hover",Style.cell_skin(color.lightened(0.12)))
 			c.add_theme_stylebox_override("pressed",Style.cell_skin(color.darkened(0.07)))
 			if game.bonuses.has(k) and not game.board.has(k) and draft_id<0 and not (reviewing and review_cells.has(k)) and k!=hinted_cell:
-				c.text=""; Style.icon_button(c,"bonus_star",40); c.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
+				c.text=""; Style.icon_button(c,"bonus_star",30); c.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
 			c.disabled=not mine or game.board.has(k)
 			if c.disabled:
 				c.add_theme_stylebox_override("disabled",Style.cell_skin(color))
@@ -165,25 +173,37 @@ func render() -> void:
 
 func render_boosters(mine: bool) -> void:
 	clear_children(booster_row)
+	booster_buttons.clear(); booster_plus.clear()
+	if is_instance_valid(coin_balance): coin_balance.text=str(Wallet.coins)
 	var short_names=["Підказка","+15 с","Заміна","Супер"]
 	for i in range(4):
 		var id: String=Wallet.IDS[i]
 		var b:=Button.new()
 		b.text=short_names[i]
-		b.custom_minimum_size.y=82; b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		b.custom_minimum_size.y=78; b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		Style.button(b,Color("#f1f9ff"),Style.NAVY,15,18)
 		Style.icon_button(b,id,44)
 		Style.counter_badge(b,int(Wallet.stock[id]))
 		b.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
 		b.vertical_icon_alignment=VERTICAL_ALIGNMENT_TOP
-		b.disabled=not mine or booster_used or int(Wallet.stock[id])<=0
+		b.disabled=not mine or booster_used
 		if b.disabled:
 			b.add_theme_stylebox_override("disabled",Style.glossy(Color("#e0edf5"),18))
 			b.add_theme_color_override("font_disabled_color",Color("#54758d"))
-		b.tooltip_text="Один бустер за хід" if booster_used else "Можна використати один бустер за хід"
-		b.pressed.connect(use_booster.bind(id)); booster_row.add_child(b)
+		b.tooltip_text="Один бустер за хід" if booster_used else ("Поповнити запас" if int(Wallet.stock[id])==0 else "Використати бустер")
+		b.pressed.connect(on_booster_pressed.bind(id)); booster_row.add_child(b)
+		booster_buttons[id]=b
+		var plus:=Button.new(); plus.text="+"; plus.custom_minimum_size=Vector2(30,30)
+		Style.button(plus,Style.TEAL,Color.WHITE,20,12)
+		plus.tooltip_text="Купити "+str(Wallet.NAMES[id])
+		b.add_child(plus); plus.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+		plus.offset_left=2; plus.offset_top=1; plus.offset_right=32; plus.offset_bottom=31
+		plus.disabled=not mine or game.finished
+		plus.pressed.connect(open_booster_offer.bind(id))
+		booster_plus[id]=plus
 
 func use_booster(id: String) -> void:
+	if is_instance_valid(booster_overlay): return
 	if reviewing or game.player!=0 or game.finished or booster_used: return
 	var tile_id: int=selected
 	var target: String=""
@@ -274,10 +294,12 @@ func clear_drafts() -> void:
 	if reviewing or game.player!=0 or game.finished: return
 	drafts.clear(); hinted_cell=""; selected=-1; render()
 func tick() -> void:
+	if is_instance_valid(booster_overlay): return
 	if reviewing or game.player!=0 or game.finished: return
 	seconds=maxi(0,seconds-1); round_clock.update_time(seconds,true); clock_line.text="Ваш хід • %02d с"%seconds
 	if seconds==0: submit_turn()
 func submit_turn() -> void:
+	if is_instance_valid(booster_overlay): return
 	if reviewing or game.player!=0 or game.finished: return
 	var result: Dictionary=game.submit(drafts)
 	if not result.ok: return
@@ -435,6 +457,7 @@ func go_home() -> void:
 	get_tree().change_scene_to_file("res://Home.tscn")
 
 func confirm_exit() -> void:
+	if is_instance_valid(booster_overlay): close_booster_offer(); return
 	if game.finished: go_home(); return
 	if is_instance_valid(exit_overlay): return
 	var dialog: Dictionary=Style.popup(self)
@@ -454,7 +477,7 @@ func close_exit() -> void:
 	exit_overlay=null
 
 func clue_button(k: String,entries: Array) -> Button:
-	var q:=Button.new(); q.custom_minimum_size=Vector2(56,30)
+	var q:=Button.new(); q.custom_minimum_size=Vector2(56,26)
 	q.size_flags_horizontal=Control.SIZE_EXPAND_FILL; q.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	Style.button(q,Color("#f5fbff"),Style.NAVY,10,5)
 	q.add_theme_stylebox_override("normal",Style.cell_skin(Color("#f5fbff"),true))
@@ -488,3 +511,59 @@ func clue_button(k: String,entries: Array) -> Button:
 	q.tooltip_text="\n".join(parts)
 	q.pressed.connect(show_clue.bind(k))
 	return q
+
+func on_booster_pressed(id: String) -> void:
+	if int(Wallet.stock[id])==0: open_booster_offer(id)
+	else: use_booster(id)
+func open_booster_offer(id: String) -> void:
+	if is_instance_valid(booster_overlay) or is_instance_valid(exit_overlay) or reviewing or game.finished or game.player!=0 or not Wallet.IDS.has(id): return
+	booster_offer_id=id
+	turn_timer.paused=true
+	var dialog: Dictionary=Style.popup(self,420)
+	booster_overlay=dialog.overlay
+	var col: VBoxContainer=dialog.content
+	col.add_child(Style.art(id,Vector2(92,92)))
+	col.add_child(Style.heading(str(Wallet.NAMES[id]),28))
+	col.add_child(Style.heading("Поповнити запас",22))
+	booster_notice=Style.label("",19)
+	booster_notice.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(booster_notice)
+	booster_ad_button=Button.new()
+	booster_ad_button.text="+1 за рекламу • скоро"
+	booster_ad_button.custom_minimum_size.y=62
+	Style.button(booster_ad_button,Color("#e0edf5"),Style.NAVY,19)
+	booster_ad_button.disabled=true
+	col.add_child(booster_ad_button)
+	booster_buy_button=Button.new()
+	booster_buy_button.custom_minimum_size.y=66
+	Style.button(booster_buy_button,Style.ORANGE,Color.WHITE,23)
+	Style.icon_button(booster_buy_button,"coin",30)
+	booster_buy_button.pressed.connect(buy_match_boosters)
+	col.add_child(booster_buy_button)
+	var note:=Style.label("У матчі можна використати один бустер за хід. Куплені залишаються в запасі.",16)
+	note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; col.add_child(note)
+	var close:=Button.new(); close.text="До гри"; close.custom_minimum_size.y=54
+	Style.button(close); close.pressed.connect(close_booster_offer); col.add_child(close)
+	refresh_booster_offer()
+func refresh_booster_offer(message: String="") -> void:
+	if not is_instance_valid(booster_overlay): return
+	var cost: int=Wallet.price(booster_offer_id,2)
+	booster_buy_button.text="+2 за %d KRO"%cost
+	booster_buy_button.disabled=Wallet.coins<cost
+	var balance_text: String="У запасі: ×%d   •   Баланс: %d KRO"%[Wallet.stock[booster_offer_id],Wallet.coins]
+	if Wallet.coins<cost: balance_text+="\nНе вистачає %d KRO"%(cost-Wallet.coins)
+	booster_notice.text=(message+"\n" if not message.is_empty() else "")+balance_text
+func buy_match_boosters() -> void:
+	if not is_instance_valid(booster_overlay) or booster_offer_id.is_empty(): return
+	if Wallet.buy(booster_offer_id,2):
+		Preferences.play_effect("correct"); Preferences.pulse(40)
+		render()
+		refresh_booster_offer("Покупка вдала! +2")
+	else:
+		refresh_booster_offer("Покупку не завершено.")
+func close_booster_offer() -> void:
+	if not is_instance_valid(booster_overlay): return
+	booster_overlay.hide(); booster_overlay.queue_free(); booster_overlay=null
+	booster_offer_id=""
+	turn_timer.paused=false
+	render()

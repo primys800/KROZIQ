@@ -7,8 +7,8 @@ func check(value: bool,reason: String) -> void:
 		failed=true
 		push_error(reason)
 func _initialize() -> void:
-	var min_coverage:=96
-	var min_letters:=96
+	var min_coverage:=112
+	var min_letters:=112
 	for index in range(Puzzles.BOARDS.size()):
 		var entries: Array=Puzzles.BOARDS[index]
 		var letters: Dictionary={}
@@ -49,10 +49,10 @@ func _initialize() -> void:
 				directions[key]=int(directions.get(key,0))|direction
 		for key in clues: check(not letters.has(key),"letter overlaps clue")
 		for key in end_cells: check(not letters.has(key),"word lacks end boundary")
-		check(entries.size()>=25 and horizontal>=9 and vertical>=9,"at least 25 balanced questions")
+		check(entries.size()>=30 and horizontal>=10 and vertical>=10,"at least 30 balanced questions")
 		var coverage: int=letters.size()+clues.size()
 		min_coverage=mini(min_coverage,coverage); min_letters=mini(min_letters,letters.size())
-		check(coverage>=88 and letters.size()>=48 and pictures>=2 and crossings>=9,"density or picture count: %d"%index)
+		check(coverage>=104 and letters.size()>=75 and pictures>=2 and crossings>=12,"density or picture count: %d"%index)
 		for y in range(Model.HEIGHT):
 			var row_count:=0
 			for x in range(Model.WIDTH):
@@ -64,7 +64,7 @@ func _initialize() -> void:
 			for y in range(Model.HEIGHT):
 				var k: String="%d:%d"%[y,x]
 				if letters.has(k) or clues.has(k): column_count+=1
-			check(column_count>=9,"empty column: %d"%index)
+			check(column_count>=11,"empty column: %d"%index)
 		for difficulty in range(3):
 			var game=Model.new(); game.start(difficulty,index+100,index)
 			var turns:=0
@@ -86,5 +86,5 @@ func _initialize() -> void:
 			var expected: int=letters.size()+game.bonuses.size()
 			for word in game.words: expected+=word.size()
 			check(game.scores[0]+game.scores[1]==expected,"incorrect final score")
-	print("Validated %d puzzles, %d complete games, minimum coverage %d/96, minimum letters %d"%[Puzzles.BOARDS.size(),Puzzles.BOARDS.size()*3,min_coverage,min_letters])
+	print("Validated %d puzzles, %d complete games, minimum coverage %d/112, minimum letters %d"%[Puzzles.BOARDS.size(),Puzzles.BOARDS.size()*3,min_coverage,min_letters])
 	quit(1 if failed else 0)

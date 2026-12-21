@@ -71,6 +71,7 @@ func test_wallet_and_boosters() -> void:
 	w.storage_path="user://ci_wallet_test.cfg"
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(w.storage_path))
 	check(w.price("hint",5)==135,"bundle pricing")
+	check(w.price("hint",2)==60 and w.price("time",2)==80 and w.price("replace",2)==100 and w.price("super",2)==160,"two booster pricing")
 	check(w.buy("hint",5) and w.coins==65 and w.stock.hint==5,"buy five")
 	check(not w.buy("super",1),"insufficient balance")
 	check(w.consume("hint") and w.stock.hint==4,"consume")
@@ -98,7 +99,7 @@ func test_puzzles_and_profile() -> void:
 	var g=Model.new()
 	for index in range(puzzles.BOARDS.size()):
 		g.start(1,42,index)
-		check(g.solution.size()>=35 and g.words.size()>=25,"puzzle density")
+		check(g.solution.size()>=35 and g.words.size()>=30,"puzzle density")
 		var images:=0
 		for k in g.clues:
 			check(not g.solution.has(k),"clue overlap")

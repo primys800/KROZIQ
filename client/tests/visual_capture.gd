@@ -45,6 +45,8 @@ func run() -> void:
 	wallet.stock={"hint":3,"time":5,"replace":2,"super":1}
 	var game=load("res://Offline.tscn").instantiate()
 	get_root().add_child(game); await capture("10-game")
+	game.open_booster_offer("hint"); await capture("21-match-booster-shop")
+	game.close_booster_offer(); await process_frame
 	game.confirm_exit(); await capture("11-exit")
 	game.exit_overlay.queue_free(); await process_frame
 	game.match_saved=true
@@ -83,5 +85,5 @@ func run() -> void:
 			sheet.blit_rect(samples[PRIMARY[i]],Rect2i(0,0,240,480),Vector2i((i%4)*240,(i/4)*480))
 		var encoded: String=Marshalls.raw_to_base64(sheet.save_jpg_to_buffer(0.72))
 		for offset in range(0,encoded.length(),1800): print("KROZIQ_PREVIEW:"+encoded.substr(offset,1800))
-	print("Rendered 20 visual previews")
+	print("Rendered 21 visual previews")
 	quit(1 if failed else 0)
