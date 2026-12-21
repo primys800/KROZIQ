@@ -78,3 +78,10 @@ func grant_reward(key: String,amount: int) -> bool:
 	if save_wallet(): return true
 	coins-=amount; reward_claims.erase(key)
 	return false
+
+# Award match points as KRO only after the completed match is persisted.
+func settle_match(match_id: String,score: int,completed: bool) -> int:
+	if not completed or match_id.is_empty() or score<=0: return 0
+	var key: String="match:"+match_id
+	if reward_claims.has(key): return int(reward_claims[key])
+	return score if grant_reward(key,score) else 0

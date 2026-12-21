@@ -94,6 +94,9 @@ func test_wallet_and_boosters() -> void:
 	var restored=preload("res://wallet.gd").new()
 	restored.storage_path=w.storage_path; restored.load_wallet()
 	check(restored.coins==85 and restored.stock.hint==4,"wallet persistence")
+	check(restored.settle_match("test",70,false)==0 and restored.coins==85,"no KRO before completion")
+	check(restored.settle_match("test",70,true)==70 and restored.coins==155,"KRO paid after match")
+	check(restored.settle_match("test",70,true)==70 and restored.coins==155,"no duplicate match reward")
 	restored.coins=200
 	check(restored.buy_pack(1) and restored.coins==20 and restored.stock.super==1,"mixed pack")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(w.storage_path))
@@ -193,7 +196,20 @@ func test_retained_hand() -> void:
 	for k in end.solution:
 		if k!=last: end.board[k]={"letter":end.solution[k],"player":0}
 	end.hand=[end.solution[last]]
-	check(end.submit({}).ok and end.hand.is_empty(),"bot has no unreserved letters")
-	check(end.bot_move().ok and end.hand==[end.solution[last]],"bot passes; final tile preserved")
-	check(end.submit({0:last}).ok and end.finished,"endgame can finish")
+	check(end.submit({}).ok and end.hand==[end.solution[last]],"bot gets one final reserved letter")
+	check(end.bot_move().ok and end.finished and end.board.has(last),"bot can finish without a forced pass")
+	# The remaining player rack must still correspond to real vacant cells.
+	var late=Model.new(); late.start(2,42)
+	var remaining: Array=late.solution.keys().slice(0,4)
+	for k in late.solution:
+		if not remaining.has(k): late.board[k]={"letter":late.solution[k],"player":0}
+	late.deal()
+	check(late.hand.size()==4,"four final tiles")
+	check(late.submit({}).ok and late.bot_move().correct==1,"bot plays even when all four are reserved")
+	check(late.hand.size()==3,"only unavailable tile removed")
+	var pool: Array=[]
+	for k in remaining:
+		if not late.board.has(k): pool.append(late.solution[k])
+	for letter in late.hand:
+		check(pool.has(letter),"endgame retains usable tiles"); pool.erase(letter)
 	print("Retained tiles: 50 seeds, empty/partial/incorrect turns, duplicate-safe reservation and endgame")

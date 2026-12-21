@@ -58,10 +58,17 @@ func deal() -> void:
 	for k in solution:
 		if not board.has(k): available.append(solution[k])
 	hand.clear()
+	var all_available: Array=available.duplicate()
 	for letter in retained_hand:
-		assert(available.has(letter))
+		# During the last few cells the bot may use a reserved letter.
+		# Preserve every tile that still has a corresponding vacant cell.
+		if not available.has(letter): continue
 		available.erase(letter)
 		if player==0: hand.append(letter)
+	if player==1 and available.is_empty() and not all_available.is_empty():
+		# One endgame move, rather than repeatedly passing.
+		hand.append(all_available[rng.randi_range(0,all_available.size()-1)])
+		return
 	for _i in range(mini(5-hand.size(),available.size())):
 		hand.append(available.pop_at(rng.randi_range(0,available.size()-1)))
 	if player==0: retained_hand.clear()

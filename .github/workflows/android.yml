@@ -57,6 +57,9 @@ jobs:
           set -euo pipefail
           engine=/tmp/godot/Godot_v4.4.1-stable_linux.x86_64
           mkdir -p "$GITHUB_WORKSPACE/build"
+          python3 -m venv /tmp/kroziq-icons
+          /tmp/kroziq-icons/bin/pip -q install Pillow
+          /tmp/kroziq-icons/bin/python scripts/prepare_launcher_icons.py
           "$engine" --headless --path client --editor --import 2>&1 | tee /tmp/import.log
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script|^ERROR:' /tmp/import.log; then exit 1; fi
           "$engine" --headless --path client --export-debug Android "$GITHUB_WORKSPACE/build/KROZIQ-debug.apk" 2>&1 | tee /tmp/export.log

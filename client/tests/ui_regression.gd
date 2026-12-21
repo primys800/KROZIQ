@@ -9,6 +9,7 @@ func run() -> void:
 	var old_path: String=wallet.storage_path
 	var old_coins: int=wallet.coins
 	var old_stock: Dictionary=wallet.stock.duplicate()
+	var old_claims: Dictionary=wallet.reward_claims.duplicate()
 	wallet.storage_path="user://ci_ui_regression.cfg"
 	wallet.coins=200
 	wallet.stock={"hint":2,"time":2,"replace":2,"super":2}
@@ -56,6 +57,21 @@ func run() -> void:
 	game.booster_use_button.pressed.emit()
 	check(not is_instance_valid(game.booster_overlay) and game.booster_used and wallet.stock.hint==1,"use purchased hint directly")
 	check(game.selected>=0 and not game.hinted_cell.is_empty() and game.game.solution[game.hinted_cell]==game.game.hand[game.selected],"hint selects matching tile and cell")
+	var hint_cell: String=game.hinted_cell
+	var hint_index: int=game.hinted_tile
+	var other_index: int=-1
+	for i in range(game.game.hand.size()):
+		if game.game.hand[i]!=game.game.hand[hint_index]: other_index=i; break
+	if other_index>=0:
+		game.select_tile(other_index)
+		game.place(hint_cell,other_index)
+		check(game.drafts.is_empty() and game.hint_valid(),"wrong drag into highlighted cell rejected")
+		game.select_tile(other_index)
+	game.cell_clicked(hint_cell)
+	check(game.drafts.get(hint_index,"")==hint_cell and game.game.hand[hint_index]==game.game.solution[hint_cell],"hint tap uses matching tile")
+	var reward_before: int=wallet.coins
+	game.submit_turn()
+	check(game.review_cells[hint_cell].correct and wallet.coins==reward_before,"hint correct and no coins mid-match")
 	game.restart()
 	wallet.coins=200; wallet.stock.time=0
 	game.render()
@@ -117,7 +133,7 @@ func run() -> void:
 	shop.queue_free()
 	await process_frame
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(wallet.storage_path))
-	wallet.storage_path=old_path; wallet.coins=old_coins; wallet.stock=old_stock
+	wallet.storage_path=old_path; wallet.coins=old_coins; wallet.stock=old_stock; wallet.reward_claims=old_claims
 	var prefs=get_root().get_node("Preferences")
 	var pref_path: String=prefs.storage_path
 	var old_values: Dictionary=prefs.values.duplicate()
