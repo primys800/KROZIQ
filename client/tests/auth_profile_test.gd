@@ -10,6 +10,10 @@ func run() -> void:
 	if Identity.normalize({"id":"guest","is_anonymous":true}).get("provider")!="guest": fail("Guest status"); return
 	if Identity.normalize({}).size()!=0: fail("Unknown auth status"); return
 	if Identity.google_photo("https://lh3.googleusercontent.com.evil.invalid/a") or Identity.google_photo("http://lh3.googleusercontent.com/a"): fail("Unsafe avatar URL"); return
+	var fb_photo: String="https://scontent.example.fbcdn.net/photo.jpg"
+	var facebook: Dictionary=Identity.normalize({"id":"fb-test","email":"fb@example.invalid","app_metadata":{"provider":"facebook"},"user_metadata":{"name":"Test Facebook","avatar_url":fb_photo}})
+	if facebook.get("provider")!="facebook" or facebook.get("name")!="Test Facebook" or facebook.get("photo")!=fb_photo: fail("Facebook metadata"); return
+	if Identity.facebook_photo("https://fbcdn.net.evil.invalid/photo") or Identity.facebook_photo("https://graph.facebook.com/1/picture?access_token=example") or Identity.facebook_photo("https://evil.invalid/a"): fail("Unsafe Facebook image"); return
 	var hub=load("res://OnlineHub.tscn").instantiate()
 	root.add_child(hub)
 	await process_frame
@@ -30,6 +34,12 @@ func run() -> void:
 	await process_frame
 	if hub.find_child("HeadToHead",true,false)==null or hub.find_child("AllTimeComparison",true,false)==null: fail("Comparison cards"); return
 	if hub.comparison_value({},"best_turn")!="—": fail("Missing metric"); return
+	hub.auth_identity=facebook.duplicate(); hub.auth_identity.photo=""
+	hub.show_tab(0)
+	await process_frame
+	status=hub.find_child("AuthStatus",true,false)
+	profile_name=hub.find_child("ProfileName",true,false)
+	if status==null or not status.text.contains("Facebook") or profile_name==null or profile_name.text!="Test Facebook": fail("Facebook profile UI"); return
 	hub.auth_identity={"provider":"guest"}
 	hub.show_tab(0)
 	await process_frame

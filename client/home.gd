@@ -302,9 +302,9 @@ func show_auth() -> void:
 	var col:=card()
 	note(col,"Збереження прогресу між пристроями потребує онлайн-акаунта.")
 	action("Продовжити з Google",Color.WHITE,open_google,66,Network.google_available(),"google")
-	action("Продовжити з Facebook",Style.BLUE,Callable(),66,false,"facebook")
+	action("Продовжити з Facebook",Style.BLUE,open_facebook,66,Network.google_available(),"facebook")
 	action("Увійти за e-mail",Color.WHITE,open_hub.bind(0),66,true,"mail")
-	note(stack,"Facebook ще недоступний. Google-вхід потребує налаштованого сервера.")
+	note(stack,"Google та Facebook використовують один онлайн-сервіс авторизації.")
 	action("Грати як гість",Style.ORANGE,show_home,72,true,"play")
 	space(); version()
 func show_active(index: int=0) -> void:
@@ -517,6 +517,10 @@ func refresh_home_inbox() -> void:
 
 func open_google() -> void:
 	Network.google_requested=true
+	open_hub(0)
+
+func open_facebook() -> void:
+	Network.facebook_requested=true
 	open_hub(0)
 
 func open_training_shop() -> void:

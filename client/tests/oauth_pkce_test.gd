@@ -9,7 +9,9 @@ func _initialize() -> void:
 	if not PKCE.authorize_url("https://example.invalid",a).is_empty(): fail("Unexpected provider host"); return
 	var url: String=PKCE.authorize_url("https://qxrwtbrtfrbytgznfxgk.supabase.co",a)
 	if not url.contains("code_challenge_method=s256") or url.contains(a): fail("Verifier must never enter browser URL"); return
-	print("PKCE unit tests passed")
+	var fb: String=PKCE.authorize_url("https://qxrwtbrtfrbytgznfxgk.supabase.co",a,"facebook")
+	if not fb.contains("provider=facebook") or not fb.contains("code_challenge_method=s256") or fb.contains(a) or not PKCE.authorize_url("https://qxrwtbrtfrbytgznfxgk.supabase.co",a,"other").is_empty(): fail("Facebook PKCE"); return
+	print("Google and Facebook PKCE unit tests passed")
 	quit(0)
 func fail(message: String) -> void:
 	push_error(message)

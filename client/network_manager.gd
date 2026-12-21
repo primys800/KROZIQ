@@ -149,6 +149,7 @@ func commerce_catalog() -> Dictionary:
 
 const OAuthPKCE=preload("res://oauth_pkce.gd")
 var google_requested: bool=false
+var facebook_requested: bool=false
 
 func google_available() -> bool:
 	return OS.has_feature("android") and Engine.has_singleton("AndroidRuntime") and Engine.has_singleton("JavaClassWrapper") and not embedded_config().is_empty()
@@ -172,14 +173,21 @@ func cancel_google() -> void:
 	if context!=null: bridge.cancel(context)
 
 func begin_google() -> Dictionary:
+	return begin_social("google")
+
+func begin_facebook() -> Dictionary:
+	return begin_social("facebook")
+
+func begin_social(provider: String) -> Dictionary:
+	if provider not in ["google","facebook"]: return {"ok":false,"error":"Невідомий спосіб входу"}
 	if has_saved_session(): return {"ok":false,"error":"Спочатку вийдіть із поточного онлайн-акаунта. Гостьовий прогрес не переноситься."}
 	var cfg: Dictionary=embedded_config()
 	var bridge=google_bridge()
 	var context=google_context() if bridge!=null else null
-	if context==null or cfg.is_empty(): return {"ok":false,"error":"Google-вхід недоступний у цій збірці"}
-	if google_pending(): return {"ok":false,"error":"Завершіть або скасуйте попередній вхід Google"}
+	if context==null or cfg.is_empty(): return {"ok":false,"error":"Соціальний вхід недоступний у цій збірці"}
+	if google_pending(): return {"ok":false,"error":"Завершіть або скасуйте попередній вхід"}
 	var verifier: String=OAuthPKCE.new_verifier()
-	var browser_url: String=OAuthPKCE.authorize_url(cfg.url,verifier)
+	var browser_url: String=OAuthPKCE.authorize_url(cfg.url,verifier,provider)
 	if browser_url.is_empty() or not bool(bridge.begin(context,verifier)): return {"ok":false,"error":"Не вдалося почати захищену авторизацію"}
 	if OS.shell_open(browser_url)!=OK:
 		cancel_google()
@@ -192,11 +200,11 @@ func take_google_result() -> String:
 	return str(bridge.take(context)) if context!=null else ""
 
 func finish_google(payload: String) -> Dictionary:
-	if payload=="cancelled": return {"ok":false,"error":"Авторизацію Google скасовано"}
+	if payload=="cancelled": return {"ok":false,"error":"Авторизацію скасовано"}
 	var parts: PackedStringArray=payload.split("\n")
 	var cfg: Dictionary=embedded_config()
 	if parts.size()!=2 or parts[0].length()!=64 or parts[1].is_empty() or cfg.is_empty() or has_saved_session():
-		return {"ok":false,"error":"Недійсний або завершений запит Google"}
+		return {"ok":false,"error":"Недійсний або завершений запит авторизації"}
 	configure(cfg.url,cfg.key)
 	var r: Dictionary=await adapter.post("/auth/v1/token?grant_type=pkce",{"auth_code":parts[1],"code_verifier":parts[0]},false)
 	if not r.ok: return r
@@ -246,6 +254,7 @@ func profile_title(data: Dictionary,auth: Dictionary) -> String:
 func profile_status(auth: Dictionary) -> String:
 	match str(auth.get("provider","")):
 		"google": return "Google • онлайн"
+		"facebook": return "Facebook • онлайн"
 		"email": return "Email • онлайн"
 		"guest": return "Гостьовий онлайн-акаунт"
 		"other": return "Онлайн-акаунт"
@@ -258,7 +267,7 @@ func profile_field_status(data: Dictionary) -> String:
 	return "Поля %s • вільно %d"%[value,int(data.get("available_fields",0))]
 
 func get_profile_photo(url: String) -> Texture2D:
-	if not Identity.google_photo(url) or online_scope.is_empty() or online_scope!=account_scope() or url!=str(online_identity.get("photo","")): return null
+	if not Identity.allowed_photo(url) or online_scope.is_empty() or online_scope!=account_scope() or url!=str(online_identity.get("photo","")): return null
 	if online_photo!=null and online_photo_url==url: return online_photo
 	var scope: String=online_scope
 	var req:=HTTPRequest.new(); req.timeout=8; req.max_redirects=0; req.body_size_limit=1048576; add_child(req)

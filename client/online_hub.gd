@@ -63,9 +63,12 @@ func _ready() -> void:
 	update_bell()
 	inbox_timer=Timer.new(); inbox_timer.wait_time=15; inbox_timer.timeout.connect(refresh_inbox); add_child(inbox_timer); inbox_timer.start()
 	var requested: bool=Network.google_requested
-	Network.google_requested=false
+	var facebook_requested: bool=Network.facebook_requested
+	Network.google_requested=false; Network.facebook_requested=false
 	if Network.has_saved_session(): restore_session.call_deferred()
-	elif requested and not Network.google_pending(): google_action.call_deferred()
+	elif not Network.google_pending():
+		if facebook_requested: facebook_action.call_deferred()
+		elif requested: google_action.call_deferred()
 	var oauth_timer:=Timer.new(); oauth_timer.wait_time=0.5; oauth_timer.timeout.connect(check_google); add_child(oauth_timer); oauth_timer.start()
 
 func make_button(parent: Container,caption: String,callback: Callable,color: Color=Color.WHITE,width: int=0) -> Button:
@@ -106,7 +109,7 @@ func show_tab(index: int) -> void:
 
 func show_login() -> void:
 	body.add_child(Style.heading("Онлайн-акаунт",28))
-	note(body,"Вхід на інших пристроях через Google або email. Локальний прогрес і гостьовий онлайн-акаунт не об'єднуються автоматично.",16)
+	note(body,"Вхід на інших пристроях через Google, Facebook або email. Локальний прогрес і гостьовий онлайн-акаунт не об'єднуються автоматично.",16)
 	var cfg: Dictionary=Network.saved_config()
 	url_field=input_field(body,"HTTPS URL Supabase",str(cfg.get("url","")))
 	key_field=input_field(body,"Публічний publishable / anon ключ",str(cfg.get("key","")))
@@ -119,9 +122,10 @@ func show_login() -> void:
 	make_button(body,"Відновити збережену сесію",restore_session)
 	if Network.google_available():
 		make_button(body,"Продовжити з Google",google_action,Style.TEAL)
-		make_button(body,"Скасувати вхід Google",cancel_google_action)
+		make_button(body,"Продовжити з Facebook",facebook_action,Style.BLUE)
+		make_button(body,"Скасувати вхід",cancel_google_action)
 	make_button(body,"Увійти як гість онлайн",guest_action,Style.ORANGE)
-	note(body,"Facebook — ще недоступний. Гостьовий акаунт також створюється на сервері.",15)
+	note(body,"Гостьовий акаунт також створюється на сервері.",15)
 
 func restore_session() -> void:
 	if busy: return
@@ -186,6 +190,7 @@ func show_profile() -> void:
 	var provider: String=str(auth_identity.get("provider",""))
 	var auth_label: String="Статус входу не підтверджено"
 	if provider=="google": auth_label="Google • акаунт підтверджено"
+	elif provider=="facebook": auth_label="Facebook • акаунт підтверджено"
 	elif provider=="email": auth_label="Email • акаунт підтверджено"
 	elif provider=="guest": auth_label="Гостьовий акаунт"
 	elif provider=="other": auth_label="Онлайн-акаунт підтверджено"
@@ -527,16 +532,21 @@ func google_action() -> void:
 	var r: Dictionary=Network.begin_google()
 	status.text="Завершіть вхід у браузері та поверніться в KROZIQ." if r.ok else r.error
 
+func facebook_action() -> void:
+	if busy: return
+	var r: Dictionary=Network.begin_facebook()
+	status.text="Завершіть вхід Facebook у браузері та поверніться в KROZIQ." if r.ok else r.error
+
 func cancel_google_action() -> void:
 	if busy: return
 	Network.cancel_google()
-	status.text="Вхід Google скасовано."
+	status.text="Вхід скасовано."
 
 func check_google() -> void:
 	if busy or not account.is_empty(): return
 	var result: String=Network.take_google_result()
 	if result.is_empty(): return
-	busy=true; status.text="Перевірка Google-авторизації…"
+	busy=true; status.text="Перевірка авторизації…"
 	var r: Dictionary=await Network.finish_google(result)
 	busy=false
 	if not r.ok: status.text=r.error; return
