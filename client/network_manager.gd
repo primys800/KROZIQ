@@ -111,3 +111,6 @@ func surrender(id: String) -> Dictionary:
 	return await adapter.call_rpc("kroziq_surrender",{"match_id":id})
 func cancel_room(id: String) -> Dictionary:
 	return await adapter.call_rpc("kroziq_cancel_room",{"match_id":id})
+
+func commerce_catalog() -> Dictionary:
+	return await adapter.call_rpc("kroziq_commerce_catalog",{})

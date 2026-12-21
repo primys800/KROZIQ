@@ -6,6 +6,7 @@ const Rack = preload("res://rack.gd")
 const Style = preload("res://ui_style.gd")
 const ActiveFields=preload("res://active_fields.gd")
 const BoardView=preload("res://board_view.gd")
+const Commerce=preload("res://commerce_catalog.gd")
 var root: VBoxContainer
 var message: Label
 var url: LineEdit
@@ -56,6 +57,8 @@ var shop_overlay: Control
 var shop_content: VBoxContainer
 var shop_status: Label
 var shop_match_only: bool=false
+var commerce_catalog: Dictionary={}
+var commerce_status: Label
 var shop_buttons: Array[Button]=[]
 var purchase_request: Dictionary={}
 var cancel_search_button: Button
@@ -177,7 +180,7 @@ func update_lobby() -> void:
 func _sign_in() -> void:
 	if busy: return
 	busy=true
-	connected=false; account_snapshot={}; account_line.hide(); field_bar.hide()
+	connected=false; account_snapshot={}; commerce_catalog={}; account_line.hide(); field_bar.hide()
 	pending_hint=false; booster_request={}; purchase_request={}; online_shop_button.disabled=true
 	Network.configure(url.text,key.text)
 	var r: Dictionary=await Network.sign_in()
@@ -190,6 +193,7 @@ func _sign_in() -> void:
 		room_code=""; update_lobby()
 		load_fields()
 		await refresh_online_account()
+		await refresh_commerce_catalog()
 		await refresh_notifications()
 		await discover_fields()
 		if not Network.open_match_id.is_empty():
@@ -651,10 +655,25 @@ func open_online_shop(in_match: bool=false) -> void:
 	for id in Wallet.IDS:
 		add_online_offer(list,id,2 if in_match else 1,Wallet.NAMES[id],Wallet.price(id,2 if in_match else 1))
 		if not in_match: add_online_offer(list,id,5,Wallet.NAMES[id],Wallet.price(id,5))
-	if not in_match:
+	if in_match:
+		var ad_note:=Style.label("+1 бустер за добровільний перегляд реклами • після підключення",16)
+		ad_note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; list.add_child(ad_note)
+		for id in Wallet.IDS:
+			var ad:=Button.new(); ad.text="+1 "+str(Wallet.NAMES[id])+" • реклама"; ad.custom_minimum_size.y=46
+			Style.button(ad,Color.WHITE,Style.NAVY,16); ad.disabled=true; list.add_child(ad)
+	else:
 		for qty in [1,3,5,10]: add_online_offer(list,"pack",qty,"Набір бустерів",int(Wallet.PACKS[qty]))
 		add_online_offer(list,"field",1,"+1 поле",Wallet.FIELD_PRICE)
 		add_online_offer(list,"unlimited_fields",1,"Безкінечні поля • 6 год",Wallet.FIELD_UNLIMITED_PRICE)
+		list.add_child(Style.heading("Поповнення KRO",21))
+		commerce_status=Style.label("Google Play Billing ще не підключено. Ціни орієнтовні.",15)
+		commerce_status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; list.add_child(commerce_status)
+		for offer in commerce_catalog.get("products",Commerce.PRODUCTS):
+			var coin_row:=HBoxContainer.new(); list.add_child(coin_row)
+			coin_row.add_child(Style.art("coin",Vector2(38,38)))
+			var amount:=Style.heading("%d KRO"%int(offer.coins),18); amount.size_flags_horizontal=Control.SIZE_EXPAND_FILL; coin_row.add_child(amount)
+			var price:=Button.new(); price.text="~%d грн"%int(offer.proposed_uah); price.custom_minimum_size=Vector2(100,48)
+			Style.button(price,Style.ORANGE,Color.WHITE,17); price.disabled=true; coin_row.add_child(price)
 	var close:=add_button("Закрити",close_online_shop,shop_content)
 	shop_buttons.append(close)
 	shop_status.text="Онлайн-баланс: %d KRO"%int(account_snapshot.coins)
@@ -740,3 +759,10 @@ func surrender_match(id: String) -> void:
 	drafts.clear(); pending_hint=false; retry_id=""; booster_request={}
 	await _poll()
 	await refresh_online_account()
+
+func refresh_commerce_catalog() -> void:
+	if busy or not connected: return
+	busy=true
+	var r: Dictionary=await Network.commerce_catalog()
+	busy=false
+	if r.ok: commerce_catalog=r.data

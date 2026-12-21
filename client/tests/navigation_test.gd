@@ -2,6 +2,9 @@ extends SceneTree
 func _initialize() -> void:
 	run.call_deferred()
 func run() -> void:
+	var commerce=load("res://commerce_catalog.gd")
+	if commerce.PRODUCTS.size()!=4 or commerce.can_checkout({"play_enabled":true}) or commerce.can_reward({"ads_enabled":true}):
+		push_error("Unintegrated commerce must remain disabled"); quit(1); return
 	var home=load("res://Home.tscn").instantiate()
 	get_root().add_child(home)
 	await process_frame

@@ -1,5 +1,6 @@
 extends Control
 const Style=preload("res://ui_style.gd")
+const Commerce=preload("res://commerce_catalog.gd")
 var stack: VBoxContainer
 var content: VBoxContainer
 var scroll: ScrollContainer
@@ -110,14 +111,14 @@ func show_tab(index: int,preserve_scroll: bool=false) -> void:
 	elif tab==2:
 		var daily:=Button.new(); daily.text="Щоденний бонус +%d KRO"%Wallet.daily_reward(Time.get_date_string_from_system()); daily.custom_minimum_size.y=68
 		Style.button(daily,Style.TEAL,Color.WHITE,22); Style.icon_button(daily,"gift",42); daily.pressed.connect(claim_daily); content.add_child(daily)
-		for offer in [[100,39],[300,99],[650,199],[1400,399]]:
+		for offer in Commerce.PRODUCTS:
 			var col: VBoxContainer=product_card()
 			var row:=HBoxContainer.new(); col.add_child(row)
 			row.add_child(Style.art("coin",Vector2(70,70)))
 			var detail:=VBoxContainer.new(); detail.size_flags_horizontal=Control.SIZE_EXPAND_FILL; row.add_child(detail)
-			detail.add_child(Style.label("%d KRO"%offer[0],27))
-			detail.add_child(Style.label("%d грн • недоступно"%offer[1],18))
-			col.add_child(Style.label("Реальні платежі ще не підключено",16))
+			detail.add_child(Style.label("%d KRO"%int(offer.coins),27))
+			detail.add_child(Style.label("~%d грн • недоступно"%int(offer.proposed_uah),18))
+			col.add_child(Style.label("Лише для майбутнього онлайн-магазину",16))
 	else:
 		add_field_offers()
 	enable_touch_scroll(scroll_content)
