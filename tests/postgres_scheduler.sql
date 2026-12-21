@@ -29,7 +29,7 @@ begin
  if (select fields from kroziq_private.accounts where user_id=a)<>4 then raise exception 'cleanup charged field'; end if;
  if exists(select 1 from kroziq_private.match_rewards) then raise exception 'cleanup settled match'; end if;
 end $$;
-do $
+do $$
 begin
  if has_function_privilege('authenticated','kroziq_private.recover_one()','EXECUTE') or has_function_privilege('authenticated','kroziq_private.run_match_clock()','EXECUTE') then raise exception 'clock exposed'; end if;
 end $$;
