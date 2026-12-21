@@ -10,7 +10,7 @@ with tempfile.TemporaryDirectory() as tmp:
     subprocess.run([sys.executable, str(root/"scripts/export_puzzles_sql.py"), str(seed)], check=True)
     migrations = sorted((root/"server").glob("[0-9][0-9][0-9]_*.sql"))
     migrations = [p for p in migrations if not p.name.endswith(".generated.sql")]
-    assert [int(p.name[:3]) for p in migrations] == list(range(1, 14)), "Update bundle manifest when adding a migration"
+    assert [int(p.name[:3]) for p in migrations] == list(range(1, 15)), "Update bundle manifest when adding a migration"
     parts = ["-- KROZIQ clean install: NEW Supabase project only. No auth fixtures or credentials.\n",
              "begin;\ndo $$ begin if to_regclass('public.kroziq_matches') is not null then raise exception 'KROZIQ_ALREADY_INSTALLED'; end if; end $$;\n"]
     for path in migrations:
