@@ -9,6 +9,8 @@ var words: Array=[]
 var board: Dictionary={}
 var bonuses: Array=[]
 var hand: Array=[]
+# Reserve unused player tiles during the bot turn.
+var retained_hand: Array=[]
 var scores: Array[int]=[0,0]
 var player:=0
 var finished:=false
@@ -21,6 +23,7 @@ func start(level: int=1, seed_value: int=-1, requested_puzzle: int=-1) -> void:
 	else: rng.seed=seed_value
 	solution.clear(); clues.clear(); words.clear(); board.clear(); bonuses.clear()
 	scores=[0,0]; player=0; finished=false
+	hand.clear(); retained_hand.clear()
 	var count: int=Puzzles.BOARDS.size()
 	if requested_puzzle>=0 and requested_puzzle<count: puzzle_index=requested_puzzle
 	else:
@@ -55,8 +58,13 @@ func deal() -> void:
 	for k in solution:
 		if not board.has(k): available.append(solution[k])
 	hand.clear()
-	for _i in range(mini(5,available.size())):
+	for letter in retained_hand:
+		assert(available.has(letter))
+		available.erase(letter)
+		if player==0: hand.append(letter)
+	for _i in range(mini(5-hand.size(),available.size())):
 		hand.append(available.pop_at(rng.randi_range(0,available.size()-1)))
+	if player==0: retained_hand.clear()
 
 func complete(word: Array,state: Dictionary) -> bool:
 	for k in word:
@@ -94,9 +102,14 @@ func submit(placements: Dictionary) -> Dictionary:
 				if not before.has(k):
 					word_awards.append({"cell":k,"points":w.size()})
 					break
+	if actor==0:
+		retained_hand.clear()
+		for i in range(hand.size()):
+			if not placements.has(i): retained_hand.append(hand[i])
 	scores[player]+=points
 	finished=board.size()==solution.size()
-	if finished: hand.clear()
+	if finished:
+		hand.clear(); retained_hand.clear()
 	else:
 		player=1-player; deal()
 	return {"ok":true,"points":points,"correct":correct,"words":completed,"word_bonus":word_bonus,"word_awards":word_awards,"review":review,"actor":actor}

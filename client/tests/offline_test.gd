@@ -6,6 +6,7 @@ func check(value: bool,reason: String) -> void:
 	if not value: failed=true; push_error(reason)
 func _initialize() -> void:
 	test_drafts_and_review()
+	test_retained_hand()
 	test_wallet_and_boosters()
 	test_puzzles_and_profile()
 	for level in range(3):
@@ -21,7 +22,15 @@ func _initialize() -> void:
 				for t in g.hand:
 					check(available.has(t),"invalid dealt tile"); available.erase(t)
 				var r: Dictionary
-				if g.player==0: r=g.submit({})
+				if g.player==0:
+					var planned: Dictionary={}
+					if g.solution.size()-g.board.size()<=g.hand.size():
+						var occupied: Array=[]
+						for i in range(g.hand.size()):
+							for k in g.solution:
+								if not g.board.has(k) and not occupied.has(k) and g.solution[k]==g.hand[i]:
+									planned[i]=k; occupied.append(k); break
+					r=g.submit(planned)
 				else: r=g.bot_move()
 				check(r.ok,"turn rejected"); rounds+=1
 			check(g.finished,"bot never finished")
@@ -128,3 +137,44 @@ func test_puzzles_and_profile() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(p.storage_path))
 	p.free(); restored.free()
 	print("%d puzzle grids, image assets, profile and match history verified"%puzzles.BOARDS.size())
+
+func test_retained_hand() -> void:
+	for seed_value in range(50):
+		var g=Model.new(); g.start(seed_value%3,seed_value)
+		var first: Array=g.hand.duplicate()
+		check(first.size()==5,"five starting tiles")
+		check(g.submit({}).ok and g.retained_hand==first,"pass reserves all five")
+		check(g.bot_move().ok and g.hand==first,"all five survive bot turn")
+		var placements: Dictionary={}
+		var occupied: Array=[]
+		for i in [0,2]:
+			for k in g.solution:
+				if not g.board.has(k) and not occupied.has(k) and g.solution[k]==first[i]:
+					placements[i]=k; occupied.append(k); break
+		check(placements.size()==2,"two placements available")
+		var kept: Array=[first[1],first[3],first[4]]
+		check(g.submit(placements).ok and g.retained_hand==kept,"retain precisely three unused tiles")
+		check(g.bot_move().ok and g.hand.size()==5 and g.hand.slice(0,3)==kept,"refill only two vacancies")
+		var remaining: Array=[]
+		for k in g.solution:
+			if not g.board.has(k): remaining.append(g.solution[k])
+		for letter in g.hand:
+			check(remaining.has(letter),"refill respects remaining multiset")
+			remaining.erase(letter)
+		var wrong_tile: String=g.hand[0]
+		var wrong_target: String=""
+		for k in g.solution:
+			if not g.board.has(k) and g.solution[k]!=wrong_tile: wrong_target=k; break
+		var unused: Array=g.hand.slice(1)
+		var wrong: Dictionary=g.submit({0:wrong_target})
+		check(wrong.ok and wrong.correct==0 and g.retained_hand==unused,"incorrect attempted tile is spent")
+		check(g.bot_move().ok and g.hand.slice(0,4)==unused,"four unused tiles survive incorrect attempt")
+	var end=Model.new(); end.start(2,42)
+	var last: String=end.solution.keys()[0]
+	for k in end.solution:
+		if k!=last: end.board[k]={"letter":end.solution[k],"player":0}
+	end.hand=[end.solution[last]]
+	check(end.submit({}).ok and end.hand.is_empty(),"bot has no unreserved letters")
+	check(end.bot_move().ok and end.hand==[end.solution[last]],"bot passes; final tile preserved")
+	check(end.submit({0:last}).ok and end.finished,"endgame can finish")
+	print("Retained tiles: 50 seeds, empty/partial/incorrect turns, duplicate-safe reservation and endgame")

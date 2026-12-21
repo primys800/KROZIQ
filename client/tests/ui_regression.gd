@@ -45,7 +45,33 @@ func run() -> void:
 	check(not game.turn_timer.paused and game.booster_used,"purchase preserves turn limit")
 	game.use_booster("time")
 	check(wallet.stock.time==4 and game.seconds==old_seconds,"cannot use second booster")
+	game.restart()
+	wallet.coins=200; wallet.stock.hint=0
+	game.render()
+	game.booster_plus.hint.pressed.emit()
+	check(is_instance_valid(game.booster_overlay) and game.booster_use_button.disabled,"empty hint opens offer")
+	game.booster_buy_button.pressed.emit()
+	check(wallet.coins==140 and wallet.stock.hint==2 and not game.booster_use_button.disabled,"purchased hint usable immediately")
+	check(game.selected==-1,"no preselected tile needed")
+	game.booster_use_button.pressed.emit()
+	check(not is_instance_valid(game.booster_overlay) and game.booster_used and wallet.stock.hint==1,"use purchased hint directly")
+	check(game.selected>=0 and not game.hinted_cell.is_empty() and game.game.solution[game.hinted_cell]==game.game.hand[game.selected],"hint selects matching tile and cell")
+	game.restart()
 	wallet.coins=200; wallet.stock.time=0
+	game.render()
+	game.booster_plus.time.pressed.emit()
+	game.booster_buy_button.pressed.emit()
+	game.close_booster_offer()
+	game.booster_buttons.time.pressed.emit()
+	check(game.seconds==75 and wallet.stock.time==1,"purchased booster works after return to game")
+	game.restart()
+	var initial: Array=game.game.hand.duplicate()
+	game.submit_button.pressed.emit()
+	game.review_timer.stop(); game.finish_review()
+	game.bot_timer.stop(); game.bot_turn()
+	game.review_timer.stop(); game.finish_review()
+	check(game.game.hand==initial and game.tray.get_child_count()==5,"empty turn preserves rack in actual UI")
+	wallet.coins=200; wallet.stock.time=0; wallet.stock.hint=2
 	game.queue_free()
 	await process_frame
 	var shop=load("res://Shop.tscn").instantiate()
@@ -71,6 +97,11 @@ func run() -> void:
 	check(shop.notice_detail.text.contains("10 KRO"),"exact missing amount")
 	shop.close_notice(true)
 	check(shop.tab==2,"go to coins")
+	shop.show_tab(1)
+	for frame in range(4): await process_frame
+	for i in range(4):
+		var title=shop.find_child("PackTitle"+str(i),true,false)
+		check(is_instance_valid(title) and title.size.y>=42,"complete pack title background")
 	shop.queue_free()
 	await process_frame
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(wallet.storage_path))

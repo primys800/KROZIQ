@@ -39,6 +39,7 @@ var booster_offer_id: String=""
 var booster_notice: Label
 var booster_buy_button: Button
 var booster_ad_button: Button
+var booster_use_button: Button
 var booster_buttons: Dictionary={}
 var booster_plus: Dictionary={}
 var hinted_cell: String=""
@@ -189,6 +190,7 @@ func render_boosters(mine: bool) -> void:
 		b.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
 		b.vertical_icon_alignment=VERTICAL_ALIGNMENT_TOP
 		b.disabled=not mine or booster_used
+		b.focus_mode=Control.FOCUS_NONE
 		if b.disabled:
 			b.add_theme_stylebox_override("disabled",Style.glossy(Color("#e0edf5"),18))
 			b.add_theme_color_override("font_disabled_color",Color("#54758d"))
@@ -201,6 +203,7 @@ func render_boosters(mine: bool) -> void:
 		b.add_child(plus); plus.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 		plus.offset_left=2; plus.offset_top=1; plus.offset_right=32; plus.offset_bottom=31
 		plus.disabled=not mine or game.finished
+		plus.focus_mode=Control.FOCUS_NONE
 		plus.pressed.connect(open_booster_offer.bind(id))
 		booster_plus[id]=plus
 
@@ -212,9 +215,12 @@ func use_booster(id: String) -> void:
 	var updated: Array=[]
 	if id=="hint" or id=="super":
 		if id=="hint":
-			if tile_id<0 or drafts.has(tile_id):
-				feedback.text="Спочатку виберіть літеру з нижнього ряду"; return
-			target=game.hint_target(tile_id,drafts)
+			if tile_id>=0 and not drafts.has(tile_id):
+				target=game.hint_target(tile_id,drafts)
+			else:
+				for i in Drafts.available(drafts,game.hand.size()):
+					target=game.hint_target(i,drafts)
+					if not target.is_empty(): tile_id=i; break
 		else:
 			for i in Drafts.available(drafts,game.hand.size()):
 				target=game.hint_target(i,drafts)
@@ -232,8 +238,8 @@ func use_booster(id: String) -> void:
 	booster_used=true
 	match_stats.boosters+=1
 	if id=="hint":
-		hinted_cell=target
-		feedback.text="Правильна клітинка підсвічена зеленим"
+		hinted_cell=target; selected=tile_id
+		feedback.text="Вибрану літеру поставте у зелену клітинку"
 	elif id=="super":
 		Drafts.move(drafts,tile_id,target); selected=-1
 		feedback.text="Суперпідказка розмістила літеру"
@@ -546,6 +552,12 @@ func open_booster_offer(id: String) -> void:
 	Style.icon_button(booster_buy_button,"coin",30)
 	booster_buy_button.pressed.connect(buy_match_boosters)
 	col.add_child(booster_buy_button)
+	booster_use_button=Button.new()
+	booster_use_button.text="Використати зараз"
+	booster_use_button.custom_minimum_size.y=58
+	Style.button(booster_use_button,Style.TEAL,Color.WHITE,20)
+	booster_use_button.pressed.connect(use_purchased_booster)
+	col.add_child(booster_use_button)
 	var note:=Style.label("У матчі можна використати один бустер за хід. Куплені залишаються в запасі.",16)
 	note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; col.add_child(note)
 	var close:=Button.new(); close.text="До гри"; close.custom_minimum_size.y=54
@@ -556,6 +568,8 @@ func refresh_booster_offer(message: String="") -> void:
 	var cost: int=Wallet.price(booster_offer_id,2)
 	booster_buy_button.text="+2 за %d KRO"%cost
 	booster_buy_button.disabled=Wallet.coins<cost
+	booster_use_button.disabled=booster_used or int(Wallet.stock[booster_offer_id])<=0
+	booster_use_button.text="Наступного ходу" if booster_used else "Використати зараз"
 	var balance_text: String="У запасі: ×%d   •   Баланс: %d KRO"%[Wallet.stock[booster_offer_id],Wallet.coins]
 	if Wallet.coins<cost: balance_text+="\nНе вистачає %d KRO"%(cost-Wallet.coins)
 	booster_notice.text=(message+"\n" if not message.is_empty() else "")+balance_text
@@ -567,6 +581,11 @@ func buy_match_boosters() -> void:
 		refresh_booster_offer("Покупка вдала! +2")
 	else:
 		refresh_booster_offer("Покупку не завершено.")
+func use_purchased_booster() -> void:
+	if not is_instance_valid(booster_overlay) or booster_used or booster_offer_id.is_empty() or int(Wallet.stock[booster_offer_id])<=0: return
+	var id: String=booster_offer_id
+	close_booster_offer()
+	use_booster(id)
 func close_booster_offer() -> void:
 	if not is_instance_valid(booster_overlay): return
 	booster_overlay.hide(); booster_overlay.queue_free(); booster_overlay=null

@@ -157,8 +157,16 @@ func add_pack_cards() -> void:
 		var n: int=counts[i]
 		var col: VBoxContainer=product_card(grid,tints[i])
 		col.add_child(Style.art("gift"+str(i),Vector2(104,85)))
-		var name_plate:=PanelContainer.new(); name_plate.add_theme_stylebox_override("panel",Style.glossy(tints[i],18)); col.add_child(name_plate)
-		name_plate.add_child(Style.heading(names[i],20))
+		var name_plate:=PanelContainer.new()
+		name_plate.name="PackTitle"+str(i)
+		name_plate.custom_minimum_size.y=42
+		var name_skin:=Style.panel(tints[i].lightened(0.38),Color.WHITE,15)
+		for side in [SIDE_LEFT,SIDE_TOP,SIDE_RIGHT,SIDE_BOTTOM]: name_skin.set_content_margin(side,7)
+		name_skin.shadow_size=2; name_skin.shadow_offset=Vector2(0,2)
+		name_plate.add_theme_stylebox_override("panel",name_skin); col.add_child(name_plate)
+		var pack_name:=Style.heading(names[i],20)
+		pack_name.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+		name_plate.add_child(pack_name)
 		var body:=PanelContainer.new()
 		var body_skin:=Style.panel(Color("#f8fcff"),Color.WHITE,15)
 		for side in [SIDE_LEFT,SIDE_TOP,SIDE_RIGHT,SIDE_BOTTOM]: body_skin.set_content_margin(side,6)
