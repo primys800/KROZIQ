@@ -175,7 +175,7 @@ func show_settings() -> void:
 	var body:=VBoxContainer.new(); body.size_flags_horizontal=Control.SIZE_EXPAND_FILL; body.add_theme_constant_override("separation",10); inset.add_child(body); stack=body
 	stack.add_child(Style.art("settings",Vector2(80,76)))
 	var col:=card()
-	for setting in [["Звукові ефекти","sound"],["Музика","music"],["Вібровідгук","vibration"],["Сповіщення в грі","bell"]]:
+	for setting in [["Звукові ефекти","sound"],["Музика","music"],["Вібровідгук","vibration"],["Сповіщення","bell"]]:
 		var row:=HBoxContainer.new(); row.custom_minimum_size.y=53; col.add_child(row)
 		row.add_child(Style.art(setting[1],Vector2(42,42)))
 		var title:=Style.heading(setting[0],21); title.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT; title.size_flags_horizontal=Control.SIZE_EXPAND_FILL; row.add_child(title)
@@ -185,7 +185,7 @@ func show_settings() -> void:
 		setting_switches[id]=toggle
 		toggle.toggled.connect(change_preference.bind(id,toggle))
 		var line:=HSeparator.new(); line.modulate=Color("#b5d6e8"); col.add_child(line)
-	setting_status=Style.label("Звуки та вібрація нових онлайн-подій під час відкритої гри. Push при закритій грі ще не підключено.",16); setting_status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; col.add_child(setting_status)
+	setting_status=Style.label("Онлайн-події та push-сповіщення. Дозвольте сповіщення в Android для доставки поза грою.",16); setting_status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; col.add_child(setting_status)
 	var language:=card()
 	var lang:=HBoxContainer.new(); language.add_child(lang)
 	lang.add_child(Style.art("globe",Vector2(44,44)))
@@ -208,7 +208,7 @@ func change_preference(value: bool,id: String,toggle: CheckButton) -> void:
 		return
 	if id=="sound" and value: Preferences.play_effect("tap")
 	if id=="vibration" and value: Preferences.pulse()
-	if is_instance_valid(setting_status): setting_status.text="Налаштування збережено. Push при закритій грі ще не підключено."
+	if is_instance_valid(setting_status): setting_status.text="Налаштування збережено. Перевірте дозвіл на сповіщення в Android."
 func show_rules() -> void:
 	clear()
 	action("←  Налаштування",Color.WHITE,show_settings,50)

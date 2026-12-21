@@ -65,9 +65,9 @@ func set_players(own: String,rival: String,a: int,b: int,avatar: int) -> void:
 func set_resources(balance: int,field_count: String) -> void:
 	coins.text=str(balance); fields.text=field_count
 
-func set_clock(seconds: int,mine: bool,playing: bool) -> void:
+func set_clock(seconds: int,mine: bool,playing: bool,waiting: bool=false) -> void:
 	if clock.remaining!=seconds or clock.active!=playing: clock.update_time(seconds,playing)
-	var label: String=("Ваш хід" if mine else "Хід суперника")+" • %02d с"%seconds if playing else "Матч завершено"
+	var label: String=("Ваш хід • натисніть «Мій хід»" if mine else "Суперник ще не почав хід") if waiting else (("Ваш хід" if mine else "Хід суперника")+" • %02d с"%seconds if playing else "Матч завершено")
 	if turn_label.text==label: return
 	turn_label.text=label
 	var skin:=Style.panel(Color("#fff1b2") if mine and playing else Color("#e5eff5"),Color("#e6c16b") if mine and playing else Color("#9abccc"),13)

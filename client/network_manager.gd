@@ -59,6 +59,9 @@ func join_room(code: String) -> Dictionary:
 func state(id: String) -> Dictionary:
 	return await adapter.call_rpc("kroziq_state", {"match_id":id})
 
+func start_turn(id: String,turn: int) -> Dictionary:
+	return await adapter.call_rpc("kroziq_start_turn",{"match_id":id,"expected_turn":turn})
+
 func submit(id: String, turn: int, request_id: String, placements: Array) -> Dictionary:
 	return await adapter.call_rpc("kroziq_submit", {"match_id":id,"expected_turn":turn,"request_id":request_id,"placements":placements})
 

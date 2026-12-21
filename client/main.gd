@@ -166,7 +166,7 @@ func _ready() -> void:
 	tray=Rack.new(); tray.custom_minimum_size.y=64; tray.mouse_filter=Control.MOUSE_FILTER_STOP; tray.tile_returned.connect(_return_tile); play_panel.add_child(tray)
 	var actions:=HBoxContainer.new(); play_panel.add_child(actions)
 	var undo:=add_button("↶",_clear,actions); undo.custom_minimum_size.x=54
-	confirm=add_button("✓ Хід",_submit,actions,Style.ORANGE); confirm.size_flags_horizontal=Control.SIZE_EXPAND_FILL; confirm.disabled=true
+	confirm=add_button("✓ Хід",confirm_turn_action,actions,Style.ORANGE); confirm.size_flags_horizontal=Control.SIZE_EXPAND_FILL; confirm.disabled=true
 	surrender_button=add_button("⚑",confirm_surrender,actions); surrender_button.custom_minimum_size.x=54; surrender_button.tooltip_text="Здатися"
 	play_panel.hide()
 	result_panel=VBoxContainer.new(); result_panel.size_flags_vertical=Control.SIZE_EXPAND_FILL; root.add_child(result_panel); result_panel.hide()
@@ -365,7 +365,7 @@ func poll_other_field() -> void:
 	var r: Dictionary=await Network.state(id)
 	if r.ok:
 		var state: Dictionary=r.data
-		if state.get("status")=="playing" and _timestamp(str(state.get("server_time")))>=_timestamp(str(state.get("deadline"))):
+		if state.get("status")=="playing" and state.get("deadline")!=null and _timestamp(str(state.get("server_time")))>=_timestamp(str(state.get("deadline"))):
 			await Network.submit(id,int(state.turn_no),_uuid(),[])
 			r=await Network.state(id)
 		if r.ok: fields.update_state(id,r.data)
@@ -390,6 +390,7 @@ func _poll() -> void:
 		return
 	var s: Dictionary=r.data
 	var changed: bool=s.get("turn_no")!=snapshot.get("turn_no") or s.get("status")!=snapshot.get("status")
+	var start_changed: bool=(s.get("deadline")==null)!=(snapshot.get("deadline")==null)
 	if changed:
 		drafts.clear(); chosen=-1; retry_id=""; pending_hint=false; booster_request={}
 	if s.has("saved_drafts") and s.turn_player==s.you and retry_id.is_empty():
@@ -412,10 +413,10 @@ func _poll() -> void:
 	var mine: bool=s.turn_player==s.you and s.status=="playing"
 	title_line.text="Ваш хід" if mine else ("Матч завершено" if s.status=="finished" else "Хід суперника")
 	update_match_header()
-	if changed or booster_changed or grid.get_child_count()==0: _render()
+	if changed or start_changed or booster_changed or grid.get_child_count()==0: _render()
 	if changed and s.status=="finished": await refresh_online_account()
 	if s.status=="playing":
-		match_clock_seconds=maxi(0,_timestamp(str(s.deadline))-_timestamp(str(s.server_time)))
+		match_clock_seconds=maxi(0,_timestamp(str(s.deadline))-_timestamp(str(s.server_time))) if s.get("deadline")!=null else 60
 		match_clock_started=Time.get_ticks_msec()
 		update_header_clock()
 	session_line.visible=s.status=="playing" and s.get("session_deadline")!=null
@@ -424,7 +425,7 @@ func _poll() -> void:
 		session_line.text="До кінця матчу: "+clock_text(lifetime)
 	if s.status=="finished" and s.get("finish_reason")=="session_expired": message.text="24 години минули • результат за рахунком"
 	# The server scores the draft it received before the deadline.
-	if s.status=="playing" and _timestamp(str(s.server_time))>=_timestamp(str(s.deadline)):
+	if s.status=="playing" and s.get("deadline")!=null and _timestamp(str(s.server_time))>=_timestamp(str(s.deadline)):
 		await _submit(true)
 	else: await poll_other_field()
 
@@ -435,7 +436,8 @@ func _render() -> void:
 	_clear_children(grid); _clear_children(tray)
 	if not snapshot.has("width") or not snapshot.has("tiles"): return
 	grid.columns=int(snapshot.width)
-	var mine: bool=snapshot.status=="playing" and snapshot.turn_player==snapshot.you
+	var mine: bool=can_play_turn()
+	var waiting: bool=awaiting_my_start()
 	tray.accepts_tiles=mine and retry_id.is_empty()
 	var clue_map: Dictionary={}
 	for clue in snapshot.clues:
@@ -493,7 +495,9 @@ func _render() -> void:
 	for i in Drafts.available(drafts,snapshot.tiles.size()):
 		var b=Tile.new(); b.tile_index=i; b.text=snapshot.tiles[i]; b.custom_minimum_size=Vector2(70,52); Style.button(b,Color.WHITE,Style.NAVY,28,12)
 		b.disabled=not mine or not retry_id.is_empty(); b.pressed.connect(_choose.bind(i)); b.drag_cancelled.connect(_cancel_drag); tray.add_child(b)
-	confirm.disabled=not mine or not booster_request.is_empty()
+	confirm.text="▶ Мій хід" if waiting else "✓ Завершити хід"
+	confirm.disabled=(not mine and not waiting) or not booster_request.is_empty()
+	if waiting: clue_line.text="Натисніть «Мій хід», щоб почати відлік 60 секунд."
 	render_online_boosters(mine)
 	board_view.sync_minimum()
 
@@ -502,6 +506,7 @@ func _cancel_drag() -> void:
 	_render.call_deferred()
 
 func _choose(i: int) -> void:
+	if not can_play_turn(): return
 	if busy or not retry_id.is_empty() or not booster_request.is_empty(): return
 	pending_hint=false
 	chosen=-1 if chosen==i else i
@@ -519,22 +524,45 @@ func _click_cell(k: String) -> void:
 		else: _place(k,chosen)
 	elif occupant>=0: chosen=occupant; _render()
 func _return_tile(i: int) -> void:
+	if not can_play_turn(): return
 	if busy or not retry_id.is_empty() or not booster_request.is_empty(): return
 	drafts.erase(i); chosen=-1; _render()
 	await sync_turn_draft()
 func _place(k: String, i: int) -> void:
-	if board_view.blocks_board_action(): return
+	if not can_play_turn() or board_view.blocks_board_action(): return
 	if busy or not retry_id.is_empty() or not booster_request.is_empty() or snapshot.get("turn_player")!=snapshot.get("you") or not snapshot.cells.has(k) or snapshot.board.has(k) or i<0 or i>=snapshot.tiles.size(): return
 	pending_hint=false
 	Drafts.move(drafts,i,k); chosen=-1; _render()
 	await sync_turn_draft()
 func _clear() -> void:
+	if not can_play_turn(): return
 	if busy or not retry_id.is_empty() or not booster_request.is_empty(): return
 	pending_hint=false
 	drafts.clear(); chosen=-1; _render()
 	await sync_turn_draft()
+func awaiting_my_start() -> bool:
+	return snapshot.get("status")=="playing" and snapshot.get("turn_player")==snapshot.get("you") and snapshot.get("deadline")==null and bool(snapshot.get("manual_turn_start",false))
+
+func can_play_turn() -> bool:
+	return snapshot.get("status")=="playing" and snapshot.get("turn_player")==snapshot.get("you") and snapshot.get("deadline")!=null
+
+func confirm_turn_action() -> void:
+	if awaiting_my_start():
+		if busy: return
+		busy=true; confirm.disabled=true
+		var id: String=match_id
+		var r: Dictionary=await Network.start_turn(id,int(snapshot.turn_no))
+		busy=false
+		if id!=match_id: return
+		if not r.ok:
+			confirm.disabled=false; clue_line.text=integrity_error(str(r.error)); return
+		clue_line.text="Натисніть на запитання"
+		await _poll()
+	else:
+		await _submit()
+
 func _submit(expire: bool=false) -> void:
-	if busy or snapshot.is_empty() or snapshot.status!="playing": return
+	if busy or snapshot.is_empty() or snapshot.status!="playing" or snapshot.get("deadline")==null: return
 	if not expire and (snapshot.turn_player!=snapshot.you or not booster_request.is_empty()): return
 	if retry_id.is_empty():
 		retry_id=_uuid(); retry_turn=int(snapshot.turn_no); retry_placements=[]
@@ -559,6 +587,7 @@ func _uuid() -> String:
 	return "%s-%s-%s-%s-%s"%[h.substr(0,8),h.substr(8,4),h.substr(12,4),h.substr(16,4),h.substr(20,12)]
 
 func _timestamp(value: String) -> int:
+	if value.length()<19: return 0
 	return Time.get_unix_time_from_datetime_string(value.substr(0,19))
 
 func _go_home() -> void:
@@ -583,7 +612,7 @@ func refresh_online_account() -> void:
 	account_line.visible=not play_panel.visible
 	update_match_header()
 	online_shop_button.disabled=false
-	if play_panel.visible and snapshot.has("tiles"): render_online_boosters(snapshot.status=="playing" and snapshot.turn_player==snapshot.you)
+	if play_panel.visible and snapshot.has("tiles"): render_online_boosters(can_play_turn())
 	if is_instance_valid(shop_overlay) and is_instance_valid(shop_status): shop_status.text="Онлайн-баланс: %d KRO"%int(account_snapshot.coins)
 
 func discover_fields(select_first: bool=true) -> void:
@@ -653,6 +682,7 @@ func render_online_boosters(mine: bool) -> void:
 		plus.pressed.connect(open_online_shop.bind(true))
 
 func online_booster_pressed(id: String) -> void:
+	if not can_play_turn(): return
 	if busy or not connected or not retry_id.is_empty() or is_instance_valid(shop_overlay): return
 	if not booster_request.is_empty():
 		if booster_request.get("item")==id: await use_online_booster(id,str(booster_request.get("target","")))
@@ -667,7 +697,7 @@ func online_booster_pressed(id: String) -> void:
 	await use_online_booster(id,"")
 
 func use_online_booster(id: String,target: String) -> void:
-	if busy or not connected or snapshot.get("status")!="playing" or snapshot.get("turn_player")!=snapshot.get("you"): return
+	if busy or not connected or not can_play_turn(): return
 	if booster_request.is_empty():
 		var placed: Array=[]
 		for i in drafts: placed.append({"tile":i,"cell":drafts[i]})
@@ -704,7 +734,7 @@ func use_online_booster(id: String,target: String) -> void:
 
 func open_online_shop(in_match: bool=false) -> void:
 	if busy or not connected or account_snapshot.is_empty() or is_instance_valid(shop_overlay): return
-	if in_match and (snapshot.get("status")!="playing" or snapshot.get("turn_player")!=snapshot.get("you")): return
+	if in_match and not can_play_turn(): return
 	shop_match_only=in_match
 	var dialog: Dictionary=Style.popup(self,450)
 	shop_overlay=dialog.overlay
@@ -795,6 +825,9 @@ func integrity_error(value: String) -> String:
 		"RATING_RANGE": return "Рейтинг суперника поза діапазоном пошуку."
 		"REQUEST_CONFLICT": return "Запит уже використано для іншої дії."
 		"ROOM_ALREADY_STARTED": return "Матч уже розпочався."
+		"TURN_NOT_STARTED": return "Спочатку натисніть «Мій хід»."
+		"TURN_EXPIRED": return "Час ходу вичерпано."
+		"SESSION_EXPIRED": return "24 години матчу минули."
 	return value
 func confirm_surrender() -> void:
 	if busy or not connected or snapshot.get("status")!="playing" or not retry_id.is_empty() or not booster_request.is_empty() or is_instance_valid(shop_overlay) or is_instance_valid(surrender_overlay): return
@@ -857,7 +890,7 @@ func decode_saved_drafts(placements: Array) -> Dictionary:
 	return result
 
 func sync_turn_draft() -> void:
-	if busy or snapshot.get("status")!="playing" or snapshot.get("turn_player")!=snapshot.get("you"): return
+	if busy or not can_play_turn(): return
 	if not snapshot.has("saved_drafts"):
 		clue_line.text="Автозбереження потребує оновлення сервера."
 		return
@@ -885,7 +918,8 @@ func _process(_delta: float) -> void:
 func update_header_clock() -> void:
 	var remaining: int=maxi(0,match_clock_seconds-int((Time.get_ticks_msec()-match_clock_started)/1000.0))
 	var mine: bool=snapshot.get("turn_player")==snapshot.get("you")
-	match_header.set_clock(remaining,mine,true)
+	var waiting: bool=snapshot.get("deadline")==null
+	match_header.set_clock(remaining,mine,not waiting,waiting)
 
 func update_match_header() -> void:
 	if not is_instance_valid(match_header) or snapshot.is_empty() or not snapshot.has("p1"): return
@@ -944,7 +978,7 @@ func load_match_result() -> void:
 	for i in range(2):
 		var player: Dictionary=own if i==0 else rival
 		var col:=VBoxContainer.new(); col.size_flags_horizontal=Control.SIZE_EXPAND_FILL; players.add_child(col)
-		col.add_child(Style.art("avatar"+str(clampi(int(player.get("avatar",0)),0,3)),Vector2(80,80)))
+		add_result_avatar(col,player,i,id)
 		var name_label:=Style.heading(str(player.get("nickname","Гравець")),18); name_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; col.add_child(name_label)
 		col.add_child(Style.heading(str(int(player.get("score",0))),36,Style.NAVY))
 		if i==0: players.add_child(Style.heading("VS",25,Style.TEAL))
@@ -970,3 +1004,58 @@ func request_rematch() -> void:
 	var state: String=str(r.data.get("status","pending"))
 	result_status.text=str({"pending":"Запрошення на реванш надіслано. Очікуємо суперника.","accepted":"Реванш прийнято. Новий матч у списку ігор.","declined":"Суперник відхилив реванш.","cancelled":"Запрошення скасовано."}.get(state,state))
 	rematch_button.text="Реванш запропоновано"
+
+# Show the profile photo when available; distinguish players with initials if
+# neither has selected a custom avatar. All image fetches are direct and bounded.
+func add_result_avatar(parent: Container,player: Dictionary,side: int,id: String) -> void:
+	var frame:=PanelContainer.new()
+	frame.custom_minimum_size=Vector2(80,80)
+	frame.size_flags_horizontal=Control.SIZE_SHRINK_CENTER
+	frame.add_theme_stylebox_override("panel",Style.panel(Color("#d9f1fd") if side==0 else Color("#d6f4e8"),Color.WHITE,38))
+	parent.add_child(frame)
+	var avatar: int=clampi(int(player.get("avatar",0)),0,3)
+	var name_text: String=str(player.get("nickname","Гравець")).strip_edges()
+	var initials: String=""
+	for word in name_text.split(" ",false):
+		if not word.is_empty() and initials.length()<2: initials+=word.left(1).to_upper()
+	if initials.is_empty(): initials="?"
+	var picture:=Style.art("avatar"+str(avatar),Vector2(76,76))
+	frame.add_child(picture)
+	var fallback:=Style.heading(initials,30)
+	frame.add_child(fallback)
+	fallback.visible=avatar==0; picture.visible=avatar!=0
+	var photo_url: String=str(player.get("photo",""))
+	if side==0 and photo_url.is_empty(): photo_url=str(Network.profile_snapshot().get("identity",{}).get("photo",""))
+	if preload("res://auth_identity.gd").allowed_photo(photo_url):
+		load_result_photo.call_deferred(photo_url,picture,fallback,id,Network.account_scope())
+
+func load_result_photo(url: String,picture: TextureRect,fallback: Label,id: String,scope: String) -> void:
+	var identity=preload("res://auth_identity.gd")
+	if scope.is_empty() or scope!=Network.account_scope() or not identity.allowed_photo(url): return
+	var req:=HTTPRequest.new()
+	req.timeout=8; req.max_redirects=0; req.body_size_limit=1048576; add_child(req)
+	if req.request(url)!=OK:
+		req.queue_free(); return
+	var response: Array=await req.request_completed
+	req.queue_free()
+	if scope!=Network.account_scope() or id!=match_id or not is_instance_valid(picture) or not is_instance_valid(fallback): return
+	if int(response[0])!=HTTPRequest.RESULT_SUCCESS or int(response[1])!=200: return
+	var bytes: PackedByteArray=response[3]
+	var image:=Image.new()
+	var err: Error=image.load_jpg_from_buffer(bytes)
+	if err!=OK: err=image.load_png_from_buffer(bytes)
+	if err!=OK: err=image.load_webp_from_buffer(bytes)
+	if err!=OK or image.is_empty() or image.get_width()>2048 or image.get_height()>2048: return
+	var side: int=mini(image.get_width(),image.get_height())
+	image=image.get_region(Rect2i((image.get_width()-side)/2,(image.get_height()-side)/2,side,side))
+	image.resize(128,128,Image.INTERPOLATE_LANCZOS)
+	image.convert(Image.FORMAT_RGBA8)
+	for y in range(128):
+		for x in range(128):
+			var dist: float=Vector2(x-63.5,y-63.5).length()
+			if dist>62:
+				var c: Color=image.get_pixel(x,y)
+				c.a*=clampf(64.0-dist,0.0,1.0)
+				image.set_pixel(x,y,c)
+	picture.texture=ImageTexture.create_from_image(image)
+	fallback.hide(); picture.show()
