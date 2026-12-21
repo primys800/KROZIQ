@@ -30,7 +30,7 @@ language plpgsql security definer set search_path='' as $$
 declare u uuid:=auth.uid(); old_device kroziq_private.push_devices; h bytea;
 begin
  if u is null then raise exception 'AUTH_REQUIRED'; end if;
- if installation is null or proof is null or proof !~ '^[a-f0-9]{64}$' or fcm_token is null or length(fcm_token) not between 20 and 4096 or fcm_token !~ '^[A-Za-z0-9:_-]+ then raise exception 'INVALID_DEVICE'; end if;
+ if installation is null or proof is null or proof !~ '^[a-f0-9]{64}$' or fcm_token is null or length(fcm_token) not between 20 and 4096 or fcm_token !~ '^[A-Za-z0-9:_-]+$' then raise exception 'INVALID_DEVICE'; end if;
  h:=sha256(convert_to(proof,'UTF8'));
  perform pg_advisory_xact_lock(hashtextextended(installation::text,0));
  perform 1 from auth.users where id=u for update;
