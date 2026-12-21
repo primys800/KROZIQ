@@ -48,12 +48,28 @@ var header_title: Label
 var board_view: Control
 var clue_line: Label
 var last_discovery: int=0
+var booster_row: HBoxContainer
+var booster_buttons: Dictionary={}
+var pending_hint: bool=false
+var booster_request: Dictionary={}
+var shop_overlay: Control
+var shop_content: VBoxContainer
+var shop_status: Label
+var shop_match_only: bool=false
+var shop_buttons: Array[Button]=[]
+var purchase_request: Dictionary={}
+var cancel_search_button: Button
+var random_button: Button
+var online_shop_button: Button
+var random_entry: bool=false
 
 func _ready() -> void:
+	random_entry=Network.open_random_mode
+	Network.open_random_mode=false
 	root=Style.layout(self,true)
 	header_brand=Style.brand(Vector2(280,82)); root.add_child(header_brand)
 	add_button("← Головне меню",_go_home)
-	header_title=Style.heading("Приватна кімната",28); root.add_child(header_title)
+	header_title=Style.heading("Пошук суперника" if random_entry else "Приватна кімната",28); root.add_child(header_title)
 	connection_panel=PanelContainer.new()
 	connection_panel.add_theme_stylebox_override("panel",Style.panel(Color.WHITE,Color("#b9d9ed"),18))
 	root.add_child(connection_panel)
@@ -95,6 +111,11 @@ func _ready() -> void:
 	mode_select.add_item("Швидка • 60 секунд",0); mode_select.add_item("Звичайна • 24 години",1)
 	lobby.add_child(mode_select)
 	add_button("Створити кімнату",_create,lobby,Style.ORANGE)
+	random_button=add_button("Знайти суперника",find_random,lobby,Style.TEAL)
+	cancel_search_button=add_button("Скасувати пошук",cancel_random,lobby)
+	cancel_search_button.hide()
+	online_shop_button=add_button("Онлайн-магазин",open_online_shop.bind(false),lobby)
+	online_shop_button.disabled=true
 	room=LineEdit.new(); room.placeholder_text="Введіть код друга"; room.custom_minimum_size.y=50; Style.input_field(room); lobby.add_child(room)
 	add_button("Приєднатися",_join,lobby,Style.TEAL)
 	message=Style.label("Для онлайн потрібен тестовий сервер.",18)
@@ -104,9 +125,11 @@ func _ready() -> void:
 	clue_line=Style.label("Натисніть на запитання",16); clue_line.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; clue_line.custom_minimum_size.y=32; play_panel.add_child(clue_line)
 	board_view=BoardView.new(); board_view.size_flags_vertical=Control.SIZE_EXPAND_FILL; play_panel.add_child(board_view)
 	grid=GridContainer.new(); grid.add_theme_constant_override("h_separation",2); grid.add_theme_constant_override("v_separation",2); board_view.attach(grid)
+	booster_row=HBoxContainer.new(); booster_row.add_theme_constant_override("separation",4); play_panel.add_child(booster_row)
 	tray=Rack.new(); tray.custom_minimum_size.y=64; tray.mouse_filter=Control.MOUSE_FILTER_STOP; tray.tile_returned.connect(_return_tile); play_panel.add_child(tray)
-	confirm=add_button("Підтвердити / пропустити",_submit,play_panel,Style.ORANGE); confirm.disabled=true
-	add_button("Повернути літери",_clear,play_panel)
+	var actions:=HBoxContainer.new(); play_panel.add_child(actions)
+	var undo:=add_button("↶",_clear,actions); undo.custom_minimum_size.x=54
+	confirm=add_button("✓ Хід",_submit,actions,Style.ORANGE); confirm.size_flags_horizontal=Control.SIZE_EXPAND_FILL; confirm.disabled=true
 	play_panel.hide()
 	timer=Timer.new(); timer.wait_time=2.5; timer.timeout.connect(_poll); add_child(timer); timer.start()
 	var saved: Dictionary=Network.saved_config()
@@ -134,12 +157,17 @@ func update_lobby() -> void:
 	play_panel.visible=playing
 	header_brand.visible=not playing; header_title.visible=not playing
 	if playing: connection_panel.hide()
-	opponent_label.text="Друг приєднався" if playing else "Очікуємо друга"
+	var searching: bool=status=="waiting" and bool(snapshot.get("random_room",false))
+	opponent_label.text="Суперник приєднався" if playing else ("Шукаємо суперника…" if searching else "Очікуємо друга")
+	cancel_search_button.visible=searching
+	random_button.disabled=searching
+	online_shop_button.disabled=not connected or account_snapshot.is_empty()
 
 func _sign_in() -> void:
 	if busy: return
 	busy=true
 	connected=false; account_snapshot={}; account_line.hide(); field_bar.hide()
+	pending_hint=false; booster_request={}; purchase_request={}; online_shop_button.disabled=true
 	Network.configure(url.text,key.text)
 	var r: Dictionary=await Network.sign_in()
 	busy=false
@@ -153,6 +181,7 @@ func _sign_in() -> void:
 		await refresh_online_account()
 		await discover_fields()
 		field_bar.show()
+		online_shop_button.disabled=account_snapshot.is_empty()
 		refresh_field_selector()
 		if not match_id.is_empty(): await _poll()
 
@@ -237,19 +266,21 @@ func refresh_field_selector() -> void:
 	new_field_button.disabled=not retry_id.is_empty()
 
 func new_field() -> void:
-	if busy or not retry_id.is_empty(): return
+	if busy or not retry_id.is_empty() or not booster_request.is_empty() or is_instance_valid(shop_overlay): return
 	remember_current()
+	pending_hint=false
 	match_id=""; room_code=""; room.text=""; snapshot={}; drafts={}; chosen=-1
 	retry_id=""; title_line.text=""; _clear_children(grid); _clear_children(tray); confirm.disabled=true
 	update_lobby(); _save_match()
 	message.text="Створіть нову кімнату або введіть код друга."
 
 func switch_field(index: int) -> void:
-	if busy or not retry_id.is_empty():
+	if busy or not retry_id.is_empty() or not booster_request.is_empty() or is_instance_valid(shop_overlay):
 		refresh_field_selector(); return
 	if index<=0 or index>=field_ids.size(): return
 	var id: String=field_ids[index]
 	if id==match_id or not fields.entries.has(id): return
+	pending_hint=false
 	remember_current()
 	match_id=id; room_code=str(fields.entries[id].code); room.text=room_code
 	board_view.reset_view()
@@ -293,7 +324,8 @@ func _poll() -> void:
 	var s: Dictionary=r.data
 	var changed: bool=s.get("turn_no")!=snapshot.get("turn_no") or s.get("status")!=snapshot.get("status")
 	if changed:
-		drafts.clear(); chosen=-1; retry_id=""
+		drafts.clear(); chosen=-1; retry_id=""; pending_hint=false; booster_request={}
+	var booster_changed: bool=s.get("booster_used")!=snapshot.get("booster_used") or s.get("hints")!=snapshot.get("hints") or s.get("tiles")!=snapshot.get("tiles")
 	snapshot=s
 	fields.remember(match_id,room_code); fields.update_state(match_id,snapshot)
 	refresh_field_selector()
@@ -301,7 +333,7 @@ func _poll() -> void:
 	message.text="Кімната: "+room_code
 	var mine: bool=s.turn_player==s.you and s.status=="playing"
 	title_line.text="%s : %s   •   %s" % [s.score1,s.score2,"Ваш хід" if mine else ("Матч завершено" if s.status=="finished" else ("Очікуємо друга" if s.status=="waiting" else "Хід суперника"))]
-	if changed or grid.get_child_count()==0: _render()
+	if changed or booster_changed or grid.get_child_count()==0: _render()
 	if changed and s.status=="finished": await refresh_online_account()
 	if s.status=="playing":
 		var remaining: int=maxi(0, _timestamp(str(s.deadline))-_timestamp(str(s.server_time)))
@@ -316,7 +348,7 @@ func _clear_children(n: Node) -> void:
 
 func _render() -> void:
 	_clear_children(grid); _clear_children(tray)
-	if snapshot.is_empty(): return
+	if not snapshot.has("width") or not snapshot.has("tiles"): return
 	grid.columns=int(snapshot.width)
 	var mine: bool=snapshot.status=="playing" and snapshot.turn_player==snapshot.you
 	tray.accepts_tiles=mine and retry_id.is_empty()
@@ -328,11 +360,21 @@ func _render() -> void:
 		for x in range(int(snapshot.width)):
 			var k: String="%d:%d"%[y,x]
 			var c=Cell.new(); c.cell_id=k; c.custom_minimum_size=Vector2(48,26); c.size_flags_horizontal=Control.SIZE_EXPAND_FILL; c.size_flags_vertical=Control.SIZE_EXPAND_FILL; Style.button(c,Color("#e8f8ff"),Color.BLACK,22,7)
+			c.add_theme_stylebox_override("normal",Style.cell_skin(Color("#cbecf5")))
+			c.add_theme_stylebox_override("disabled",Style.cell_skin(Color("#cbecf5")))
 			c.disabled=not mine or not snapshot.cells.has(k) or snapshot.board.has(k) or not retry_id.is_empty()
 			if clue_map.has(k):
 				c.disabled=false
 				var clue_text: String="\n".join(PackedStringArray(clue_map[k]))
 				c.text=clue_text; c.add_theme_font_size_override("font_size",8); c.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS; c.tooltip_text=clue_text
+				c.clip_text=true
+				if clue_map[k].size()==1:
+					for clue in snapshot.clues:
+						if clue.cell==k and not str(clue.get("image","")).is_empty():
+							var path: String="res://art/clues/"+str(clue.image)+".svg"
+							if ResourceLoader.exists(path):
+								c.icon=load(path); c.expand_icon=true; c.text="↓" if clue.direction=="down" else "→"; c.add_theme_constant_override("icon_max_width",30)
+							break
 				c.add_theme_stylebox_override("normal",Style.cell_skin(Color("#f5fbff"),true))
 			elif snapshot.board.has(k):
 				c.text=snapshot.board[k].letter
@@ -349,12 +391,18 @@ func _render() -> void:
 					bonus.set_corner_radius_all(6)
 					c.add_theme_stylebox_override("normal",bonus)
 				var draft_id: int=Drafts.index_at(drafts,k)
+				var hints: Dictionary=snapshot.get("hints",{})
+				if draft_id<0 and hints.has(k):
+					c.text=str(hints[k]); c.add_theme_color_override("font_color",Color("#778b99")); c.add_theme_color_override("font_disabled_color",Color("#778b99"))
+				elif draft_id<0 and pending_hint:
+					c.add_theme_stylebox_override("normal",Style.cell_skin(Color("#d6eef4")))
 				if draft_id>=0:
 					c.text=snapshot.tiles[draft_id]; c.draft_index=draft_id
 					var draft_color: Color=Style.GOLD if chosen==draft_id else Color("#b5eddf")
 					c.add_theme_stylebox_override("normal",Style.panel(draft_color,draft_color.darkened(0.15),7))
 					c.add_theme_color_override("font_color",Style.NAVY)
-			else: c.modulate=Color("8da9bc")
+			else:
+				c.add_theme_stylebox_override("disabled",Style.cell_skin(Color("#819bac")))
 			c.tile_dropped.connect(_place)
 			if clue_map.has(k): c.pressed.connect(show_online_clue.bind(" • ".join(PackedStringArray(clue_map[k]))))
 			else: c.pressed.connect(_click_cell.bind(k))
@@ -362,7 +410,8 @@ func _render() -> void:
 	for i in Drafts.available(drafts,snapshot.tiles.size()):
 		var b=Tile.new(); b.tile_index=i; b.text=snapshot.tiles[i]; b.custom_minimum_size=Vector2(70,52); Style.button(b,Color.WHITE,Style.NAVY,28,12)
 		b.disabled=not mine or not retry_id.is_empty(); b.pressed.connect(_choose.bind(i)); b.drag_cancelled.connect(_cancel_drag); tray.add_child(b)
-	confirm.disabled=not mine
+	confirm.disabled=not mine or not booster_request.is_empty()
+	render_online_boosters(mine)
 	board_view.sync_minimum()
 
 func _cancel_drag() -> void:
@@ -370,30 +419,37 @@ func _cancel_drag() -> void:
 	_render.call_deferred()
 
 func _choose(i: int) -> void:
-	if busy or not retry_id.is_empty(): return
+	if busy or not retry_id.is_empty() or not booster_request.is_empty(): return
+	pending_hint=false
 	chosen=-1 if chosen==i else i
 	_render()
 func _click_cell(k: String) -> void:
 	if board_view.blocks_board_action(): return
-	if busy or not retry_id.is_empty(): return
+	if busy or not retry_id.is_empty() or not booster_request.is_empty(): return
+	if pending_hint:
+		if snapshot.cells.has(k) and not snapshot.board.has(k) and not drafts.values().has(k):
+			await use_online_booster("hint",k)
+		return
 	var occupant: int=Drafts.index_at(drafts,k)
 	if chosen>=0:
 		if chosen==occupant: chosen=-1; _render()
 		else: _place(k,chosen)
 	elif occupant>=0: chosen=occupant; _render()
 func _return_tile(i: int) -> void:
-	if busy or not retry_id.is_empty(): return
+	if busy or not retry_id.is_empty() or not booster_request.is_empty(): return
 	drafts.erase(i); chosen=-1; _render()
 func _place(k: String, i: int) -> void:
 	if board_view.blocks_board_action(): return
-	if busy or not retry_id.is_empty() or snapshot.get("turn_player")!=snapshot.get("you") or not snapshot.cells.has(k) or snapshot.board.has(k) or i<0 or i>=snapshot.tiles.size(): return
+	if busy or not retry_id.is_empty() or not booster_request.is_empty() or snapshot.get("turn_player")!=snapshot.get("you") or not snapshot.cells.has(k) or snapshot.board.has(k) or i<0 or i>=snapshot.tiles.size(): return
+	pending_hint=false
 	Drafts.move(drafts,i,k); chosen=-1; _render()
 func _clear() -> void:
-	if busy or not retry_id.is_empty(): return
+	if busy or not retry_id.is_empty() or not booster_request.is_empty(): return
+	pending_hint=false
 	drafts.clear(); chosen=-1; _render()
 func _submit(expire: bool=false) -> void:
 	if busy or snapshot.is_empty() or snapshot.status!="playing": return
-	if not expire and snapshot.turn_player!=snapshot.you: return
+	if not expire and (snapshot.turn_player!=snapshot.you or not booster_request.is_empty()): return
 	if retry_id.is_empty():
 		retry_id=_uuid(); retry_turn=int(snapshot.turn_no); retry_placements=[]
 		if not expire:
@@ -409,7 +465,7 @@ func _submit(expire: bool=false) -> void:
 		message.text=r.error
 		if int(r.get("status",0))>=400 and int(r.get("status",0))<500: retry_id=""
 		return
-	retry_id=""; drafts.clear(); fields.keep_drafts(match_id,drafts); await _poll()
+	retry_id=""; drafts.clear(); pending_hint=false; booster_request={}; fields.keep_drafts(match_id,drafts); await _poll()
 func _uuid() -> String:
 	var bytes: PackedByteArray=Crypto.new().generate_random_bytes(16)
 	bytes[6]=(bytes[6]&15)|64; bytes[8]=(bytes[8]&63)|128
@@ -420,7 +476,7 @@ func _timestamp(value: String) -> int:
 	return Time.get_unix_time_from_datetime_string(value.substr(0,19))
 
 func _go_home() -> void:
-	if not busy:
+	if not busy and purchase_request.is_empty() and booster_request.is_empty():
 		remember_current(); _save_match(); get_tree().change_scene_to_file("res://Home.tscn")
 
 func show_online_clue(value: String) -> void:
@@ -439,6 +495,9 @@ func refresh_online_account() -> void:
 	if str(account_snapshot.get("unlimited_until",""))!="<null>" and account_snapshot.get("unlimited_until")!=null and _timestamp(str(account_snapshot.unlimited_until))>_timestamp(str(account_snapshot.server_time)): amount="∞"
 	account_line.text="Онлайн: %d KRO • Поля %s • Рівень %d"%[int(account_snapshot.coins),amount,int(account_snapshot.level)]
 	account_line.show()
+	online_shop_button.disabled=false
+	if play_panel.visible and snapshot.has("tiles"): render_online_boosters(snapshot.status=="playing" and snapshot.turn_player==snapshot.you)
+	if is_instance_valid(shop_overlay) and is_instance_valid(shop_status): shop_status.text="Онлайн-баланс: %d KRO"%int(account_snapshot.coins)
 
 func discover_fields(select_first: bool=true) -> void:
 	if busy or not connected: return
@@ -460,3 +519,150 @@ func discover_fields(select_first: bool=true) -> void:
 	if select_first and match_id.is_empty() and not fields.entries.is_empty():
 		match_id=str(fields.entries.keys()[0]); room_code=str(fields.entries[match_id].code); room.text=room_code
 	_save_match()
+
+func find_random() -> void:
+	if busy or not connected or not retry_id.is_empty() or not booster_request.is_empty(): return
+	busy=true
+	var r: Dictionary=await Network.find_match("daily" if mode_select.selected==1 else "quick")
+	busy=false
+	if not r.ok: message.text=r.error; return
+	remember_current()
+	match_id=str(r.data.id); room_code=str(r.data.code); room.text=room_code
+	fields.remember(match_id,room_code)
+	snapshot={}; drafts={}; chosen=-1; pending_hint=false
+	update_lobby(); _save_match()
+	await _poll()
+
+func cancel_random() -> void:
+	if busy or not connected or snapshot.get("status")!="waiting": return
+	busy=true
+	var r: Dictionary=await Network.cancel_search(match_id)
+	busy=false
+	if not r.ok: message.text=r.error; await _poll(); return
+	fields.entries.erase(match_id)
+	match_id=""; room_code=""; room.text=""; snapshot={}; drafts={}; chosen=-1
+	update_lobby(); _save_match()
+	message.text="Пошук скасовано"
+
+func render_online_boosters(mine: bool) -> void:
+	_clear_children(booster_row); booster_buttons.clear()
+	var stock: Dictionary=account_snapshot.get("stock",{})
+	var names: Array=["Підказка","+15 с","Заміна","Супер"]
+	for i in range(4):
+		var id: String=Wallet.IDS[i]
+		var b:=Button.new()
+		b.text=names[i]; b.custom_minimum_size.y=64; b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		Style.button(b,Color("#d5e6ed") if id=="hint" and pending_hint else Color("#f1f9ff"),Style.NAVY,14,16)
+		Style.icon_button(b,id,32); b.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER; b.vertical_icon_alignment=VERTICAL_ALIGNMENT_TOP
+		Style.counter_badge(b,int(stock.get(id,0)))
+		b.disabled=not mine or account_snapshot.is_empty() or (bool(snapshot.get("booster_used",false)) and booster_request.is_empty()) or (not booster_request.is_empty() and booster_request.get("item")!=id)
+		b.pressed.connect(online_booster_pressed.bind(id)); booster_row.add_child(b); booster_buttons[id]=b
+		var plus:=Button.new(); plus.text="+"; plus.custom_minimum_size=Vector2(26,26)
+		Style.button(plus,Style.TEAL,Color.WHITE,17,10); b.add_child(plus)
+		plus.position=Vector2(2,1)
+		plus.disabled=not mine or account_snapshot.is_empty() or not booster_request.is_empty()
+		plus.pressed.connect(open_online_shop.bind(true))
+
+func online_booster_pressed(id: String) -> void:
+	if busy or not connected or not retry_id.is_empty() or is_instance_valid(shop_overlay): return
+	if not booster_request.is_empty():
+		if booster_request.get("item")==id: await use_online_booster(id,str(booster_request.get("target","")))
+		return
+	if bool(snapshot.get("booster_used",false)): return
+	if int(account_snapshot.get("stock",{}).get(id,0))<=0:
+		open_online_shop(true); return
+	if id=="hint":
+		pending_hint=not pending_hint; chosen=-1
+		clue_line.text="Виберіть клітинку для підказки" if pending_hint else "Натисніть на запитання"
+		_render(); return
+	await use_online_booster(id,"")
+
+func use_online_booster(id: String,target: String) -> void:
+	if busy or not connected or snapshot.get("status")!="playing" or snapshot.get("turn_player")!=snapshot.get("you"): return
+	if booster_request.is_empty():
+		var placed: Array=[]
+		for i in drafts: placed.append({"tile":i,"cell":drafts[i]})
+		booster_request={"id":_uuid(),"match":match_id,"turn":int(snapshot.turn_no),"item":id,"target":target,"drafts":placed}
+	var req: Dictionary=booster_request
+	if req.match!=match_id or req.turn!=int(snapshot.turn_no): booster_request={}; return
+	busy=true
+	var r: Dictionary=await Network.booster(req.match,req.turn,req.id,req.item,req.target,req.drafts)
+	busy=false
+	if not r.ok:
+		if int(r.get("status",0))>=400 and int(r.get("status",0))<500:
+			booster_request={}; pending_hint=false; clue_line.text=r.error
+		else: clue_line.text="Немає зв'язку. Натисніть цей бустер ще раз."
+		_render(); return
+	booster_request={}; pending_hint=false
+	var data: Dictionary=r.data
+	account_snapshot.stock=data.stock
+	snapshot.booster_used=true
+	match id:
+		"hint":
+			var hints: Dictionary=snapshot.get("hints",{})
+			hints[data.cell]=data.letter; snapshot.hints=hints
+			clue_line.text="Підказка: "+str(data.letter)+" • поставте літеру самостійно" if snapshot.tiles.has(data.letter) else "Підказка: "+str(data.letter)+" • залишиться на полі"
+		"time":
+			snapshot.deadline=data.deadline; clue_line.text="Додано 15 секунд"
+		"replace":
+			snapshot.tiles=data.tiles; chosen=-1; clue_line.text="Літери замінено"
+		"super":
+			Drafts.move(drafts,int(data.tile),str(data.cell)); chosen=-1; clue_line.text="Суперпідказка розмістила літеру"
+	fields.keep_drafts(match_id,drafts)
+	_render()
+	await _poll()
+
+func open_online_shop(in_match: bool=false) -> void:
+	if busy or not connected or account_snapshot.is_empty() or is_instance_valid(shop_overlay): return
+	if in_match and (snapshot.get("status")!="playing" or snapshot.get("turn_player")!=snapshot.get("you")): return
+	shop_match_only=in_match
+	var dialog: Dictionary=Style.popup(self,450)
+	shop_overlay=dialog.overlay
+	shop_content=dialog.content
+	shop_content.add_child(Style.heading("Онлайн-магазин",25))
+	shop_status=Style.heading("",18); shop_content.add_child(shop_status)
+	var scroll:=ScrollContainer.new(); scroll.custom_minimum_size=Vector2(0,360); scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED; shop_content.add_child(scroll)
+	var list:=VBoxContainer.new(); list.size_flags_horizontal=Control.SIZE_EXPAND_FILL; list.add_theme_constant_override("separation",5); scroll.add_child(list)
+	shop_buttons.clear()
+	for id in Wallet.IDS:
+		add_online_offer(list,id,2 if in_match else 1,Wallet.NAMES[id],Wallet.price(id,2 if in_match else 1))
+		if not in_match: add_online_offer(list,id,5,Wallet.NAMES[id],Wallet.price(id,5))
+	if not in_match:
+		for qty in [1,3,5,10]: add_online_offer(list,"pack",qty,"Набір бустерів",int(Wallet.PACKS[qty]))
+		add_online_offer(list,"field",1,"+1 поле",Wallet.FIELD_PRICE)
+		add_online_offer(list,"unlimited_fields",1,"Безкінечні поля • 6 год",Wallet.FIELD_UNLIMITED_PRICE)
+	var close:=add_button("Закрити",close_online_shop,shop_content)
+	shop_buttons.append(close)
+	shop_status.text="Онлайн-баланс: %d KRO"%int(account_snapshot.coins)
+	board_view.interaction_blocked=func(): return is_instance_valid(shop_overlay)
+
+func add_online_offer(parent: VBoxContainer,id: String,qty: int,caption: String,cost: int) -> void:
+	var row:=HBoxContainer.new(); parent.add_child(row)
+	row.add_child(Style.art("gift" if id=="pack" else id,Vector2(36,36)))
+	var name_label:=Style.label(caption+(" ×%d"%qty if id in Wallet.IDS or id=="pack" else ""),15)
+	name_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; name_label.size_flags_horizontal=Control.SIZE_EXPAND_FILL; row.add_child(name_label)
+	var b:=add_button("%d KRO"%cost,buy_online_offer.bind(id,qty),row,Style.ORANGE); b.custom_minimum_size.x=106
+	shop_buttons.append(b)
+
+func buy_online_offer(id: String,qty: int) -> void:
+	if busy or not is_instance_valid(shop_overlay): return
+	if not purchase_request.is_empty():
+		if purchase_request.item!=id or purchase_request.qty!=qty:
+			shop_status.text="Спочатку повторіть попередню покупку"; return
+	else: purchase_request={"id":_uuid(),"item":id,"qty":qty}
+	busy=true
+	var r: Dictionary=await Network.purchase(purchase_request.id,id,qty)
+	busy=false
+	if not r.ok:
+		if int(r.get("status",0))>=400 and int(r.get("status",0))<500: purchase_request={}
+		shop_status.text=r.error if purchase_request.is_empty() else "Немає зв'язку. Повторіть ту саму покупку."
+		return
+	purchase_request={}
+	account_snapshot.merge(r.data,true)
+	await refresh_online_account()
+	shop_status.text="Покупка вдала! • %d KRO"%int(account_snapshot.coins)
+
+func close_online_shop() -> void:
+	if busy or not purchase_request.is_empty(): return
+	if is_instance_valid(shop_overlay): shop_overlay.hide(); shop_overlay.queue_free(); shop_overlay=null
+	if snapshot.has("tiles"): _render()

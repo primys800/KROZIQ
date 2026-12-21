@@ -46,3 +46,11 @@ func account_scope() -> String:
 	var claims: Variant=JSON.parse_string(Marshalls.base64_to_utf8(encoded))
 	if not claims is Dictionary or str(claims.get("sub","")).is_empty(): return ""
 	return (adapter.base_url+"|"+str(claims.sub)).sha256_text()
+
+var open_random_mode: bool=false
+func find_match(mode: String) -> Dictionary:
+	return await adapter.call_rpc("kroziq_find_match",{"mode":mode})
+func cancel_search(id: String) -> Dictionary:
+	return await adapter.call_rpc("kroziq_cancel_search",{"match_id":id})
+func booster(id: String,turn: int,request_id: String,item: String,target: String,placements: Array) -> Dictionary:
+	return await adapter.call_rpc("kroziq_booster",{"match_id":id,"expected_turn":turn,"request_id":request_id,"item":item,"target":target,"drafts":placements})

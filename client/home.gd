@@ -262,10 +262,14 @@ func show_search() -> void:
 	space()
 	stack.add_child(Style.art("radar",Vector2(240,240)))
 	var col:=card()
-	col.add_child(Style.label("Підбір суперника недоступний",24))
-	note(col,"Для автоматичного пошуку потрібен підключений сервер. Пошук не запущено.")
-	action("До режимів гри",Style.ORANGE,show_modes,64)
+	note(col,"Знайди реального суперника в тому самому режимі. Якщо нікого немає, кімната чекатиме на гравця.")
+	action("До онлайн-пошуку",Style.ORANGE,open_random,70,true,"random")
 	space(); version()
+
+func open_random() -> void:
+	Network.open_random_mode=true
+	open_online()
+
 func show_auth() -> void:
 	section("Увійти в гру")
 	space()
