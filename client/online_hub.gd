@@ -134,6 +134,7 @@ func show_profile() -> void:
 	body.add_child(Style.heading("Онлайн-профіль",28))
 	body.add_child(Style.art("avatar"+str(int(account.get("avatar",0))),Vector2(100,100)))
 	note(body,"Рівень %d • %d KRO • Поля %d/5"%[int(account.get("level",1)),int(account.get("coins",0)),int(account.get("fields",5))])
+	note(body,"Зайнято: %d • Вільно: %d"%[int(account.get("occupied_fields",0)),int(account.get("available_fields",0))],16)
 	add_league(body,str(account.get("league","bronze")),int(account.get("rating",1000)))
 	note(body,"Рейтингових матчів: %d"%int(account.get("rated_games",0)),16)
 	nickname_field=input_field(body,"Нікнейм",str(account.get("nickname","Гравець")))

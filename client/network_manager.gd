@@ -106,3 +106,8 @@ func unread_count() -> int:
 func read_notifications(id: int=0,through: int=0) -> Dictionary:
 	var params: Dictionary={"notification_id":id} if id>0 else {"through_id":through}
 	return await adapter.call_rpc("kroziq_read_notifications",params)
+
+func surrender(id: String) -> Dictionary:
+	return await adapter.call_rpc("kroziq_surrender",{"match_id":id})
+func cancel_room(id: String) -> Dictionary:
+	return await adapter.call_rpc("kroziq_cancel_room",{"match_id":id})

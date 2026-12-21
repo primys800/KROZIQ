@@ -63,6 +63,9 @@ var random_button: Button
 var online_shop_button: Button
 var random_entry: bool=false
 var bell_button: Button
+var surrender_button: Button
+var surrender_overlay: Control
+var cancel_room_button: Button
 
 func _ready() -> void:
 	random_entry=Network.open_random_mode
@@ -117,6 +120,8 @@ func _ready() -> void:
 	random_button=add_button("Знайти суперника",find_random,lobby,Style.TEAL)
 	cancel_search_button=add_button("Скасувати пошук",cancel_random,lobby)
 	cancel_search_button.hide()
+	cancel_room_button=add_button("Закрити кімнату",cancel_random,lobby)
+	cancel_room_button.hide()
 	online_shop_button=add_button("Онлайн-магазин",open_online_shop.bind(false),lobby)
 	online_shop_button.disabled=true
 	room=LineEdit.new(); room.placeholder_text="Введіть код друга"; room.custom_minimum_size.y=50; Style.input_field(room); lobby.add_child(room)
@@ -133,6 +138,7 @@ func _ready() -> void:
 	var actions:=HBoxContainer.new(); play_panel.add_child(actions)
 	var undo:=add_button("↶",_clear,actions); undo.custom_minimum_size.x=54
 	confirm=add_button("✓ Хід",_submit,actions,Style.ORANGE); confirm.size_flags_horizontal=Control.SIZE_EXPAND_FILL; confirm.disabled=true
+	surrender_button=add_button("⚑",confirm_surrender,actions); surrender_button.custom_minimum_size.x=54; surrender_button.tooltip_text="Здатися"
 	play_panel.hide()
 	timer=Timer.new(); timer.wait_time=2.5; timer.timeout.connect(_poll); add_child(timer); timer.start()
 	var saved: Dictionary=Network.saved_config()
@@ -163,6 +169,8 @@ func update_lobby() -> void:
 	var searching: bool=status=="waiting" and bool(snapshot.get("random_room",false))
 	opponent_label.text="Суперник приєднався" if playing else ("Шукаємо суперника ±200 Elo" if searching else "Очікуємо друга")
 	cancel_search_button.visible=searching
+	cancel_room_button.visible=status=="waiting" and not searching
+	surrender_button.visible=status=="playing"
 	random_button.disabled=searching
 	online_shop_button.disabled=not connected or account_snapshot.is_empty()
 
@@ -202,7 +210,7 @@ func _create() -> void:
 	busy=true
 	var r: Dictionary=await Network.create_room("daily" if mode_select.selected==1 else "quick")
 	busy=false
-	if not r.ok: message.text=r.error; return
+	if not r.ok: message.text=integrity_error(r.error); return
 	remember_current()
 	match_id=str(r.data.id); room_code=str(r.data.code); room.text=room_code
 	fields.remember(match_id,room_code)
@@ -218,7 +226,7 @@ func _join() -> void:
 	busy=true
 	var r: Dictionary=await Network.join_room(room.text)
 	busy=false
-	if not r.ok: message.text=r.error; return
+	if not r.ok: message.text=integrity_error(r.error); return
 	remember_current()
 	match_id=str(r.data.id); room_code=room.text.strip_edges().to_upper(); snapshot={}; drafts={}; retry_id=""
 	fields.remember(match_id,room_code)
@@ -332,7 +340,7 @@ func _poll() -> void:
 	busy=true
 	var r: Dictionary=await Network.state(match_id)
 	busy=false
-	if not r.ok: message.text=r.error; return
+	if not r.ok: message.text=integrity_error(r.error); return
 	var s: Dictionary=r.data
 	var changed: bool=s.get("turn_no")!=snapshot.get("turn_no") or s.get("status")!=snapshot.get("status")
 	if changed:
@@ -343,6 +351,10 @@ func _poll() -> void:
 	refresh_field_selector()
 	update_lobby()
 	message.text="Кімната: "+room_code
+	if s.status=="finished":
+		var forfeited: Variant=s.get("forfeited_by")
+		if forfeited!=null and not str(forfeited).is_empty():
+			message.text=("Поразка" if forfeited==s.you else "Перемога")+" • "+("пропущені ходи" if s.get("finish_reason")=="timeout" else "здача матчу")
 	var mine: bool=s.turn_player==s.you and s.status=="playing"
 	title_line.text="%s : %s   •   %s" % [s.score1,s.score2,"Ваш хід" if mine else ("Матч завершено" if s.status=="finished" else ("Очікуємо друга" if s.status=="waiting" else "Хід суперника"))]
 	if changed or booster_changed or grid.get_child_count()==0: _render()
@@ -505,7 +517,7 @@ func refresh_online_account() -> void:
 	var amount: String="%d/5"%int(account_snapshot.fields)
 	if int(account_snapshot.extra_fields)>0: amount+=" +%d"%int(account_snapshot.extra_fields)
 	if str(account_snapshot.get("unlimited_until",""))!="<null>" and account_snapshot.get("unlimited_until")!=null and _timestamp(str(account_snapshot.unlimited_until))>_timestamp(str(account_snapshot.server_time)): amount="∞"
-	account_line.text="Онлайн: %d KRO • Поля %s • Elo %d"%[int(account_snapshot.coins),amount,int(account_snapshot.get("rating",1000))]
+	account_line.text="Онлайн: %d KRO • Поля %s • Вільно %d • Elo %d"%[int(account_snapshot.coins),amount,int(account_snapshot.get("available_fields",0)),int(account_snapshot.get("rating",1000))]
 	account_line.show()
 	online_shop_button.disabled=false
 	if play_panel.visible and snapshot.has("tiles"): render_online_boosters(snapshot.status=="playing" and snapshot.turn_player==snapshot.you)
@@ -537,7 +549,7 @@ func find_random() -> void:
 	busy=true
 	var r: Dictionary=await Network.find_match("daily" if mode_select.selected==1 else "quick")
 	busy=false
-	if not r.ok: message.text=r.error; return
+	if not r.ok: message.text=integrity_error(r.error); return
 	remember_current()
 	match_id=str(r.data.id); room_code=str(r.data.code); room.text=room_code
 	fields.remember(match_id,room_code)
@@ -548,13 +560,13 @@ func find_random() -> void:
 func cancel_random() -> void:
 	if busy or not connected or snapshot.get("status")!="waiting": return
 	busy=true
-	var r: Dictionary=await Network.cancel_search(match_id)
+	var r: Dictionary=await Network.cancel_room(match_id)
 	busy=false
 	if not r.ok: message.text=r.error; await _poll(); return
 	fields.entries.erase(match_id)
 	match_id=""; room_code=""; room.text=""; snapshot={}; drafts={}; chosen=-1
 	update_lobby(); _save_match()
-	message.text="Пошук скасовано"
+	message.text="Кімнату закрито. Поле звільнено."
 
 func render_online_boosters(mine: bool) -> void:
 	_clear_children(booster_row); booster_buttons.clear()
@@ -646,7 +658,7 @@ func open_online_shop(in_match: bool=false) -> void:
 	var close:=add_button("Закрити",close_online_shop,shop_content)
 	shop_buttons.append(close)
 	shop_status.text="Онлайн-баланс: %d KRO"%int(account_snapshot.coins)
-	board_view.interaction_blocked=func(): return is_instance_valid(shop_overlay)
+	board_view.interaction_blocked=func(): return is_instance_valid(shop_overlay) or is_instance_valid(surrender_overlay)
 
 func add_online_offer(parent: VBoxContainer,id: String,qty: int,caption: String,cost: int) -> void:
 	var row:=HBoxContainer.new(); parent.add_child(row)
@@ -694,3 +706,37 @@ func open_inbox() -> void:
 	remember_current(); _save_match()
 	Network.hub_tab=4
 	get_tree().change_scene_to_file("res://OnlineHub.tscn")
+
+func integrity_error(value: String) -> String:
+	match value:
+		"NO_FREE_FIELDS": return "Усі поля зайняті. Завершіть матч, закрийте кімнату або поповніть запас у магазині."
+		"NO_FIELDS": return "Немає полів. Дочекайтеся відновлення або поповніть запас."
+		"RATING_RANGE": return "Рейтинг суперника поза діапазоном пошуку."
+		"REQUEST_CONFLICT": return "Запит уже використано для іншої дії."
+		"ROOM_ALREADY_STARTED": return "Матч уже розпочався."
+	return value
+func confirm_surrender() -> void:
+	if busy or not connected or snapshot.get("status")!="playing" or not retry_id.is_empty() or not booster_request.is_empty() or is_instance_valid(shop_overlay) or is_instance_valid(surrender_overlay): return
+	var popup: Dictionary=Style.popup(self)
+	surrender_overlay=popup.overlay
+	var col: VBoxContainer=popup.content
+	col.add_child(Style.heading("Здатися?",28))
+	var note:=Style.label("Це поразка незалежно від рахунку. Буде витрачено поле, якщо немає безкінечного режиму. Рейтингові бали зменшаться в рейтинговій грі.",18)
+	note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; col.add_child(note)
+	var id: String=match_id
+	add_button("Продовжити гру",close_surrender,col,Style.TEAL)
+	add_button("Підтвердити поразку",surrender_match.bind(id),col,Style.ORANGE)
+	board_view.interaction_blocked=func(): return is_instance_valid(shop_overlay) or is_instance_valid(surrender_overlay)
+func close_surrender() -> void:
+	if is_instance_valid(surrender_overlay): surrender_overlay.hide(); surrender_overlay.queue_free(); surrender_overlay=null
+func surrender_match(id: String) -> void:
+	if busy: return
+	close_surrender()
+	if match_id!=id or snapshot.get("status")!="playing": return
+	busy=true
+	var r: Dictionary=await Network.surrender(id)
+	busy=false
+	if not r.ok: message.text=integrity_error(r.error); return
+	drafts.clear(); pending_hint=false; retry_id=""; booster_request={}
+	await _poll()
+	await refresh_online_account()
