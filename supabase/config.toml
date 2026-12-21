@@ -1,0 +1,3 @@
+# Deploy only this function with its own secret-based authorization.
+[functions.kroziq-push]
+verify_jwt = false
