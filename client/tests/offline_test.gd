@@ -57,7 +57,13 @@ func test_drafts_and_review() -> void:
 	var other: String=""
 	for k in g.solution:
 		if k!=target and g.solution[k]!=g.solution[target]: other=k; break
-	g.hand=[g.solution[target],g.solution[target]]
+	# Ensure the manually constructed test rack is a valid multiset.
+	var wrong_letter: String=""
+	for k in g.solution:
+		if k!=target and g.solution[k]!=g.solution[other]:
+			wrong_letter=g.solution[k]; break
+	check(not wrong_letter.is_empty(),"valid wrong-letter fixture")
+	g.hand=[g.solution[target],wrong_letter]
 	var r: Dictionary=g.submit({0:target,1:other})
 	check(r.ok and r.review[target].correct and r.review[target].points==2,"correct double letter review")
 	check(not r.review[other].correct and r.review[other].points==0 and not g.board.has(other),"wrong red review data")
@@ -165,10 +171,23 @@ func test_retained_hand() -> void:
 		var wrong_target: String=""
 		for k in g.solution:
 			if not g.board.has(k) and g.solution[k]!=wrong_tile: wrong_target=k; break
-		var unused: Array=g.hand.slice(1)
+		var before_wrong: Array=g.hand.duplicate()
 		var wrong: Dictionary=g.submit({0:wrong_target})
-		check(wrong.ok and wrong.correct==0 and g.retained_hand==unused,"incorrect attempted tile is spent")
-		check(g.bot_move().ok and g.hand.slice(0,4)==unused,"four unused tiles survive incorrect attempt")
+		check(wrong.ok and wrong.correct==0 and wrong.points==0 and not g.board.has(wrong_target),"incorrect letter rejected")
+		check(g.retained_hand==before_wrong,"incorrect and unplayed tiles all retained")
+		check(g.bot_move().ok and g.hand==before_wrong,"incorrect tile returns with entire original rack")
+		var mixed: Dictionary={}
+		for k in g.solution:
+			if not g.board.has(k) and g.solution[k]==g.hand[0]:
+				mixed[0]=k; break
+		for k in g.solution:
+			if not g.board.has(k) and k!=mixed.get(0,"") and g.solution[k]!=g.hand[1]:
+				mixed[1]=k; break
+		var expected: Array=g.hand.slice(1)
+		check(mixed.size()==2,"mixed turn targets")
+		var result: Dictionary=g.submit(mixed)
+		check(result.ok and result.correct==1 and g.retained_hand==expected,"mixed turn consumes only correct tile")
+		check(g.bot_move().ok and g.hand.size()==5 and g.hand.slice(0,4)==expected,"one replacement after mixed turn")
 	var end=Model.new(); end.start(2,42)
 	var last: String=end.solution.keys()[0]
 	for k in end.solution:

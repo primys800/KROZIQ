@@ -9,7 +9,7 @@ var words: Array=[]
 var board: Dictionary={}
 var bonuses: Array=[]
 var hand: Array=[]
-# Reserve unused player tiles during the bot turn.
+# Reserve unused and incorrectly placed player tiles during the bot turn.
 var retained_hand: Array=[]
 var scores: Array[int]=[0,0]
 var player:=0
@@ -105,7 +105,8 @@ func submit(placements: Dictionary) -> Dictionary:
 	if actor==0:
 		retained_hand.clear()
 		for i in range(hand.size()):
-			if not placements.has(i): retained_hand.append(hand[i])
+			if not placements.has(i) or not bool(review[str(placements[i])].correct):
+				retained_hand.append(hand[i])
 	scores[player]+=points
 	finished=board.size()==solution.size()
 	if finished:

@@ -71,6 +71,18 @@ func run() -> void:
 	game.bot_timer.stop(); game.bot_turn()
 	game.review_timer.stop(); game.finish_review()
 	check(game.game.hand==initial and game.tray.get_child_count()==5,"empty turn preserves rack in actual UI")
+	var wrong_cell: String=""
+	for k in game.game.solution:
+		if not game.game.board.has(k) and game.game.solution[k]!=initial[0]:
+			wrong_cell=k; break
+	game.place(wrong_cell,0)
+	game.submit_button.pressed.emit()
+	check(game.reviewing and game.review_cells.has(wrong_cell) and not game.review_cells[wrong_cell].correct,"wrong letter is marked red")
+	game.review_timer.stop(); game.finish_review()
+	game.bot_timer.stop(); game.bot_turn()
+	game.review_timer.stop(); game.finish_review()
+	check(game.game.hand==initial and game.tray.get_child_count()==5,"incorrect tile returns to rack")
+	check(game.match_stats.wrong==1 and game.match_stats.correct==0 and game.game.scores[0]==0,"wrong tile earns no points")
 	wallet.coins=200; wallet.stock.time=0; wallet.stock.hint=2
 	game.queue_free()
 	await process_frame
