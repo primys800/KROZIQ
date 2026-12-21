@@ -51,4 +51,9 @@ static func normalize(user: Dictionary) -> Dictionary:
 		photo=text_value(identity_data,["picture","avatar_url"])
 		if not allowed_photo(photo): photo=text_value(meta,["picture","avatar_url"])
 		if not allowed_photo(photo): photo=""
-	return {"provider":"guest" if guest else (provider if provider in ["google","facebook"] else ("email" if provider=="email" or providers.has("email") else "other")),"name":name,"photo":photo,"email":text_value(user,["email"])}
+	var linked: Array[String]=[]
+	if not guest:
+		for method in ["google","facebook","email"]:
+			if providers.has(method) or by_provider.has(method) or provider==method:
+				linked.append(method)
+	return {"providers":linked,"provider":"guest" if guest else (provider if provider in ["google","facebook"] else ("email" if provider=="email" or providers.has("email") else "other")),"name":name,"photo":photo,"email":text_value(user,["email"])}

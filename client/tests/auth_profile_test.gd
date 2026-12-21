@@ -7,6 +7,8 @@ func run() -> void:
 	var user={"id":"test","email":"test@example.invalid","is_anonymous":false,"app_metadata":{"provider":"google"},"user_metadata":{"full_name":"Test Google","picture":photo}}
 	var verified: Dictionary=Identity.normalize(user)
 	if verified.get("provider")!="google" or verified.get("name")!="Test Google" or verified.get("photo")!=photo: fail("Google metadata"); return
+	var linked: Dictionary=Identity.normalize({"id":"linked","app_metadata":{"provider":"google","providers":["google","facebook"]},"identities":[{"provider":"facebook","identity_data":{"name":"Test Facebook"}}]})
+	if linked.get("provider")!="google" or linked.get("providers",[])!=["google","facebook"]: fail("Linked providers"); return
 	if Identity.normalize({"id":"guest","is_anonymous":true}).get("provider")!="guest": fail("Guest status"); return
 	if Identity.normalize({}).size()!=0: fail("Unknown auth status"); return
 	if Identity.google_photo("https://lh3.googleusercontent.com.evil.invalid/a") or Identity.google_photo("http://lh3.googleusercontent.com/a"): fail("Unsafe avatar URL"); return
@@ -40,6 +42,11 @@ func run() -> void:
 	status=hub.find_child("AuthStatus",true,false)
 	profile_name=hub.find_child("ProfileName",true,false)
 	if status==null or not status.text.contains("Facebook") or profile_name==null or profile_name.text!="Test Facebook": fail("Facebook profile UI"); return
+	hub.auth_identity=linked.duplicate(); hub.auth_identity.photo=""
+	hub.show_tab(0)
+	await process_frame
+	status=hub.find_child("AuthStatus",true,false)
+	if status==null or not status.text.contains("Google + Facebook"): fail("Linked provider label"); return
 	hub.auth_identity={"provider":"guest"}
 	hub.show_tab(0)
 	await process_frame

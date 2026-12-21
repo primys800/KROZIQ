@@ -203,6 +203,12 @@ func show_profile() -> void:
 	elif provider=="email": auth_label="Email • акаунт підтверджено"
 	elif provider=="guest": auth_label="Гостьовий акаунт"
 	elif provider=="other": auth_label="Онлайн-акаунт підтверджено"
+	var linked: Array=auth_identity.get("providers",[])
+	if provider!="guest" and linked.size()>1:
+		var names: PackedStringArray=[]
+		for method in ["google","facebook","email"]:
+			if linked.has(method): names.append({"google":"Google","facebook":"Facebook","email":"Email"}[method])
+		if names.size()>1: auth_label=" + ".join(names)+" • акаунт підтверджено"
 	var auth_badge:=Style.heading(auth_label,18,Color("#16776b") if not provider.is_empty() and provider!="guest" else Color("#805b35"))
 	auth_badge.name="AuthStatus"; auth_badge.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; hero.add_child(auth_badge)
 	var identity_row:=HBoxContainer.new(); identity_row.add_theme_constant_override("separation",14); hero.add_child(identity_row)
