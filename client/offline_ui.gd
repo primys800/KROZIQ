@@ -5,6 +5,7 @@ const Tile=preload("res://tile.gd")
 const Cell=preload("res://cell.gd")
 const Drafts=preload("res://drafts.gd")
 const Rack=preload("res://rack.gd")
+const BoardView=preload("res://board_view.gd")
 const REVIEW_SECONDS:=2.0
 const CONFIRMED_COLOR:=Color("#f6f9fb")
 var review_actor:=0
@@ -16,6 +17,11 @@ var difficulty:=1
 var game=Model.new()
 var stack: VBoxContainer
 var grid: GridContainer
+var board_view: Control
+var zoom_minus: Button
+var zoom_plus: Button
+var zoom_reset: Button
+var zoom_pan: Button
 var tray: HBoxContainer
 var reviewing:=false
 var review_cells: Dictionary={}
@@ -72,16 +78,34 @@ func _ready() -> void:
 	round_clock=preload("res://round_clock.gd").new(); score_row.add_child(round_clock)
 	score_bot=player_card(score_row,"Бот","bot",true)
 	clock_line=Style.heading("",20,Style.NAVY)
-	turn_badge=PanelContainer.new(); turn_badge.custom_minimum_size=Vector2(245,34)
-	turn_badge.size_flags_horizontal=Control.SIZE_SHRINK_CENTER
+	var turn_row:=HBoxContainer.new(); turn_row.add_theme_constant_override("separation",4); stack.add_child(turn_row)
+	turn_badge=PanelContainer.new(); turn_badge.custom_minimum_size=Vector2(190,34)
+	turn_badge.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	turn_badge.add_theme_stylebox_override("panel",turn_skin(Color("#fff1b2"),Color("#e6c16b")))
 	clock_line.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
-	stack.add_child(turn_badge); turn_badge.add_child(clock_line)
+	turn_row.add_child(turn_badge); turn_badge.add_child(clock_line)
+	zoom_minus=zoom_control("−","Зменшити поле",38)
+	zoom_plus=zoom_control("+","Збільшити поле",38)
+	zoom_reset=zoom_control("100%","Повернути повний вигляд",60)
+	zoom_pan=zoom_control("↔","Переміщення поля одним пальцем",40)
+	for button in [zoom_minus,zoom_plus,zoom_reset,zoom_pan]: turn_row.add_child(button)
+	zoom_pan.toggle_mode=true
+	zoom_minus.pressed.connect(change_zoom.bind(-0.25))
+	zoom_plus.pressed.connect(change_zoom.bind(0.25))
+	zoom_reset.pressed.connect(reset_board_zoom)
+	zoom_pan.toggled.connect(toggle_board_pan)
 	clue_line=Style.label("Натисніть на запитання",18); clue_line.custom_minimum_size.y=36
 	clue_line.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; stack.add_child(clue_line)
+	board_view=BoardView.new()
+	board_view.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	board_view.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	stack.add_child(board_view)
 	grid=GridContainer.new(); grid.columns=Model.WIDTH
-	grid.size_flags_vertical=Control.SIZE_EXPAND_FILL
-	grid.add_theme_constant_override("h_separation",2); grid.add_theme_constant_override("v_separation",2); stack.add_child(grid)
+	grid.add_theme_constant_override("h_separation",2); grid.add_theme_constant_override("v_separation",2)
+	board_view.attach(grid)
+	board_view.interaction_blocked=func(): return is_instance_valid(booster_overlay) or is_instance_valid(exit_overlay) or game.finished
+	board_view.zoom_changed.connect(update_zoom_controls)
+	update_zoom_controls(1.0)
 	feedback=Style.label("Перетягніть літери або виберіть клітинку",18)
 	feedback.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; feedback.custom_minimum_size.y=34; stack.add_child(feedback)
 	booster_row=HBoxContainer.new(); booster_row.add_theme_constant_override("separation",5); stack.add_child(booster_row)
@@ -189,6 +213,7 @@ func render() -> void:
 		waiting.custom_minimum_size.y=56; tray.add_child(waiting)
 	submit_button.disabled=not mine; clear_button.disabled=not mine
 	render_boosters(mine)
+	board_view.sync_minimum()
 
 func render_boosters(mine: bool) -> void:
 	clear_children(booster_row)
@@ -296,6 +321,7 @@ func short_clue(value: String,arrow: String) -> String:
 		lines[1]=lines[1].substr(0,8)+"…"
 	return "\n".join(lines)+"\n"+arrow
 func show_clue(k: String) -> void:
+	if board_view.blocks_board_action(): return
 	var parts: Array[String]=[]
 	for cl in game.clues[k]:
 		parts.append(str(cl.arrow)+" "+str(cl.text))
@@ -306,6 +332,7 @@ func select_tile(i: int) -> void:
 	hint_pending=false; inspected_cell=""
 	Preferences.play_effect("tap"); render()
 func cell_clicked(k: String) -> void:
+	if board_view.blocks_board_action(): return
 	if reviewing or game.player!=0 or game.finished: return
 	if hint_pending:
 		reveal_hint(k); return
@@ -318,6 +345,7 @@ func cell_clicked(k: String) -> void:
 	elif game.solution.has(k) and not game.board.has(k):
 		inspected_cell=k; render()
 func place(k: String,i: int) -> void:
+	if board_view.blocks_board_action(): return
 	if reviewing or game.player!=0 or game.finished or not game.solution.has(k) or game.board.has(k) or i<0 or i>=game.hand.size(): return
 	# A drag or manual tile selection is required, even on a revealed cell.
 	hint_pending=false; inspected_cell=""
@@ -496,6 +524,7 @@ func restart_from_result(overlay: Control) -> void:
 	restart()
 
 func restart() -> void:
+	reset_board_zoom()
 	review_timer.stop(); bot_timer.stop(); reviewing=false; review_cells.clear()
 	start_match(); drafts.clear(); booster_used=false; cancel_hint_selection(); selected=-1; seconds=60; feedback.text="Нова тренувальна гра"; turn_timer.start(); render()
 func go_home() -> void:
@@ -523,12 +552,14 @@ func close_exit() -> void:
 
 func clue_button(k: String,entries: Array) -> Button:
 	var q:=Button.new(); q.custom_minimum_size=Vector2(56,26)
+	q.clip_contents=true
 	q.size_flags_horizontal=Control.SIZE_EXPAND_FILL; q.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	Style.button(q,Color("#f5fbff"),Style.NAVY,10,5)
 	q.add_theme_stylebox_override("normal",Style.cell_skin(Color("#f5fbff"),true))
 	q.add_theme_stylebox_override("hover",Style.cell_skin(Color("#def6ff"),true))
 	q.add_theme_stylebox_override("pressed",Style.cell_skin(Color("#b6e7ff"),true))
 	var face:=VBoxContainer.new(); face.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	face.clip_contents=true
 	face.add_theme_constant_override("separation",0); q.add_child(face)
 	face.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	face.offset_left=2; face.offset_right=-2; face.offset_top=1; face.offset_bottom=-2
@@ -541,18 +572,21 @@ func clue_button(k: String,entries: Array) -> Button:
 		if i>0:
 			var divider:=ColorRect.new(); divider.color=Color("#7fb8cf"); divider.custom_minimum_size.y=1; divider.mouse_filter=Control.MOUSE_FILTER_IGNORE; face.add_child(divider)
 		var part:=HBoxContainer.new(); part.size_flags_vertical=Control.SIZE_EXPAND_FILL; part.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		part.clip_contents=true
 		part.add_theme_constant_override("separation",1); face.add_child(part)
 		if not str(cl.image).is_empty():
 			var art:=TextureRect.new(); art.texture=load("res://art/clues/"+str(cl.image)+".svg")
 			art.expand_mode=TextureRect.EXPAND_IGNORE_SIZE; art.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			art.size_flags_horizontal=Control.SIZE_EXPAND_FILL; art.mouse_filter=Control.MOUSE_FILTER_IGNORE; part.add_child(art)
 		else:
-			var label:=Style.heading(str(cl.text).to_upper(),9 if entries.size()>1 else 11,Color("#142c49"))
+			var label:=Style.heading(str(cl.text).to_upper(),7 if entries.size()>1 else 9,Color("#142c49"))
+			label.name="ClueText"+str(i)
+			label.clip_text=true
 			label.size_flags_horizontal=Control.SIZE_EXPAND_FILL; label.size_flags_vertical=Control.SIZE_EXPAND_FILL
 			label.mouse_filter=Control.MOUSE_FILTER_IGNORE; label.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
-			label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; label.max_lines_visible=1 if entries.size()>1 else 3
+			label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; label.max_lines_visible=2 if entries.size()>1 else 4
 			label.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS; part.add_child(label)
-		var arrow:=Style.heading(str(cl.arrow),12,Color("#2760a6")); arrow.mouse_filter=Control.MOUSE_FILTER_IGNORE; arrow.vertical_alignment=VERTICAL_ALIGNMENT_CENTER; part.add_child(arrow)
+		var arrow:=Style.heading(str(cl.arrow),9,Color("#2760a6")); arrow.mouse_filter=Control.MOUSE_FILTER_IGNORE; arrow.vertical_alignment=VERTICAL_ALIGNMENT_CENTER; part.add_child(arrow)
 	q.tooltip_text="\n".join(parts)
 	q.pressed.connect(show_clue.bind(k))
 	return q
@@ -648,3 +682,30 @@ func turn_skin(tint: Color,edge: Color) -> StyleBoxFlat:
 	for side in [SIDE_LEFT,SIDE_RIGHT,SIDE_TOP,SIDE_BOTTOM]: skin.set_content_margin(side,3)
 	skin.shadow_size=2; skin.shadow_offset=Vector2(0,2)
 	return skin
+
+func zoom_control(caption: String,help: String,width: int) -> Button:
+	var b:=Button.new()
+	b.text=caption; b.tooltip_text=help
+	b.custom_minimum_size=Vector2(width,34)
+	Style.button(b,Color("#f6fbff"),Style.NAVY,15,10)
+	b.focus_mode=Control.FOCUS_NONE
+	return b
+
+func change_zoom(delta: float) -> void:
+	board_view.set_zoom(board_view.zoom+delta)
+
+func reset_board_zoom() -> void:
+	board_view.reset_view()
+
+func toggle_board_pan(value: bool) -> void:
+	board_view.set_pan_mode(value)
+	zoom_pan.set_pressed_no_signal(board_view.pan_mode)
+	if board_view.pan_mode: feedback.text="Переміщуйте поле • ↔ щоб повернутися до гри"
+	else: feedback.text="Перетягніть літери або виберіть клітинку"
+
+func update_zoom_controls(value: float) -> void:
+	zoom_minus.disabled=value<=1.0
+	zoom_plus.disabled=value>=2.5
+	zoom_reset.text="%d%%"%roundi(value*100)
+	zoom_pan.disabled=value<=1.0
+	zoom_pan.set_pressed_no_signal(board_view.pan_mode)
