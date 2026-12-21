@@ -34,7 +34,7 @@ jobs:
       - name: Validate production-sized puzzle bank and online economy
         run: |
           python3 scripts/export_puzzles_sql.py /tmp/kroziq_puzzles.sql
-          psql -h localhost -U postgres -d kroziq -v ON_ERROR_STOP=1 -f server/002_online_accounts.sql -f /tmp/kroziq_puzzles.sql -f tests/postgres_online.sql -f server/003_boosters_matchmaking.sql -f tests/postgres_boosters.sql -f server/004_social.sql -f tests/postgres_social.sql -f server/005_ranking.sql -f tests/postgres_ranking.sql -f server/006_notifications.sql -f tests/postgres_notifications.sql -f server/007_match_integrity.sql -f tests/postgres_integrity.sql -f server/008_monetization.sql -f tests/postgres_commerce.sql -f server/009_scheduler.sql -f tests/postgres_scheduler.sql -f server/010_saved_turns_match_list.sql -f tests/postgres_saved_turns.sql -f server/011_session_clock.sql -f tests/postgres_session_clock.sql
+          psql -h localhost -U postgres -d kroziq -v ON_ERROR_STOP=1 -f server/002_online_accounts.sql -f /tmp/kroziq_puzzles.sql -f tests/postgres_online.sql -f server/003_boosters_matchmaking.sql -f tests/postgres_boosters.sql -f server/004_social.sql -f tests/postgres_social.sql -f server/005_ranking.sql -f tests/postgres_ranking.sql -f server/006_notifications.sql -f tests/postgres_notifications.sql -f server/007_match_integrity.sql -f tests/postgres_integrity.sql -f server/008_monetization.sql -f tests/postgres_commerce.sql -f server/009_scheduler.sql -f tests/postgres_scheduler.sql -f server/010_saved_turns_match_list.sql -f tests/postgres_saved_turns.sql -f server/011_session_clock.sql -f tests/postgres_session_clock.sql -f server/012_profiles_results.sql -f tests/postgres_profiles_results.sql
       - uses: actions/upload-artifact@v4
         with:
           name: KROZIQ-server-puzzle-seed
@@ -44,7 +44,7 @@ jobs:
           python3 scripts/build_server_bundle.py /tmp/KROZIQ-server-install.sql
           createdb -h localhost -U postgres kroziq_install
           sed '/^create role /d' tests/postgres_bootstrap.sql | psql -h localhost -U postgres -d kroziq_install -v ON_ERROR_STOP=1
-          psql -h localhost -U postgres -d kroziq_install -v ON_ERROR_STOP=1 -f /tmp/KROZIQ-server-install.sql -f tests/postgres_online.sql -f tests/postgres_integrity.sql -f tests/postgres_commerce.sql -f tests/postgres_scheduler.sql -f tests/postgres_saved_turns.sql -f tests/postgres_session_clock.sql
+          psql -h localhost -U postgres -d kroziq_install -v ON_ERROR_STOP=1 -f /tmp/KROZIQ-server-install.sql -f tests/postgres_online.sql -f tests/postgres_integrity.sql -f tests/postgres_commerce.sql -f tests/postgres_scheduler.sql -f tests/postgres_saved_turns.sql -f tests/postgres_session_clock.sql -f tests/postgres_profiles_results.sql
       - uses: actions/upload-artifact@v4
         with:
           name: KROZIQ-clean-server-install
