@@ -108,24 +108,33 @@ func show_tab(index: int) -> void:
 		4: show_inbox()
 
 func show_login() -> void:
-	body.add_child(Style.heading("Онлайн-акаунт",28))
-	note(body,"Вхід на інших пристроях через Google, Facebook або email. Локальний прогрес і гостьовий онлайн-акаунт не об'єднуються автоматично.",16)
+	body.add_child(Style.heading("Вхід в акаунт",30))
+	note(body,"Зберігайте прогрес і грайте з друзями на різних пристроях.",17)
 	var cfg: Dictionary=Network.saved_config()
 	url_field=input_field(body,"HTTPS URL Supabase",str(cfg.get("url","")))
 	key_field=input_field(body,"Публічний publishable / anon ключ",str(cfg.get("key","")))
 	var embedded: bool=not Network.embedded_config().is_empty()
 	url_field.visible=not embedded; key_field.visible=not embedded
-	email_field=input_field(body,"Електронна пошта")
-	password_field=input_field(body,"Пароль (від 8 символів)","",true)
-	make_button(body,"Увійти",email_action.bind(false),Style.ORANGE)
-	make_button(body,"Зареєструватися",email_action.bind(true),Style.TEAL)
-	make_button(body,"Відновити збережену сесію",restore_session)
 	if Network.google_available():
-		make_button(body,"Продовжити з Google",google_action,Style.TEAL)
-		make_button(body,"Продовжити з Facebook",facebook_action,Style.BLUE)
-		make_button(body,"Скасувати вхід",cancel_google_action)
-	make_button(body,"Увійти як гість онлайн",guest_action,Style.ORANGE)
-	note(body,"Гостьовий акаунт також створюється на сервері.",15)
+		var social:=profile_card(body)
+		social.add_child(Style.heading("Швидкий вхід",23))
+		var google:=make_button(social,"Продовжити з Google",google_action,Color.WHITE)
+		var facebook:=make_button(social,"Продовжити з Facebook",facebook_action,Color("#1877f2"))
+		facebook.add_theme_color_override("font_color",Color.WHITE)
+		facebook.add_theme_color_override("font_hover_color",Color.WHITE)
+		facebook.add_theme_color_override("font_pressed_color",Color.WHITE)
+		make_button(social,"Скасувати вхід",cancel_google_action)
+	var mail:=profile_card(body)
+	mail.add_child(Style.heading("Вхід через email",23))
+	email_field=input_field(mail,"Електронна пошта")
+	password_field=input_field(mail,"Пароль (від 8 символів)","",true)
+	make_button(mail,"Увійти",email_action.bind(false),Style.ORANGE)
+	make_button(mail,"Створити акаунт",email_action.bind(true))
+	if Network.has_saved_session(): make_button(mail,"Відновити сесію",restore_session)
+	var guest:=profile_card(body)
+	guest.add_child(Style.heading("Гостьовий доступ",23))
+	note(guest,"Гостьовий прогрес не об’єднується автоматично з іншим акаунтом.",15)
+	make_button(guest,"Увійти як гість",guest_action,Style.TEAL)
 
 func restore_session() -> void:
 	if busy: return
@@ -535,7 +544,7 @@ func google_action() -> void:
 func facebook_action() -> void:
 	if busy: return
 	var r: Dictionary=Network.begin_facebook()
-	status.text="Завершіть вхід Facebook у браузері та поверніться в KROZIQ." if r.ok else r.error
+	status.text="Підтвердьте вхід Facebook, потім натисніть «Відкрити KROZIQ» на сторінці повернення." if r.ok else r.error
 
 func cancel_google_action() -> void:
 	if busy: return
