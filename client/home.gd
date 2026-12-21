@@ -333,7 +333,7 @@ func claim_login() -> void:
 	reward_message="Отримано +%d KRO!"%amount if Wallet.claim_daily(day) else "Бонус недоступний"
 	show_rewards(0)
 func claim_reward(key: String) -> void:
-	reward_message="Нагорода отримана!" if Profile.claim_task(key,Time.get_date_string_from_system()) else "Нагорода ще недоступна"
+	reward_message="Нагорода отримана!" if Profile.claim_task(key,Time.get_date_string_from_system(),Wallet) else "Нагорода ще недоступна"
 	show_rewards(reward_tab)
 func begin_tutorial() -> void:
 	tutorial_step=0; show_tutorial()

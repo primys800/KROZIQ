@@ -114,10 +114,10 @@ func avatar_unlocked(index: int) -> bool:
 	for item in achievements():
 		if item.id==required: return int(item.value)>=int(item.target)
 	return false
-func claim_task(key: String,day: String) -> bool:
+func claim_task(key: String,day: String,wallet: Node) -> bool:
 	for item in daily_tasks(day)+achievements():
 		if item.id==key and int(item.value)>=int(item.target):
-			return Wallet.grant_reward(key,int(item.reward))
+			return bool(wallet.grant_reward(key,int(item.reward)))
 	return false
 func record(row: Dictionary) -> bool:
 	if totals.is_empty(): totals=defaults()
