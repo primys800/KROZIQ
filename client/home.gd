@@ -9,6 +9,7 @@ var reward_tab: int=0
 var reward_message: String=""
 var tutorial_step: int=0
 var field_label: Label
+var empty_fields_label: Label
 var field_timer: Timer
 var fields_overlay: Control
 func _ready() -> void:
@@ -45,7 +46,7 @@ func card() -> VBoxContainer:
 	return col
 func tile(parent: HBoxContainer,value: String,icon: String,callback: Callable,enabled: bool=true) -> void:
 	var b:=Button.new()
-	b.text=value; b.custom_minimum_size.y=112
+	b.text=value; b.custom_minimum_size.y=102
 	b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	Style.button(b,Color("#ecf8ff"),Style.NAVY,20,18)
 	Style.icon_button(b,icon,52)
@@ -57,7 +58,7 @@ func tile(parent: HBoxContainer,value: String,icon: String,callback: Callable,en
 func show_home() -> void:
 	clear()
 	space()
-	stack.add_child(Style.brand(Vector2(420,145)))
+	stack.add_child(Style.brand(Vector2(420,125)))
 	var identity:=card()
 	var header:=HBoxContainer.new(); identity.add_child(header)
 	header.add_child(Style.art("avatar"+str(Profile.avatar),Vector2(120,120)))
@@ -74,7 +75,7 @@ func show_home() -> void:
 	var pencil:=Button.new(); pencil.text="✎"; pencil.custom_minimum_size=Vector2(50,48); pencil.size_flags_vertical=Control.SIZE_SHRINK_BEGIN; Style.button(pencil); pencil.pressed.connect(open_profile); header.add_child(pencil)
 	add_field_status()
 	space()
-	action("Грати",Style.ORANGE,show_modes,108,true,"play")
+	action("Грати",Style.ORANGE,show_modes,94,true,"play")
 	var row1:=HBoxContainer.new(); stack.add_child(row1)
 	tile(row1,"Рейтинг","trophy",show_rank)
 	tile(row1,"Друзі","friends",show_friends)
@@ -393,6 +394,7 @@ func add_field_status() -> void:
 	Style.button(b,Style.TEAL,Color.WHITE,24); b.pressed.connect(open_fields_shop); row.add_child(b)
 func refresh_field_label() -> void:
 	if is_instance_valid(field_label): field_label.text=Wallet.field_status()
+	if is_instance_valid(empty_fields_label): empty_fields_label.text=Wallet.field_status()
 func open_fields_shop() -> void:
 	Wallet.shop_initial_tab=3; open_shop()
 func show_empty_fields() -> void:
@@ -402,7 +404,8 @@ func show_empty_fields() -> void:
 	var col: VBoxContainer=dialog.content
 	col.add_child(Style.art("field",Vector2(90,90)))
 	col.add_child(Style.heading("Поля закінчилися",27))
-	note(col,Wallet.field_status())
+	empty_fields_label=Style.label(Wallet.field_status(),19)
+	empty_fields_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; col.add_child(empty_fields_label)
 	note(col,"Дочекайтеся відновлення або поповніть запас у магазині.")
 	var shop:=Button.new(); shop.text="До магазину"; shop.custom_minimum_size.y=58
 	Style.button(shop,Style.ORANGE,Color.WHITE,22); shop.pressed.connect(open_fields_shop); col.add_child(shop)

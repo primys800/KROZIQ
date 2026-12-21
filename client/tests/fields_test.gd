@@ -55,5 +55,49 @@ func run() -> void:
 	check(cache.entries.size()==3 and cache.due_count()==0,"room IDs persist without stale alert")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(w.storage_path))
 	w.free(); restored.free()
+	await check_ui()
 	print("Fields: five slots, 30-minute refill, paid reserve, six-hour pass, idempotent loss, persisted state and multi-room indicators")
 	quit(1 if failed else 0)
+
+func check_ui() -> void:
+	var wallet=get_root().get_node("Wallet")
+	var old_path: String=wallet.storage_path
+	var before: Dictionary=wallet.field_state()
+	wallet.storage_path="user://ci_fields_ui.cfg"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(wallet.storage_path))
+	wallet.fields=1; wallet.extra_fields=0; wallet.field_next_at=0
+	wallet.unlimited_until=0; wallet.field_results={}; wallet.coins=1000
+	var old_claims: Dictionary=wallet.reward_claims.duplicate()
+	var screen=load("res://Offline.tscn").instantiate()
+	get_root().add_child(screen)
+	await process_frame
+	check(wallet.fields==1,"entering match does not spend a field")
+	screen.game.scores[0]=0; screen.game.scores[1]=1
+	screen.save_match_stats()
+	check(wallet.fields==1,"unfinished match does not spend")
+	screen.game.finished=true; screen.match_saved=true
+	screen.save_match_stats(); screen.save_match_stats()
+	check(wallet.fields==0 and screen.field_loss==1,"completed defeat charged exactly once")
+	var old_id: String=screen.match_id
+	screen.restart()
+	check(screen.match_id==old_id,"restart blocked at zero")
+	screen.queue_free(); await process_frame
+	var home=load("res://Home.tscn").instantiate()
+	get_root().add_child(home)
+	await process_frame
+	home.start_bot(1)
+	check(is_instance_valid(home.fields_overlay),"zero fields opens refill dialog")
+	home.queue_free(); await process_frame
+	wallet.shop_initial_tab=3
+	var shop=load("res://Shop.tscn").instantiate()
+	get_root().add_child(shop)
+	for frame in range(4): await process_frame
+	check(shop.tab==3 and shop.field_offer_buttons.size()==2,"shop-only field offers")
+	shop.field_offer_buttons.field.pressed.emit()
+	check(wallet.fields==1 and wallet.coins==900 and shop.notice_title.text=="Покупка вдала!","purchase restores field")
+	shop.close_notice()
+	shop.field_offer_buttons.unlimited_fields.pressed.emit()
+	check(wallet.unlimited_active() and wallet.coins==400,"unlimited offer activates")
+	shop.queue_free(); await process_frame
+	wallet.restore_field_state(before); wallet.reward_claims=old_claims; wallet.storage_path=old_path
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://ci_fields_ui.cfg"))
