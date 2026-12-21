@@ -61,6 +61,8 @@ static func button(b: Button,color: Color=Color.WHITE,ink: Color=NAVY,font: int=
 	b.add_theme_stylebox_override("disabled",panel(Color("#d9e5eb"),Color("#bfd1da"),radius))
 	b.add_theme_color_override("font_color",ink); b.add_theme_color_override("font_hover_color",ink)
 	b.add_theme_color_override("font_pressed_color",ink); b.add_theme_color_override("font_disabled_color",Color("#70879a"))
+	# Touch focus and hover+pressed must preserve the same contrast as normal state.
+	b.add_theme_color_override("font_focus_color",ink); b.add_theme_color_override("font_hover_pressed_color",ink)
 	b.add_theme_font_size_override("font_size",font)
 	if font>=18: b.add_theme_font_override("font",title_font())
 static func label(value: String,size: int=22,color: Color=NAVY) -> Label:
