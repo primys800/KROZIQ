@@ -306,3 +306,6 @@ func match_result(id: String) -> Dictionary:
 
 func rematch(id: String) -> Dictionary:
 	return await adapter.call_rpc("kroziq_rematch",{"match_id":id})
+
+func player_comparison(id: String) -> Dictionary:
+	return await adapter.call_rpc("kroziq_player_comparison",{"player_id":id})

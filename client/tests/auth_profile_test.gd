@@ -21,6 +21,15 @@ func run() -> void:
 	var status: Label=hub.find_child("AuthStatus",true,false)
 	var profile_name: Label=hub.find_child("ProfileName",true,false)
 	if status==null or not status.text.contains("Google") or profile_name==null or profile_name.text!="Test Google": fail("Profile UI"); return
+	await process_frame
+	var bar: VScrollBar=hub.scroll.get_v_scroll_bar()
+	if bar.max_value<=bar.page or hub.body.mouse_filter!=Control.MOUSE_FILTER_PASS: fail("Profile scroll range"); return
+	hub.scroll.scroll_vertical=int(bar.max_value-bar.page)
+	if hub.scroll.scroll_vertical<=0: fail("Profile cannot scroll"); return
+	hub.show_other_profile("rival",{"nickname":"Test Rival","rating":1000},{"own":{"nickname":"Me","versus":{"games":3,"wins":1,"draws":1,"losses":1},"stats":{"average":2}},"rival":{"nickname":"Test Rival","versus":{"games":3},"stats":{"average":3}},"history":[]})
+	await process_frame
+	if hub.find_child("HeadToHead",true,false)==null or hub.find_child("AllTimeComparison",true,false)==null: fail("Comparison cards"); return
+	if hub.comparison_value({},"best_turn")!="—": fail("Missing metric"); return
 	hub.auth_identity={"provider":"guest"}
 	hub.show_tab(0)
 	await process_frame

@@ -19,6 +19,9 @@ var url_field: LineEdit
 var key_field: LineEdit
 var nickname_field: LineEdit
 var avatar_field: OptionButton
+var rank_press_position: Vector2=Vector2.ZERO
+var rank_press_scroll: int=0
+var rank_pressed_id: String=""
 var result_list: VBoxContainer
 var auth_generation: int=0
 var rank_period: int=0
@@ -49,8 +52,13 @@ func _ready() -> void:
 	make_button(tabs,"Рейтинг",show_tab.bind(3))
 	var spacer:=Control.new(); spacer.custom_minimum_size.y=8; root.add_child(spacer)
 	status=Style.label("",16); status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; root.add_child(status)
-	scroll=ScrollContainer.new(); Style.setup_scroll(scroll); root.add_child(scroll)
+	scroll=ScrollContainer.new(); Style.setup_scroll(scroll); scroll.name="ProfileScroll"; root.add_child(scroll)
+	scroll.vertical_scroll_mode=ScrollContainer.SCROLL_MODE_SHOW_ALWAYS
+	scroll.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	scroll.clip_contents=true
 	body=VBoxContainer.new(); body.size_flags_horizontal=Control.SIZE_EXPAND_FILL; body.add_theme_constant_override("separation",9); scroll.add_child(body)
+	body.mouse_filter=Control.MOUSE_FILTER_PASS
+	get_tree().node_added.connect(profile_node_added)
 	show_tab(tab)
 	update_bell()
 	inbox_timer=Timer.new(); inbox_timer.wait_time=15; inbox_timer.timeout.connect(refresh_inbox); add_child(inbox_timer); inbox_timer.start()
@@ -80,7 +88,7 @@ func clear_body() -> void:
 
 func show_tab(index: int) -> void:
 	if busy: return
-	tab=index; clear_body(); status.text=""
+	tab=index; clear_body(); status.text=""; scroll.set_deferred("scroll_vertical",0)
 	if account.is_empty():
 		if tab!=0:
 			body.add_child(Style.art("friends",Vector2(100,100)))
@@ -200,6 +208,7 @@ func show_profile() -> void:
 		var email_label:=Style.label(mail,15); email_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT; email_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; text_col.add_child(email_label)
 	if not real_name.is_empty() and nickname!="Гравець" and nickname!=real_name:
 		var nick:=Style.label("Нікнейм: "+nickname,15); nick.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT; nick.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; text_col.add_child(nick)
+	make_button(hero,"Редагувати нікнейм",edit_account_identity,Color.WHITE)
 	var metrics:=HBoxContainer.new(); metrics.add_theme_constant_override("separation",8); body.add_child(metrics)
 	profile_metric(metrics,"Рівень",str(int(account.get("level",1))))
 	profile_metric(metrics,"KRO",str(int(account.get("coins",0))),Color("#b77519"))
@@ -214,17 +223,6 @@ func show_profile() -> void:
 	history.add_child(Style.heading("Останні онлайн-ігри",22))
 	var history_status:=note(history,"Завантаження…",16)
 	load_profile_history.call_deferred(str(account.get("user_id","")),history,history_status)
-	var edit:=profile_card(body)
-	edit.add_child(Style.heading("Ігровий профіль",22))
-	note(edit,"Нікнейм, який бачать інші гравці",15)
-	var initial: String=real_name.left(24).strip_edges() if nickname=="Гравець" and not real_name.is_empty() else nickname
-	nickname_field=input_field(edit,"Нікнейм",initial)
-	nickname_field.max_length=24
-	avatar_field=OptionButton.new(); avatar_field.custom_minimum_size.y=54; Style.button(avatar_field,Color.WHITE,Style.NAVY,18); avatar_field.alignment=HORIZONTAL_ALIGNMENT_CENTER
-	for i in range(4): avatar_field.add_icon_item(Style.texture("avatar"+str(i)),"Ігровий аватар %d"%(i+1))
-	avatar_field.select(clampi(int(account.get("avatar",0)),0,3)); edit.add_child(avatar_field)
-	if not photo_url.is_empty(): note(edit,"Фото Google у вашому профілі; ігровий аватар — для матчів.",14)
-	make_button(edit,"Зберегти профіль",save_identity,Style.ORANGE)
 	make_button(body,"До онлайн-матчів",open_matches,Style.TEAL)
 	if provider=="guest": note(body,"Вихід із гостьового акаунта може призвести до втрати доступу до його прогресу.",15)
 	elif provider.is_empty(): make_button(body,"Перевірити статус входу",load_account)
@@ -234,12 +232,39 @@ func load_google_photo(url: String,target: TextureRect,generation: int) -> void:
 	var photo: Texture2D=await Network.get_profile_photo(url)
 	if photo!=null and generation==auth_generation and is_instance_valid(target) and target.is_inside_tree(): target.texture=photo
 
-func save_identity() -> void:
+func edit_account_identity() -> void:
+	if busy: return
+	var popup: Dictionary=Style.popup(self)
+	var overlay: Control=popup.overlay
+	var col: VBoxContainer=popup.content
+	col.add_child(Style.heading("Мій акаунт",24))
+	note(col,"Нікнейм у матчах та рейтингу",16)
+	var current: String=str(account.get("nickname","Гравець"))
+	var real_name: String=str(auth_identity.get("name",""))
+	var field:=input_field(col,"Нікнейм",real_name.left(24).strip_edges() if current=="Гравець" and not real_name.is_empty() else current)
+	field.max_length=24
+	var avatar:=OptionButton.new(); avatar.custom_minimum_size.y=54; Style.button(avatar,Color.WHITE,Style.NAVY,18)
+	for i in range(4): avatar.add_item("Аватар %d"%(i+1))
+	avatar.select(clampi(int(account.get("avatar",0)),0,3))
+	if str(auth_identity.get("photo","")).is_empty(): col.add_child(avatar)
+	else:
+		# Google photo is the profile photo; no duplicate avatar selector.
+		avatar.free(); avatar=null
+	var selected: int=int(account.get("avatar",0))
+	var feedback:=note(col,"",16)
+	make_button(col,"Зберегти",func():
+		var index: int=selected if avatar==null else avatar.selected
+		await save_account_identity(field.text,index,overlay,feedback),Style.ORANGE)
+	make_button(col,"Скасувати",func(): overlay.queue_free())
+
+func save_account_identity(nickname: String,avatar: int,overlay: Control,feedback: Label) -> void:
 	if busy: return
 	busy=true
-	var r: Dictionary=await Network.identity(nickname_field.text,avatar_field.selected)
+	var r: Dictionary=await Network.identity(nickname,avatar)
 	busy=false
-	if not r.ok: status.text=r.error; return
+	if not is_instance_valid(overlay): return
+	if not r.ok: feedback.text=r.error; return
+	overlay.queue_free()
 	account=r.data; show_tab(0); status.text="Профіль збережено"
 
 func confirm_logout() -> void:
@@ -425,7 +450,7 @@ func render_ranking(data: Dictionary) -> void:
 		var profile_button:=make_button(row,"›",open_rank_profile.bind(str(entry.user_id)),Color.WHITE,48)
 		profile_button.size_flags_horizontal=Control.SIZE_SHRINK_END
 		profile_button.tooltip_text="Переглянути профіль "+str(entry.nickname)
-		panel.mouse_filter=Control.MOUSE_FILTER_STOP
+		panel.mouse_filter=Control.MOUSE_FILTER_PASS
 		row.mouse_filter=Control.MOUSE_FILTER_IGNORE
 		for child in row.get_children():
 			if child!=profile_button: ignore_profile_input(child)
@@ -534,8 +559,12 @@ func ignore_profile_input(node: Node) -> void:
 	for c in node.get_children(): ignore_profile_input(c)
 
 func rank_row_input(event: InputEvent,id: String) -> void:
-	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed:
-		open_rank_profile(id)
+	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
+		if event.pressed:
+			rank_pressed_id=id; rank_press_position=get_viewport().get_mouse_position(); rank_press_scroll=scroll.scroll_vertical
+		else:
+			if rank_pressed_id==id and rank_press_position.distance_to(get_viewport().get_mouse_position())<12.0 and absi(scroll.scroll_vertical-rank_press_scroll)<8: open_rank_profile(id)
+			rank_pressed_id=""
 
 func add_game_statistics(parent: Container,data: Dictionary) -> void:
 	parent.add_child(Style.heading("Статистика онлайн-ігор",23))
@@ -566,19 +595,93 @@ func load_profile_history(id: String,parent: Container,loading: Label) -> void:
 
 func open_rank_profile(id: String) -> void:
 	if busy or id.is_empty(): return
+	if id==str(account.get("user_id","")): show_tab(0); return
 	busy=true
 	var r: Dictionary=await Network.player_profile(id)
+	if not r.ok:
+		busy=false; status.text="Профіль недоступний: "+str(r.error); return
+	var comparison: Dictionary=await Network.player_comparison(id)
 	busy=false
-	if not r.ok: status.text="Профіль недоступний: "+str(r.error); return
+	if not is_inside_tree(): return
+	show_other_profile(id,r.data,comparison.data if comparison.ok else {})
+
+func show_other_profile(id: String,data: Dictionary,comparison: Dictionary) -> void:
 	clear_body(); status.text=""
 	make_button(body,"← До рейтингу",show_tab.bind(3))
-	var data: Dictionary=r.data
 	var card:=profile_card(body)
-	card.add_child(Style.art("avatar"+str(clampi(int(data.get("avatar",0)),0,3)),Vector2(92,92)))
+	var photo:=Style.art("avatar"+str(clampi(int(data.get("avatar",0)),0,3)),Vector2(82,82)); photo.size_flags_horizontal=Control.SIZE_SHRINK_CENTER; card.add_child(photo)
 	note(card,str(data.get("nickname","Гравець")),25)
 	note(card,"Рівень %d"%int(data.get("level",1)),17)
 	add_league(card,str(data.get("league","bronze")),int(data.get("rating",1000)))
+	if comparison.get("friends",false):
+		make_button(card,"Викликати на гру",social_action.bind("invite",{"player_id":id,"mode":"quick"}),Style.ORANGE)
+	if not comparison.is_empty():
+		add_comparison(comparison)
+	else:
+		note(body,"Особисті зустрічі недоступні. Перевірте оновлення сервера.",16)
 	add_game_statistics(profile_card(body),data)
-	var recent:=profile_card(body); recent.add_child(Style.heading("Останні 10 ігор",22))
+	var recent:=profile_card(body); recent.add_child(Style.heading("Останні 10 ігор гравця",22))
 	add_history(recent,data.get("history",[]))
-	scroll.scroll_vertical=0
+	scroll.set_deferred("scroll_vertical",0)
+
+func profile_node_added(node: Node) -> void:
+	if not is_instance_valid(body) or not body.is_ancestor_of(node): return
+	if node is BaseButton:
+		node.mouse_filter=Control.MOUSE_FILTER_PASS
+		node.action_mode=BaseButton.ACTION_MODE_BUTTON_RELEASE
+		node.focus_mode=Control.FOCUS_NONE
+	elif node is LineEdit:
+		node.mouse_filter=Control.MOUSE_FILTER_PASS
+	elif node is Control:
+		# Decorative cards and labels must allow touch drags to reach ScrollContainer.
+		node.mouse_filter=Control.MOUSE_FILTER_PASS
+
+func comparison_value(data: Dictionary,key: String) -> String:
+	var v: Variant=data.get(key)
+	if v==null: return "—"
+	if key=="average": return "%.1f"%float(v)
+	if key=="full_percent": return "%.1f%%"%float(v)
+	return str(v)
+
+func comparison_metric(parent: Container,label: String,left: String,right: String) -> void:
+	var panel:=PanelContainer.new()
+	var skin:=Style.panel(Color.WHITE,Color("#c2e2ef"),12)
+	for side in [SIDE_LEFT,SIDE_TOP,SIDE_RIGHT,SIDE_BOTTOM]: skin.set_content_margin(side,6)
+	panel.add_theme_stylebox_override("panel",skin); parent.add_child(panel)
+	var row:=HBoxContainer.new(); panel.add_child(row)
+	var own:=Style.heading(left,19,Style.TEAL); own.custom_minimum_size.x=100; row.add_child(own)
+	var caption:=Style.label(label,16); caption.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; caption.size_flags_horizontal=Control.SIZE_EXPAND_FILL; row.add_child(caption)
+	var rival:=Style.heading(right,19); rival.custom_minimum_size.x=100; row.add_child(rival)
+
+func add_comparison(data: Dictionary) -> void:
+	var own: Dictionary=data.get("own",{}); var rival: Dictionary=data.get("rival",{})
+	var versus: Dictionary=own.get("versus",{}); var other_versus: Dictionary=rival.get("versus",{})
+	var a: Dictionary=own.get("stats",{}); var b: Dictionary=rival.get("stats",{})
+	var card:=profile_card(body)
+	card.name="HeadToHead"
+	card.add_child(Style.heading("Особисті зустрічі",24))
+	var games: int=int(versus.get("games",0)); var wins: int=int(versus.get("wins",0)); var losses: int=int(versus.get("losses",0)); var draws: int=int(versus.get("draws",0))
+	note(card,"%d перемог із %d матчів"%[wins,games],21)
+	var chart:=preload("res://match_comparison_ring.gd").new()
+	chart.set_counts(wins,draws,losses); card.add_child(chart)
+	var outcomes:=HBoxContainer.new(); card.add_child(outcomes)
+	profile_metric(outcomes,"Перемоги",str(wins),Color("#168575")); profile_metric(outcomes,"Нічиї",str(draws),Color("#ad7b29")); profile_metric(outcomes,"Поразки",str(losses),Color("#a24c4d"))
+	if games==0: note(card,"Спільних завершених ігор поки немає.",16)
+	else:
+		note(card,"Ви  •  проти  •  "+str(rival.get("nickname","Суперник")),17)
+		comparison_metric(card,"Найкращий рахунок",comparison_value(versus,"best_game"),comparison_value(other_versus,"best_game"))
+		comparison_metric(card,"Літер за хід",comparison_value(versus,"average"),comparison_value(other_versus,"average"))
+		comparison_metric(card,"Ходи з усіма літерами",comparison_value(versus,"full_percent"),comparison_value(other_versus,"full_percent"))
+		comparison_metric(card,"Найбільше очок за хід",comparison_value(versus,"best_turn"),comparison_value(other_versus,"best_turn"))
+	var total:=profile_card(body); total.name="AllTimeComparison"; total.add_child(Style.heading("За весь час",24))
+	var heads:=HBoxContainer.new(); total.add_child(heads)
+	for entry in [own,rival]:
+		var col:=VBoxContainer.new(); col.size_flags_horizontal=Control.SIZE_EXPAND_FILL; heads.add_child(col)
+		var avatar:=Style.art("avatar"+str(clampi(int(entry.get("avatar",0)),0,3)),Vector2(64,64)); avatar.size_flags_horizontal=Control.SIZE_SHRINK_CENTER; col.add_child(avatar)
+		note(col,"Ви" if entry==own else str(entry.get("nickname","Суперник")),17)
+		col.add_child(Style.heading("%d Elo"%int(entry.get("rating",1000)),23))
+	for field in [["average","Середня кількість літер за хід"],["full_percent","Ходи з усіма літерами"],["peak_rating","Найвищий рейтинг Elo"],["streak","Найдовша серія перемог"],["best_game","Найбільше очок за гру"],["best_turn","Найбільше очок за хід"],["registered","Дата реєстрації"]]:
+		comparison_metric(total,field[1],comparison_value(a,field[0]),comparison_value(b,field[0]))
+	note(total,"Показники ходів — лише за матчами, де зберігалася детальна статистика. Серія перемог — за порядком початку матчів.",14)
+	var shared:=profile_card(body); shared.add_child(Style.heading("Ваші останні зустрічі",22))
+	add_history(shared,data.get("history",[]))
