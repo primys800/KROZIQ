@@ -11,7 +11,7 @@ static func detail(event: Dictionary) -> String:
 	var p: Dictionary=event.get("payload",{})
 	match str(event.get("kind","")):
 		"turn": return "Поле %s • хід %d"%[str(p.get("code","")),int(p.get("turn_no",0))]
-		"invite": return str(p.get("nickname","Гравець"))+" • "+("24 години на хід" if p.get("mode")=="daily" else "60 секунд на хід")
+		"invite": return str(p.get("nickname","Гравець"))+" • "+"24 години на матч • 60 секунд на хід"
 		"friend": return str(p.get("nickname","Гравець"))+" хоче додати вас у друзі."
 		"result":
 			var outcome: String={"win":"Перемога","loss":"Поразка","draw":"Нічия"}.get(str(p.get("outcome","")),"Результат")

@@ -360,7 +360,7 @@ func add_match_card(list: VBoxContainer,entry: Dictionary) -> void:
 	var detail:=VBoxContainer.new(); detail.size_flags_horizontal=Control.SIZE_EXPAND_FILL; row.add_child(detail)
 	var label:=Style.heading(str(entry.get("opponent","Матч"))+" • "+str(entry.get("code","")),20); label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; detail.add_child(label)
 	var status_text: String="Ваш хід" if mine else ("Хід суперника" if state=="playing" else ("Очікуємо суперника" if state=="waiting" else str({"win":"Перемога","loss":"Поразка","draw":"Нічия"}.get(entry.get("outcome"),"Завершено"))))
-	detail.add_child(Style.label(status_text+" • "+("24 год" if entry.get("mode")=="daily" else "60 с"),16,Style.TEAL if mine else Style.NAVY))
+	detail.add_child(Style.label(status_text+" • 60 с/хід",16,Style.TEAL if mine else Style.NAVY))
 	if entry.has("own_score"): detail.add_child(Style.label("%d : %d"%[int(entry.own_score),int(entry.rival_score)],19))
 	var button:=Button.new(); button.text="Відкрити матч" if state!="finished" else "Переглянути результат"; button.custom_minimum_size.y=52; Style.button(button,Style.ORANGE if mine else Style.TEAL,Color.WHITE,20); col.add_child(button)
 	button.pressed.connect(open_list_match.bind(str(entry.get("id","")),str(entry.get("code",""))))

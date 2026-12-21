@@ -305,8 +305,7 @@ func load_friends() -> void:
 		match str(entry.status):
 			"friend":
 				var row:=HBoxContainer.new(); col.add_child(row)
-				make_button(row,"60 с",social_action.bind("invite",{"player_id":id,"mode":"quick"}),Style.TEAL)
-				make_button(row,"24 год",social_action.bind("invite",{"player_id":id,"mode":"daily"}),Style.TEAL)
+				make_button(row,"Запросити",social_action.bind("invite",{"player_id":id,"mode":"quick"}),Style.TEAL)
 				make_button(col,"Видалити",social_action.bind("friend_remove",{"player_id":id}))
 			"incoming":
 				var row:=HBoxContainer.new(); col.add_child(row)
@@ -333,7 +332,7 @@ func load_invites() -> void:
 	if r.data.is_empty(): note(result_list,"Немає нових запрошень")
 	for entry in r.data:
 		var col:=player_card(entry)
-		note(col,"24 години на хід" if entry.mode=="daily" else "60 секунд на хід",16)
+		note(col,"24 години на матч • 60 секунд на хід",16)
 		var id: String=str(entry.id)
 		if bool(entry.incoming):
 			var row:=HBoxContainer.new(); col.add_child(row)

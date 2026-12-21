@@ -13,9 +13,14 @@ func run() -> void:
 		push_error("Draft restore"); game.free(); quit(1); return
 	var b:=Button.new(); game.add_child(b)
 	game.add_readable_clues(b,[{"text":"Велика водойма","direction":"down"}])
-	var clue: Label=b.find_child("ClueText0",true,false)
-	if clue==null or clue.get_theme_font_size("font_size")!=12:
+	var clue=b.find_child("ClueText0",true,false)
+	if clue==null or clue.value!="ВЕЛИКА ВОДОЙМА" or clue.fit(Vector2(50,44)).lines.is_empty():
 		push_error("Readable clue"); game.free(); quit(1); return
+	var long_clue="ПРОТИТАНКОВИЙ ГРАНАТОМЕТ"
+	clue.setup(long_clue,false)
+	var fit: Dictionary=clue.fit(Vector2(42,46))
+	if "".join(fit.lines).replace("-","")!=long_clue.replace(" ","") or fit.scale<=0.0 or game.clock_text(86400)!="24:00:00":
+		push_error("Complete clue or session clock"); game.free(); quit(1); return
 	game.free()
-	print("Match list filters and larger clues checked")
+	print("Match list filters, complete fitted clues and session clock checked")
 	quit(0)

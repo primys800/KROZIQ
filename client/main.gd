@@ -7,6 +7,7 @@ const Style = preload("res://ui_style.gd")
 const ActiveFields=preload("res://active_fields.gd")
 const BoardView=preload("res://board_view.gd")
 const Commerce=preload("res://commerce_catalog.gd")
+const ClueText=preload("res://clue_text.gd")
 var root: VBoxContainer
 var message: Label
 var url: LineEdit
@@ -70,6 +71,7 @@ var surrender_button: Button
 var surrender_overlay: Control
 var cancel_room_button: Button
 var copy_room_button: Button
+var session_line: Label
 
 func _ready() -> void:
 	random_entry=Network.open_random_mode
@@ -122,7 +124,7 @@ func _ready() -> void:
 	opponent_label=Style.label("Очікуємо друга",17); other.add_child(opponent_label)
 	mode_select=OptionButton.new(); mode_select.custom_minimum_size.y=46
 	Style.button(mode_select,Color.WHITE,Style.NAVY,18)
-	mode_select.add_item("Швидка • 60 секунд",0); mode_select.add_item("Звичайна • 24 години",1)
+	mode_select.add_item("24 години • 60 с на хід",0)
 	lobby.add_child(mode_select)
 	add_button("Створити кімнату",_create,lobby,Style.ORANGE)
 	random_button=add_button("Знайти суперника",find_random,lobby,Style.TEAL)
@@ -144,6 +146,7 @@ func _ready() -> void:
 	message.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; root.add_child(message)
 	play_panel=VBoxContainer.new(); play_panel.size_flags_vertical=Control.SIZE_EXPAND_FILL; root.add_child(play_panel)
 	title_line=Style.label("",23); play_panel.add_child(title_line)
+	session_line=Style.label("",15); play_panel.add_child(session_line); session_line.hide()
 	clue_line=Style.label("Натисніть на запитання",21); clue_line.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; clue_line.custom_minimum_size.y=44; play_panel.add_child(clue_line)
 	board_view=BoardView.new(); board_view.size_flags_vertical=Control.SIZE_EXPAND_FILL; play_panel.add_child(board_view)
 	grid=GridContainer.new(); grid.add_theme_constant_override("h_separation",2); grid.add_theme_constant_override("v_separation",2); board_view.attach(grid)
@@ -298,7 +301,7 @@ func refresh_field_selector() -> void:
 	field_ids.append("")
 	var current_index: int=0
 	for id in fields.entries:
-		var mode: String="24 год" if fields.entries[id].state.get("mode")=="daily" else "60 с"
+		var mode: String="60 с/хід"
 		var label_text: String=str(fields.entries[id].code)+" • "+mode+" • "+fields.status_text(id)
 		if fields.is_my_turn(id): label_text="! "+label_text
 		field_selector.add_item(label_text); field_ids.append(id)
@@ -390,7 +393,12 @@ func _poll() -> void:
 	if changed and s.status=="finished": await refresh_online_account()
 	if s.status=="playing":
 		var remaining: int=maxi(0, _timestamp(str(s.deadline))-_timestamp(str(s.server_time)))
-		title_line.text += "  •  %02d:%02d:%02d"%[int(remaining/3600),int(remaining/60)%60,remaining%60] if s.get("mode")=="daily" else "  •  %02d с"%remaining
+		title_line.text += "  •  %02d с"%remaining if remaining<=75 else "  •  "+clock_text(remaining)
+	session_line.visible=s.status=="playing" and s.get("session_deadline")!=null
+	if session_line.visible:
+		var lifetime: int=maxi(0,_timestamp(str(s.session_deadline))-_timestamp(str(s.server_time)))
+		session_line.text="До кінця матчу: "+clock_text(lifetime)
+	if s.status=="finished" and s.get("finish_reason")=="session_expired": message.text="24 години минули • результат за рахунком"
 	# The server scores the draft it received before the deadline.
 	if s.status=="playing" and _timestamp(str(s.server_time))>=_timestamp(str(s.deadline)):
 		await _submit(true)
@@ -821,10 +829,8 @@ func add_readable_clues(cell: Button,entries: Array) -> void:
 		if not str(clue.get("image","")).is_empty() and ResourceLoader.exists(image_path):
 			var art:=TextureRect.new(); art.texture=load(image_path); art.expand_mode=TextureRect.EXPAND_IGNORE_SIZE; art.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED; art.size_flags_horizontal=Control.SIZE_EXPAND_FILL; art.mouse_filter=Control.MOUSE_FILTER_IGNORE; row.add_child(art)
 		else:
-			var label:=Style.heading(str(clue.get("text","")),10 if entries.size()>1 else 12,Color("#142c49")); label.name="ClueText"+str(i)
-			label.clip_text=true; label.size_flags_horizontal=Control.SIZE_EXPAND_FILL; label.size_flags_vertical=Control.SIZE_EXPAND_FILL
-			label.mouse_filter=Control.MOUSE_FILTER_IGNORE; label.vertical_alignment=VERTICAL_ALIGNMENT_CENTER; label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; label.max_lines_visible=2 if entries.size()>1 else 4
-			label.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS; row.add_child(label)
+			var label:=ClueText.new(); label.name="ClueText"+str(i)
+			label.setup(str(clue.get("text","")),entries.size()>1); row.add_child(label)
 		var arrow:=Style.heading("↓" if clue.get("direction")=="down" else "→",11,Color("#2760a6")); arrow.mouse_filter=Control.MOUSE_FILTER_IGNORE; arrow.vertical_alignment=VERTICAL_ALIGNMENT_CENTER; row.add_child(arrow)
 
 func decode_saved_drafts(placements: Array) -> Dictionary:
@@ -851,3 +857,6 @@ func sync_turn_draft() -> void:
 		chosen=-1
 		_render()
 		clue_line.text="Не вдалося зберегти літери: "+str(r.error)
+
+func clock_text(seconds: int) -> String:
+	return "%02d:%02d:%02d"%[int(seconds/3600.0),int(seconds/60.0)%60,seconds%60]

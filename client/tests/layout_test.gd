@@ -60,8 +60,9 @@ func run() -> void:
 		viewport.reset_view()
 		# Confirm both single and double textual clue labels fit more lines.
 		var q: Button=screen.clue_button("0:0",[{"text":"Велика солона водойма","arrow":"→","image":""},{"text":"Природна водойма","arrow":"↓","image":""}])
-		var label: Label=q.find_child("ClueText0",true,false)
-		check(label.max_lines_visible==2 and label.get_theme_font_size("font_size")==10,"double clue smaller and multiline")
+		var label=q.find_child("ClueText0",true,false)
+		var fit: Dictionary=label.fit(Vector2(46,23))
+		check(label.double_clue and fit.lines.size()>1 and not "… " in " ".join(fit.lines),"double clue fits without ellipsis")
 		q.free()
 		screen.queue_free()
 		await process_frame
