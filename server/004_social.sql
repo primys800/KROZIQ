@@ -79,7 +79,7 @@ begin
  if u is null or player_id is null or mode is null or mode not in('quick','daily') then raise exception 'INVALID_INVITE'; end if;
  if not exists(select 1 from kroziq_private.friendships where low_id=least(u,player_id) and high_id=greatest(u,player_id) and accepted) then raise exception 'NOT_FRIENDS'; end if;
  perform kroziq_private.require_fields(u);
- insert into kroziq_private.invitations(sender,recipient,mode) values(u,player_id,mode) on conflict(sender,recipient,mode) where status='pending' do nothing;
+ insert into kroziq_private.invitations(sender,recipient,mode) values(u,player_id,mode) on conflict do nothing;
  select * into i from kroziq_private.invitations x where x.sender=u and x.recipient=player_id and x.mode=kroziq_invite.mode and x.status='pending';
  return jsonb_build_object('id',i.id,'status',i.status);
 end $$;
