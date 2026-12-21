@@ -36,7 +36,7 @@ func reflow() -> void:
 	var band: float=size.y/float(parts.size())
 	for i in range(parts.size()):
 		var right: float=6.0 if arrows[i]=="→" else 0.0
-		var bottom: float=4.0 if arrows[i]=="↓" else 0.0
+		var bottom: float=2.0 if arrows[i]=="↓" else 0.0
 		parts[i].position=Vector2(1.0,band*i+0.5)
 		parts[i].size=Vector2(maxf(1.0,size.x-right-2.0),maxf(1.0,band-bottom-1.0))
 		parts[i].queue_redraw()
