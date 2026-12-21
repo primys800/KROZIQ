@@ -19,8 +19,12 @@ func run() -> void:
 	var long_clue="ПРОТИТАНКОВИЙ ГРАНАТОМЕТ"
 	clue.setup(long_clue,false)
 	var fit: Dictionary=clue.fit(Vector2(42,46))
-	if "".join(fit.lines).replace("-","")!=long_clue.replace(" ","") or fit.scale<=0.0 or game.clock_text(86400)!="24:00:00":
+	if fit.lines.is_empty() or fit.font_size!=12 or fit.scale!=1.0 or game.clock_text(86400)!="24:00:00":
 		push_error("Complete clue or session clock"); game.free(); quit(1); return
+	var header=preload("res://match_header.gd").new(); game.add_child(header); header.setup(func(): pass)
+	header.set_players("Гравець А","Гравець Б",12,8,0); header.set_resources(200,"5/5"); header.set_clock(38,true,true)
+	if header.self_score.text!="12" or header.rival_score.text!="8" or header.turn_label.text!="Ваш хід • 38 с":
+		push_error("Online header"); game.free(); quit(1); return
 	game.free()
-	print("Match list filters, complete fitted clues and session clock checked")
+	print("Match list, fixed clue fonts and online header checked")
 	quit(0)

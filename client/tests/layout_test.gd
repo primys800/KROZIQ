@@ -62,7 +62,7 @@ func run() -> void:
 		var q: Button=screen.clue_button("0:0",[{"text":"Велика солона водойма","arrow":"→","image":""},{"text":"Природна водойма","arrow":"↓","image":""}])
 		var label=q.find_child("ClueText0",true,false)
 		var fit: Dictionary=label.fit(Vector2(46,23))
-		check(label.double_clue and fit.lines.size()>1 and not "… " in " ".join(fit.lines),"double clue fits without ellipsis")
+		check(label.double_clue and fit.font_size==10 and fit.scale==1.0 and not fit.lines.is_empty(),"fixed double clue font")
 		q.free()
 		screen.queue_free()
 		await process_frame

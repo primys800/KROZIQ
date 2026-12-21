@@ -95,7 +95,7 @@ func _ready() -> void:
 	board_view.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	stack.add_child(board_view)
 	grid=GridContainer.new(); grid.columns=Model.WIDTH
-	grid.add_theme_constant_override("h_separation",2); grid.add_theme_constant_override("v_separation",2)
+	grid.add_theme_constant_override("h_separation",1); grid.add_theme_constant_override("v_separation",1)
 	board_view.attach(grid)
 	board_view.interaction_blocked=func(): return is_instance_valid(booster_overlay) or is_instance_valid(exit_overlay) or game.finished
 	feedback=Style.label("Перетягніть літери або виберіть клітинку",18)
@@ -174,13 +174,13 @@ func render() -> void:
 				color=Color("#d6eef4")
 			if k==inspected_cell and mine and not game.board.has(k) and draft_id<0 and not is_revealed:
 				color=Color("#d5e6ed")
-			var font_size:=23
+			var font_size:=30
 			if reviewing and review_cells.has(k):
 				var mark: Dictionary=review_cells[k]
 				c.text="%s\n%s"%[mark.letter,("+%d"%int(mark.points)) if mark.correct else "×"]
 				color=Color("#90e6a5") if mark.correct else Color("#ff9696")
 				font_size=15
-			var ink: Color=Color("#778b99") if is_revealed and not (reviewing and review_cells.has(k)) else Color.BLACK
+			var ink: Color=Color("#778b99") if is_revealed and not (reviewing and review_cells.has(k)) else Color("#526eb5")
 			Style.button(c,color,ink,font_size,7)
 			c.add_theme_font_override("font",Style.title_font())
 			c.add_theme_stylebox_override("normal",Style.cell_skin(color))
@@ -558,31 +558,13 @@ func clue_button(k: String,entries: Array) -> Button:
 	q.add_theme_stylebox_override("normal",Style.cell_skin(Color("#f5fbff"),true))
 	q.add_theme_stylebox_override("hover",Style.cell_skin(Color("#def6ff"),true))
 	q.add_theme_stylebox_override("pressed",Style.cell_skin(Color("#b6e7ff"),true))
-	var face:=VBoxContainer.new(); face.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	face.clip_contents=true
-	face.add_theme_constant_override("separation",0); q.add_child(face)
+	var face:=preload("res://clue_face.gd").new()
+	q.add_child(face)
 	face.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	face.offset_left=2; face.offset_right=-2; face.offset_top=1; face.offset_bottom=-2
+	face.offset_left=1; face.offset_right=-1; face.offset_top=1; face.offset_bottom=-1
+	face.setup(entries)
 	var parts: Array[String]=[]
-	var ordered: Array=entries.duplicate()
-	ordered.sort_custom(func(a,b): return a.arrow=="→" and b.arrow!="→")
-	for i in range(ordered.size()):
-		var cl: Dictionary=ordered[i]
-		parts.append(str(cl.arrow)+" "+str(cl.text))
-		if i>0:
-			var divider:=ColorRect.new(); divider.color=Color("#7fb8cf"); divider.custom_minimum_size.y=1; divider.mouse_filter=Control.MOUSE_FILTER_IGNORE; face.add_child(divider)
-		var part:=HBoxContainer.new(); part.size_flags_vertical=Control.SIZE_EXPAND_FILL; part.mouse_filter=Control.MOUSE_FILTER_IGNORE
-		part.clip_contents=true
-		part.add_theme_constant_override("separation",1); face.add_child(part)
-		if not str(cl.image).is_empty():
-			var art:=TextureRect.new(); art.texture=load("res://art/clues/"+str(cl.image)+".svg")
-			art.expand_mode=TextureRect.EXPAND_IGNORE_SIZE; art.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			art.size_flags_horizontal=Control.SIZE_EXPAND_FILL; art.mouse_filter=Control.MOUSE_FILTER_IGNORE; part.add_child(art)
-		else:
-			var label=preload("res://clue_text.gd").new()
-			label.name="ClueText"+str(i)
-			label.setup(str(cl.text),entries.size()>1); part.add_child(label)
-		var arrow:=Style.heading(str(cl.arrow),11,Color("#2760a6")); arrow.mouse_filter=Control.MOUSE_FILTER_IGNORE; arrow.vertical_alignment=VERTICAL_ALIGNMENT_CENTER; part.add_child(arrow)
+	for cl in entries: parts.append(str(cl.arrow)+" "+str(cl.text))
 	q.tooltip_text="\n".join(parts)
 	q.pressed.connect(show_clue.bind(k))
 	return q

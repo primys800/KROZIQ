@@ -182,10 +182,9 @@ static func cell_skin(tint: Color,clue: bool=false) -> StyleBoxFlat:
 	if tint==Color("#ffda75"): skin.border_color=Color("#e7b83c")
 	elif tint!=Color("#cbecf5") and not clue: skin.border_color=tint.darkened(0.14)
 	skin.set_border_width_all(1)
-	skin.border_width_bottom=3
-	skin.set_corner_radius_all(7)
-	skin.shadow_color=Color(0.15,0.44,0.58,0.12)
-	skin.shadow_size=2; skin.shadow_offset=Vector2(0,1)
+	skin.border_width_bottom=1
+	skin.set_corner_radius_all(2)
+	skin.shadow_size=0
 	for side in [SIDE_LEFT,SIDE_TOP,SIDE_RIGHT,SIDE_BOTTOM]: skin.set_content_margin(side,2)
 	cell_cache[key]=skin
 	return skin

@@ -72,13 +72,19 @@ var surrender_overlay: Control
 var cancel_room_button: Button
 var copy_room_button: Button
 var session_line: Label
+var lobby_nav: HBoxContainer
+var match_header: Control
+var match_clock_started: int=0
+var match_clock_seconds: int=0
+var opponent_names: Dictionary={}
+var header_photo_match: String=""
 
 func _ready() -> void:
 	random_entry=Network.open_random_mode
 	Network.open_random_mode=false
 	root=Style.layout(self,true)
 	header_brand=Style.brand(Vector2(280,82)); root.add_child(header_brand)
-	var nav:=HBoxContainer.new(); root.add_child(nav)
+	var nav:=HBoxContainer.new(); root.add_child(nav); lobby_nav=nav
 	var back:=add_button("← Головне меню",_go_home,nav); back.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	bell_button=add_button("",open_inbox,nav); bell_button.custom_minimum_size.x=56; Style.icon_button(bell_button,"bell",28); bell_button.disabled=true
 	header_title=Style.heading("Пошук суперника" if random_entry else "Приватна кімната",28); root.add_child(header_title)
@@ -145,11 +151,12 @@ func _ready() -> void:
 	message=Style.label("Увійдіть, щоб грати онлайн." if embedded else "Для онлайн потрібен тестовий сервер.",18)
 	message.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; root.add_child(message)
 	play_panel=VBoxContainer.new(); play_panel.size_flags_vertical=Control.SIZE_EXPAND_FILL; root.add_child(play_panel)
-	title_line=Style.label("",23); play_panel.add_child(title_line)
+	match_header=preload("res://match_header.gd").new(); play_panel.add_child(match_header); match_header.setup(_go_home)
+	title_line=match_header.turn_label
 	session_line=Style.label("",15); play_panel.add_child(session_line); session_line.hide()
-	clue_line=Style.label("Натисніть на запитання",21); clue_line.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; clue_line.custom_minimum_size.y=44; play_panel.add_child(clue_line)
+	clue_line=Style.label("Натисніть на запитання",18); clue_line.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; clue_line.custom_minimum_size.y=36; play_panel.add_child(clue_line)
 	board_view=BoardView.new(); board_view.size_flags_vertical=Control.SIZE_EXPAND_FILL; play_panel.add_child(board_view)
-	grid=GridContainer.new(); grid.add_theme_constant_override("h_separation",2); grid.add_theme_constant_override("v_separation",2); board_view.attach(grid)
+	grid=GridContainer.new(); grid.add_theme_constant_override("h_separation",1); grid.add_theme_constant_override("v_separation",1); board_view.attach(grid)
 	booster_row=HBoxContainer.new(); booster_row.add_theme_constant_override("separation",4); play_panel.add_child(booster_row)
 	tray=Rack.new(); tray.custom_minimum_size.y=64; tray.mouse_filter=Control.MOUSE_FILTER_STOP; tray.tile_returned.connect(_return_tile); play_panel.add_child(tray)
 	var actions:=HBoxContainer.new(); play_panel.add_child(actions)
@@ -184,6 +191,8 @@ func update_lobby() -> void:
 	config_button.visible=not playing and Network.embedded_config().is_empty()
 	play_panel.visible=playing
 	header_brand.visible=not playing; header_title.visible=not playing
+	lobby_nav.visible=not playing; field_bar.visible=connected and not playing; account_line.visible=connected and not playing
+	message.visible=not playing
 	if playing: connection_panel.hide()
 	var searching: bool=status=="waiting" and bool(snapshot.get("random_room",false))
 	opponent_label.text="Суперник приєднався" if playing else ("Шукаємо суперника ±200 Elo" if searching else "Очікуємо друга")
@@ -369,7 +378,7 @@ func _poll() -> void:
 	busy=false
 	if not r.ok:
 		if r.error=="ACCESS_DENIED": forget_field(match_id)
-		else: message.text=integrity_error(r.error)
+		else: message.text=integrity_error(r.error); message.show()
 		return
 	var s: Dictionary=r.data
 	var changed: bool=s.get("turn_no")!=snapshot.get("turn_no") or s.get("status")!=snapshot.get("status")
@@ -383,17 +392,20 @@ func _poll() -> void:
 	refresh_field_selector()
 	update_lobby()
 	message.text="Кімната: "+room_code
+	message.visible=s.status!="playing"
 	if s.status=="finished":
 		var forfeited: Variant=s.get("forfeited_by")
 		if forfeited!=null and not str(forfeited).is_empty():
 			message.text=("Поразка" if forfeited==s.you else "Перемога")+" • "+("пропущені ходи" if s.get("finish_reason")=="timeout" else "здача матчу")
 	var mine: bool=s.turn_player==s.you and s.status=="playing"
-	title_line.text="%s : %s   •   %s" % [s.score1,s.score2,"Ваш хід" if mine else ("Матч завершено" if s.status=="finished" else ("Очікуємо друга" if s.status=="waiting" else "Хід суперника"))]
+	title_line.text="Ваш хід" if mine else ("Матч завершено" if s.status=="finished" else "Хід суперника")
+	update_match_header()
 	if changed or booster_changed or grid.get_child_count()==0: _render()
 	if changed and s.status=="finished": await refresh_online_account()
 	if s.status=="playing":
-		var remaining: int=maxi(0, _timestamp(str(s.deadline))-_timestamp(str(s.server_time)))
-		title_line.text += "  •  %02d с"%remaining if remaining<=75 else "  •  "+clock_text(remaining)
+		match_clock_seconds=maxi(0,_timestamp(str(s.deadline))-_timestamp(str(s.server_time)))
+		match_clock_started=Time.get_ticks_msec()
+		update_header_clock()
 	session_line.visible=s.status=="playing" and s.get("session_deadline")!=null
 	if session_line.visible:
 		var lifetime: int=maxi(0,_timestamp(str(s.session_deadline))-_timestamp(str(s.server_time)))
@@ -420,7 +432,8 @@ func _render() -> void:
 	for y in range(int(snapshot.height)):
 		for x in range(int(snapshot.width)):
 			var k: String="%d:%d"%[y,x]
-			var c=Cell.new(); c.cell_id=k; c.custom_minimum_size=Vector2(48,26); c.size_flags_horizontal=Control.SIZE_EXPAND_FILL; c.size_flags_vertical=Control.SIZE_EXPAND_FILL; Style.button(c,Color("#e8f8ff"),Color.BLACK,22,7)
+			var c=Cell.new(); c.cell_id=k; c.custom_minimum_size=Vector2(48,26); c.size_flags_horizontal=Control.SIZE_EXPAND_FILL; c.size_flags_vertical=Control.SIZE_EXPAND_FILL; Style.button(c,Color("#e8f8ff"),Color("#526eb5"),30,7)
+			c.add_theme_font_override("font",Style.title_font())
 			c.add_theme_stylebox_override("normal",Style.cell_skin(Color("#cbecf5")))
 			c.add_theme_stylebox_override("disabled",Style.cell_skin(Color("#cbecf5")))
 			c.disabled=not mine or not snapshot.cells.has(k) or snapshot.board.has(k) or not retry_id.is_empty()
@@ -436,10 +449,10 @@ func _render() -> void:
 				c.add_theme_stylebox_override("normal",Style.cell_skin(Color("#f5fbff"),true))
 			elif snapshot.board.has(k):
 				c.text=snapshot.board[k].letter
-				c.add_theme_color_override("font_disabled_color", Color.BLACK)
+				c.add_theme_color_override("font_disabled_color",Color("#526eb5"))
 				var filled := StyleBoxFlat.new()
-				filled.bg_color=Color("#f6f9fb")
-				filled.set_corner_radius_all(6)
+				filled.bg_color=Color.WHITE
+				filled.set_corner_radius_all(2)
 				c.add_theme_stylebox_override("disabled",filled)
 			elif snapshot.cells.has(k):
 				c.text="×2" if snapshot.bonus_cells.has(k) else ""
@@ -523,7 +536,7 @@ func _submit(expire: bool=false) -> void:
 	var r: Dictionary=await Network.submit(match_id,retry_turn,retry_id,retry_placements)
 	busy=false
 	if not r.ok:
-		message.text=r.error
+		message.text=r.error; message.show()
 		if int(r.get("status",0))>=400 and int(r.get("status",0))<500: retry_id=""
 		return
 	retry_id=""; drafts.clear(); pending_hint=false; booster_request={}; fields.keep_drafts(match_id,drafts); await _poll()
@@ -555,7 +568,8 @@ func refresh_online_account() -> void:
 	if int(account_snapshot.extra_fields)>0: amount+=" +%d"%int(account_snapshot.extra_fields)
 	if str(account_snapshot.get("unlimited_until",""))!="<null>" and account_snapshot.get("unlimited_until")!=null and _timestamp(str(account_snapshot.unlimited_until))>_timestamp(str(account_snapshot.server_time)): amount="∞"
 	account_line.text="Онлайн: %d KRO • Поля %s • Вільно %d • Elo %d"%[int(account_snapshot.coins),amount,int(account_snapshot.get("available_fields",0)),int(account_snapshot.get("rating",1000))]
-	account_line.show()
+	account_line.visible=not play_panel.visible
+	update_match_header()
 	online_shop_button.disabled=false
 	if play_panel.visible and snapshot.has("tiles"): render_online_boosters(snapshot.status=="playing" and snapshot.turn_player==snapshot.you)
 	if is_instance_valid(shop_overlay) and is_instance_valid(shop_status): shop_status.text="Онлайн-баланс: %d KRO"%int(account_snapshot.coins)
@@ -563,12 +577,14 @@ func refresh_online_account() -> void:
 func discover_fields(select_first: bool=true) -> void:
 	if busy or not connected: return
 	busy=true
-	var r: Dictionary=await Network.my_matches()
+	var r: Dictionary=await Network.match_list()
 	busy=false
 	last_discovery=Time.get_ticks_msec()
 	if not r.ok: return
 	for entry in r.data:
 		var id: String=str(entry.id)
+		opponent_names[id]=str(entry.get("opponent","Суперник"))
+		if entry.get("status")=="finished": continue
 		fields.remember(id,str(entry.code))
 		# List rows contain no board or hand. Retain a full state on the same turn,
 		# otherwise clear stale drafts and let the next poll fetch a fresh board.
@@ -816,22 +832,11 @@ func open_login() -> void:
 	get_tree().change_scene_to_file("res://OnlineHub.tscn")
 
 func add_readable_clues(cell: Button,entries: Array) -> void:
-	var face:=VBoxContainer.new(); face.mouse_filter=Control.MOUSE_FILTER_IGNORE; face.clip_contents=true
-	face.add_theme_constant_override("separation",0); cell.add_child(face)
+	var face:=preload("res://clue_face.gd").new()
+	cell.add_child(face)
 	face.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	face.offset_left=2; face.offset_right=-2; face.offset_top=1; face.offset_bottom=-2
-	for i in range(entries.size()):
-		var clue: Dictionary=entries[i]
-		if i>0:
-			var divider:=ColorRect.new(); divider.color=Color("#7fb8cf"); divider.custom_minimum_size.y=1; divider.mouse_filter=Control.MOUSE_FILTER_IGNORE; face.add_child(divider)
-		var row:=HBoxContainer.new(); row.size_flags_vertical=Control.SIZE_EXPAND_FILL; row.mouse_filter=Control.MOUSE_FILTER_IGNORE; row.clip_contents=true; row.add_theme_constant_override("separation",1); face.add_child(row)
-		var image_path: String="res://art/clues/"+str(clue.get("image",""))+".svg"
-		if not str(clue.get("image","")).is_empty() and ResourceLoader.exists(image_path):
-			var art:=TextureRect.new(); art.texture=load(image_path); art.expand_mode=TextureRect.EXPAND_IGNORE_SIZE; art.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED; art.size_flags_horizontal=Control.SIZE_EXPAND_FILL; art.mouse_filter=Control.MOUSE_FILTER_IGNORE; row.add_child(art)
-		else:
-			var label:=ClueText.new(); label.name="ClueText"+str(i)
-			label.setup(str(clue.get("text","")),entries.size()>1); row.add_child(label)
-		var arrow:=Style.heading("↓" if clue.get("direction")=="down" else "→",11,Color("#2760a6")); arrow.mouse_filter=Control.MOUSE_FILTER_IGNORE; arrow.vertical_alignment=VERTICAL_ALIGNMENT_CENTER; row.add_child(arrow)
+	face.offset_left=1; face.offset_right=-1; face.offset_top=1; face.offset_bottom=-1
+	face.setup(entries)
 
 func decode_saved_drafts(placements: Array) -> Dictionary:
 	var result: Dictionary={}
@@ -860,3 +865,32 @@ func sync_turn_draft() -> void:
 
 func clock_text(seconds: int) -> String:
 	return "%02d:%02d:%02d"%[int(seconds/3600.0),int(seconds/60.0)%60,seconds%60]
+
+func _process(_delta: float) -> void:
+	if is_instance_valid(match_header) and play_panel.visible and snapshot.get("status")=="playing":
+		update_header_clock()
+
+func update_header_clock() -> void:
+	var remaining: int=maxi(0,match_clock_seconds-int((Time.get_ticks_msec()-match_clock_started)/1000.0))
+	var mine: bool=snapshot.get("turn_player")==snapshot.get("you")
+	match_header.set_clock(remaining,mine,true)
+
+func update_match_header() -> void:
+	if not is_instance_valid(match_header) or snapshot.is_empty() or not snapshot.has("p1"): return
+	var mine_first: bool=snapshot.p1==snapshot.get("you")
+	var auth: Dictionary=Network.profile_snapshot().get("identity",{})
+	var name_text: String=Network.profile_title(account_snapshot,auth)
+	var opponent: String=str(opponent_names.get(match_id,"Суперник"))
+	match_header.set_players(name_text,opponent,int(snapshot.get("score1" if mine_first else "score2",0)),int(snapshot.get("score2" if mine_first else "score1",0)),int(account_snapshot.get("avatar",0)))
+	match_header.set_resources(int(account_snapshot.get("coins",0)),"%d/5"%int(account_snapshot.get("fields",5)))
+	if snapshot.get("status")=="finished": match_header.set_clock(0,false,false)
+	var photo_url: String=str(auth.get("photo",""))
+	if not photo_url.is_empty() and header_photo_match!=photo_url:
+		header_photo_match=photo_url
+		load_header_photo.call_deferred(photo_url,Network.account_scope())
+
+func load_header_photo(url: String,scope: String) -> void:
+	var photo: Texture2D=await Network.get_profile_photo(url)
+	if photo!=null and scope==Network.account_scope() and is_instance_valid(match_header):
+		match_header.self_photo.texture=photo
+	else: header_photo_match=""
