@@ -1,0 +1,255 @@
+extends Control
+const Style=preload("res://ui_style.gd")
+var root: VBoxContainer
+var body: VBoxContainer
+var scroll: ScrollContainer
+var status: Label
+var busy: bool=false
+var account: Dictionary={}
+var tab: int=0
+var search_field: LineEdit
+var email_field: LineEdit
+var password_field: LineEdit
+var url_field: LineEdit
+var key_field: LineEdit
+var nickname_field: LineEdit
+var avatar_field: OptionButton
+var result_list: VBoxContainer
+var auth_generation: int=0
+
+func _ready() -> void:
+	tab=Network.hub_tab
+	root=Style.layout(self,true)
+	var nav:=HBoxContainer.new(); root.add_child(nav)
+	make_button(nav,"←",go_home,Color.WHITE,54)
+	make_button(nav,"Акаунт",show_tab.bind(0))
+	make_button(nav,"Друзі",show_tab.bind(1))
+	make_button(nav,"Запрошення",show_tab.bind(2))
+	status=Style.label("",16); status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; root.add_child(status)
+	scroll=ScrollContainer.new(); Style.setup_scroll(scroll); root.add_child(scroll)
+	body=VBoxContainer.new(); body.size_flags_horizontal=Control.SIZE_EXPAND_FILL; body.add_theme_constant_override("separation",9); scroll.add_child(body)
+	show_tab(tab)
+	if Network.has_saved_session(): restore_session.call_deferred()
+
+func make_button(parent: Container,caption: String,callback: Callable,color: Color=Color.WHITE,width: int=0) -> Button:
+	var b:=Button.new()
+	b.text=caption; b.custom_minimum_size=Vector2(width,48)
+	b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	Style.button(b,color,Color.WHITE if color==Style.TEAL or color==Style.ORANGE else Style.NAVY,17)
+	b.pressed.connect(callback); parent.add_child(b); return b
+
+func note(parent: Container,value: String,size: int=17) -> Label:
+	var l:=Style.label(value,size); l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; parent.add_child(l); return l
+
+func input_field(parent: Container,placeholder: String,value: String="",secret: bool=false) -> LineEdit:
+	var f:=LineEdit.new()
+	f.placeholder_text=placeholder; f.text=value; f.secret=secret
+	Style.input_field(f); parent.add_child(f); return f
+
+func clear_body() -> void:
+	for c in body.get_children(): body.remove_child(c); c.queue_free()
+
+func show_tab(index: int) -> void:
+	if busy: return
+	tab=index; clear_body(); status.text=""
+	if account.is_empty():
+		if tab!=0:
+			body.add_child(Style.art("friends",Vector2(100,100)))
+			note(body,"Для друзів і запрошень потрібен онлайн-акаунт.")
+			make_button(body,"Увійти до акаунта",show_tab.bind(0),Style.ORANGE)
+			return
+		show_login()
+		return
+	match tab:
+		0: show_profile()
+		1: show_friends()
+		2: show_invites()
+
+func show_login() -> void:
+	body.add_child(Style.heading("Онлайн-акаунт",28))
+	note(body,"Вхід на інших пристроях через email. Локальний прогрес і гостьовий онлайн-акаунт не об'єднуються автоматично.",16)
+	var cfg: Dictionary=Network.saved_config()
+	url_field=input_field(body,"HTTPS URL Supabase",str(cfg.get("url","")))
+	key_field=input_field(body,"Публічний publishable / anon ключ",str(cfg.get("key","")))
+	email_field=input_field(body,"Електронна пошта")
+	password_field=input_field(body,"Пароль (від 8 символів)","",true)
+	make_button(body,"Увійти",email_action.bind(false),Style.ORANGE)
+	make_button(body,"Зареєструватися",email_action.bind(true),Style.TEAL)
+	make_button(body,"Відновити збережену сесію",restore_session)
+	note(body,"Google / Facebook — ще не налаштовано. Для гостьової гри відкрийте приватну кімнату.",15)
+
+func restore_session() -> void:
+	if busy: return
+	busy=true; status.text="Перевірка сесії…"
+	var r: Dictionary=await Network.resume_session()
+	busy=false
+	if not r.ok: status.text=r.error; return
+	await load_account()
+
+func email_action(register: bool) -> void:
+	if busy or not is_instance_valid(email_field): return
+	var email: String=email_field.text
+	var password: String=password_field.text
+	Network.configure(url_field.text,key_field.text)
+	busy=true; status.text="Авторизація…"
+	var r: Dictionary=await Network.email_sign_in(email,password,register)
+	busy=false
+	if not r.ok: status.text=r.error; return
+	password_field.clear()
+	if bool(r.get("confirmation_required",false)):
+		status.text="Перевірте пошту та підтвердьте адресу, потім увійдіть."
+		return
+	await load_account()
+
+func load_account() -> void:
+	if busy: return
+	busy=true
+	var r: Dictionary=await Network.account()
+	busy=false
+	if not r.ok: status.text=r.error; return
+	account=r.data
+	show_tab(tab)
+
+func show_profile() -> void:
+	body.add_child(Style.heading("Онлайн-профіль",28))
+	body.add_child(Style.art("avatar"+str(int(account.get("avatar",0))),Vector2(100,100)))
+	note(body,"Рівень %d • %d KRO • Поля %d/5"%[int(account.get("level",1)),int(account.get("coins",0)),int(account.get("fields",5))])
+	nickname_field=input_field(body,"Нікнейм",str(account.get("nickname","Гравець")))
+	nickname_field.max_length=24
+	avatar_field=OptionButton.new(); avatar_field.custom_minimum_size.y=48; Style.button(avatar_field)
+	for i in range(4): avatar_field.add_item("Аватар %d"%(i+1))
+	avatar_field.select(int(account.get("avatar",0))); body.add_child(avatar_field)
+	make_button(body,"Зберегти профіль",save_identity,Style.ORANGE)
+	make_button(body,"До онлайн-матчів",open_matches,Style.TEAL)
+	note(body,"Вихід із гостьового акаунта може призвести до втрати доступу до його прогресу.",15)
+	make_button(body,"Вийти з акаунта",confirm_logout)
+
+func save_identity() -> void:
+	if busy: return
+	busy=true
+	var r: Dictionary=await Network.identity(nickname_field.text,avatar_field.selected)
+	busy=false
+	if not r.ok: status.text=r.error; return
+	account=r.data; show_tab(0); status.text="Профіль збережено"
+
+func confirm_logout() -> void:
+	if busy: return
+	var popup: Dictionary=Style.popup(self)
+	var overlay: Control=popup.overlay
+	var col: VBoxContainer=popup.content
+	note(col,"Вийти з онлайн-акаунта? Для гостьового акаунта відновлення доступу не гарантується.")
+	make_button(col,"Залишитися",func(): overlay.queue_free())
+	make_button(col,"Вийти",func(): overlay.queue_free(); logout(),Style.ORANGE)
+
+func logout() -> void:
+	if busy: return
+	busy=true
+	var r: Dictionary=await Network.sign_out()
+	busy=false
+	if not r.ok: status.text=r.error; return
+	account={}; show_tab(0); status.text="Ви вийшли з акаунта"
+
+func show_friends() -> void:
+	body.add_child(Style.heading("Друзі",28))
+	search_field=input_field(body,"Пошук за нікнеймом")
+	search_field.max_length=24
+	make_button(body,"Знайти",search_players,Style.TEAL)
+	make_button(body,"Оновити список друзів",load_friends)
+	result_list=VBoxContainer.new(); body.add_child(result_list)
+	load_friends.call_deferred()
+
+func clear_results() -> void:
+	if not is_instance_valid(result_list): return
+	for c in result_list.get_children(): result_list.remove_child(c); c.queue_free()
+
+func player_card(entry: Dictionary) -> VBoxContainer:
+	var col:=VBoxContainer.new(); result_list.add_child(col)
+	var row:=HBoxContainer.new(); col.add_child(row)
+	row.add_child(Style.art("avatar"+str(clampi(int(entry.get("avatar",0)),0,3)),Vector2(56,56)))
+	var label:=note(row,str(entry.get("nickname","Гравець"))+" • рівень %d"%int(entry.get("level",1)),18)
+	label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	return col
+
+func search_players() -> void:
+	if busy or tab!=1 or not is_instance_valid(search_field): return
+	var q: String=search_field.text.strip_edges()
+	if q.length()<2: status.text="Введіть щонайменше 2 символи"; return
+	busy=true
+	var r: Dictionary=await Network.social_rpc("player_search",{"query":q})
+	busy=false
+	if not r.ok: status.text=r.error; return
+	clear_results()
+	if r.data.is_empty(): note(result_list,"Нікого не знайдено")
+	for entry in r.data:
+		var col:=player_card(entry)
+		make_button(col,"Додати в друзі",social_action.bind("friend_request",{"player_id":entry.user_id}),Style.TEAL)
+
+func load_friends() -> void:
+	if busy or tab!=1 or account.is_empty(): return
+	busy=true
+	var r: Dictionary=await Network.social_rpc("friends")
+	busy=false
+	if not r.ok: status.text=r.error; return
+	clear_results()
+	if r.data.is_empty(): note(result_list,"Список друзів порожній. Знайдіть гравця за нікнеймом.")
+	for entry in r.data:
+		var col:=player_card(entry)
+		var id: String=str(entry.user_id)
+		match str(entry.status):
+			"friend":
+				var row:=HBoxContainer.new(); col.add_child(row)
+				make_button(row,"60 с",social_action.bind("invite",{"player_id":id,"mode":"quick"}),Style.TEAL)
+				make_button(row,"24 год",social_action.bind("invite",{"player_id":id,"mode":"daily"}),Style.TEAL)
+				make_button(col,"Видалити",social_action.bind("friend_remove",{"player_id":id}))
+			"incoming":
+				var row:=HBoxContainer.new(); col.add_child(row)
+				make_button(row,"Прийняти",social_action.bind("friend_reply",{"player_id":id,"accept":true}),Style.TEAL)
+				make_button(row,"Відхилити",social_action.bind("friend_reply",{"player_id":id,"accept":false}))
+			"sent":
+				note(col,"Запит надіслано",15)
+				make_button(col,"Скасувати запит",social_action.bind("friend_remove",{"player_id":id}))
+		col.add_child(HSeparator.new())
+
+func show_invites() -> void:
+	body.add_child(Style.heading("Запрошення до гри",27))
+	make_button(body,"Оновити",load_invites,Style.TEAL)
+	result_list=VBoxContainer.new(); body.add_child(result_list)
+	load_invites.call_deferred()
+
+func load_invites() -> void:
+	if busy or tab!=2 or account.is_empty(): return
+	busy=true
+	var r: Dictionary=await Network.social_rpc("invitations")
+	busy=false
+	if not r.ok: status.text=r.error; return
+	clear_results()
+	if r.data.is_empty(): note(result_list,"Немає нових запрошень")
+	for entry in r.data:
+		var col:=player_card(entry)
+		note(col,"24 години на хід" if entry.mode=="daily" else "60 секунд на хід",16)
+		var id: String=str(entry.id)
+		if bool(entry.incoming):
+			var row:=HBoxContainer.new(); col.add_child(row)
+			make_button(row,"Грати",social_action.bind("invite_reply",{"invite_id":id,"accept":true}),Style.ORANGE)
+			make_button(row,"Відхилити",social_action.bind("invite_reply",{"invite_id":id,"accept":false}))
+		else:
+			note(col,"Очікуємо відповіді",15)
+			make_button(col,"Скасувати",social_action.bind("invite_cancel",{"invite_id":id}))
+		col.add_child(HSeparator.new())
+
+func social_action(method: String,payload: Dictionary) -> void:
+	if busy or account.is_empty(): return
+	busy=true
+	var r: Dictionary=await Network.social_rpc(method,payload)
+	busy=false
+	if not r.ok: status.text=r.error; return
+	if method=="invite_reply" and bool(payload.get("accept",false)):
+		Network.open_match_id=str(r.data.id); open_matches(); return
+	status.text="Запрошення надіслано" if method=="invite" else "Збережено"
+	if tab==1: await load_friends()
+	elif tab==2: await load_invites()
+
+func open_matches() -> void:
+	if not busy: get_tree().change_scene_to_file("res://Main.tscn")
+func go_home() -> void:
+	if not busy: get_tree().change_scene_to_file("res://Home.tscn")

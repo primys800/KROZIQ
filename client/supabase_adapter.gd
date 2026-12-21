@@ -95,3 +95,27 @@ func post(path: String, body: Dictionary, authenticated: bool) -> Dictionary:
 	if res[1] < 200 or res[1] >= 300:
 		return {"ok":false,"error":str(parsed.get("message",parsed.get("msg","HTTP "+str(res[1])))) if parsed is Dictionary else "HTTP "+str(res[1]),"status":res[1]}
 	return {"ok":true,"data":parsed}
+
+# Passwords are sent over HTTPS only, never stored in config files.
+func email_sign_in(email: String,password: String,register: bool=false) -> Dictionary:
+	if email.strip_edges().is_empty() or password.is_empty(): return {"ok":false,"error":"Введіть email і пароль"}
+	if register and password.length()<8: return {"ok":false,"error":"Пароль має містити щонайменше 8 символів"}
+	var r: Dictionary=await post("/auth/v1/signup" if register else "/auth/v1/token?grant_type=password",{"email":email.strip_edges(),"password":password},false)
+	if not r.ok: return r
+	if register and r.data is Dictionary and str(r.data.get("access_token","")).is_empty():
+		return {"ok":true,"confirmation_required":true}
+	return accept_session(r)
+
+func sign_out() -> Dictionary:
+	if not token.is_empty():
+		var r: Dictionary=await post("/auth/v1/logout?scope=local",{},true)
+		if not r.ok: return r
+	token=""; refresh_token=""; expires_at=0
+	var cfg:=ConfigFile.new()
+	cfg.set_value("session","url",base_url); cfg.set_value("session","key",key); cfg.set_value("session","refresh","")
+	if cfg.save(SESSION_PATH)!=OK: return {"ok":false,"error":"Не вдалося очистити збережену сесію"}
+	return {"ok":true}
+
+func session_saved() -> bool:
+	var cfg:=ConfigFile.new()
+	return cfg.load(SESSION_PATH)==OK and not str(cfg.get_value("session","refresh","")).is_empty()

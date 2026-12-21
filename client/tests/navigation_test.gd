@@ -13,5 +13,14 @@ func run() -> void:
 			quit(1); return
 	home.queue_free()
 	await process_frame
-	print("Navigation screens render without online data")
+	var hub=load("res://OnlineHub.tscn").instantiate()
+	get_root().add_child(hub)
+	await process_frame
+	for index in range(3):
+		hub.show_tab(index)
+		await process_frame
+		if hub.body.get_child_count()==0:
+			push_error("Empty online hub tab"); quit(1); return
+	hub.queue_free(); await process_frame
+	print("Navigation and online hub screens render without online data")
 	quit(0)

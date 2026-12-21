@@ -180,6 +180,11 @@ func _sign_in() -> void:
 		load_fields()
 		await refresh_online_account()
 		await discover_fields()
+		if not Network.open_match_id.is_empty():
+			var requested: String=Network.open_match_id
+			Network.open_match_id=""
+			if fields.entries.has(requested):
+				match_id=requested; room_code=str(fields.entries[requested].code); room.text=room_code
 		field_bar.show()
 		online_shop_button.disabled=account_snapshot.is_empty()
 		refresh_field_selector()

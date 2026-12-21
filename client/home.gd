@@ -252,8 +252,8 @@ func show_friends(index: int=0) -> void:
 	var col:=card()
 	col.add_child(Style.art("friends",Vector2(120,120)))
 	col.add_child(Style.label("Список друзів" if index==0 else "Запрошення",26))
-	note(col,"Цей розділ стане доступним після підключення онлайн-акаунтів. Поки можна протестувати приватну кімнату за кодом.")
-	action("Приватна кімната",Style.ORANGE,open_online,64,true,"friends")
+	note(col,"Знайди друзів за нікнеймом, приймай запити та запрошуй у матчі.")
+	action("Відкрити онлайн-друзів",Style.ORANGE,open_hub.bind(1 if index==0 else 2),64,true,"friends")
 	space(); version()
 func show_search() -> void:
 	clear()
@@ -279,8 +279,8 @@ func show_auth() -> void:
 	note(col,"Збереження прогресу між пристроями потребує онлайн-акаунта.")
 	action("Продовжити з Google",Color.WHITE,Callable(),66,false,"google")
 	action("Продовжити з Facebook",Style.BLUE,Callable(),66,false,"facebook")
-	action("Увійти за e-mail",Color.WHITE,Callable(),66,false,"mail")
-	note(stack,"Авторизація провайдерів ще не підключена")
+	action("Увійти за e-mail",Color.WHITE,open_hub.bind(0),66,true,"mail")
+	note(stack,"Google і Facebook потребують налаштування провайдерів")
 	action("Грати як гість",Style.ORANGE,show_home,72,true,"play")
 	space(); version()
 func show_active(index: int=0) -> void:
@@ -415,3 +415,7 @@ func show_empty_fields() -> void:
 	Style.button(shop,Style.ORANGE,Color.WHITE,22); shop.pressed.connect(open_fields_shop); col.add_child(shop)
 	var back:=Button.new(); back.text="Закрити"; back.custom_minimum_size.y=48; Style.button(back)
 	back.pressed.connect(func(): fields_overlay.hide(); fields_overlay.queue_free(); fields_overlay=null); col.add_child(back)
+
+func open_hub(index: int=0) -> void:
+	Network.hub_tab=index
+	get_tree().change_scene_to_file("res://OnlineHub.tscn")
