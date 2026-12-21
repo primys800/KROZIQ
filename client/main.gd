@@ -5,6 +5,7 @@ const Drafts = preload("res://drafts.gd")
 const Rack = preload("res://rack.gd")
 const Style = preload("res://ui_style.gd")
 const ActiveFields=preload("res://active_fields.gd")
+const BoardView=preload("res://board_view.gd")
 var root: VBoxContainer
 var message: Label
 var url: LineEdit
@@ -39,12 +40,20 @@ var field_ids: Array[String]=[]
 var field_scope: String=""
 var background_cursor: int=0
 var connected: bool=false
+var mode_select: OptionButton
+var account_line: Label
+var account_snapshot: Dictionary={}
+var header_brand: Control
+var header_title: Label
+var board_view: Control
+var clue_line: Label
+var last_discovery: int=0
 
 func _ready() -> void:
 	root=Style.layout(self,true)
-	root.add_child(Style.brand(Vector2(280,82)))
+	header_brand=Style.brand(Vector2(280,82)); root.add_child(header_brand)
 	add_button("← Головне меню",_go_home)
-	root.add_child(Style.label("Приватна кімната",32))
+	header_title=Style.heading("Приватна кімната",28); root.add_child(header_title)
 	connection_panel=PanelContainer.new()
 	connection_panel.add_theme_stylebox_override("panel",Style.panel(Color.WHITE,Color("#b9d9ed"),18))
 	root.add_child(connection_panel)
@@ -62,6 +71,7 @@ func _ready() -> void:
 	field_alert=Style.heading("",17,Style.TEAL); field_bar.add_child(field_alert)
 	new_field_button=add_button("+ Матч",new_field,field_bar,Style.TEAL)
 	field_bar.hide()
+	account_line=Style.label("",16); account_line.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; root.add_child(account_line); account_line.hide()
 	lobby_panel=PanelContainer.new()
 	var skin:=Style.panel(Color("#f2faff"),Color.WHITE,22)
 	for side in [SIDE_LEFT,SIDE_TOP,SIDE_RIGHT,SIDE_BOTTOM]: skin.set_content_margin(side,12)
@@ -80,6 +90,10 @@ func _ready() -> void:
 	var other:=VBoxContainer.new(); other.size_flags_horizontal=Control.SIZE_EXPAND_FILL; players.add_child(other)
 	other.add_child(Style.art("friends",Vector2(65,65)))
 	opponent_label=Style.label("Очікуємо друга",17); other.add_child(opponent_label)
+	mode_select=OptionButton.new(); mode_select.custom_minimum_size.y=46
+	Style.button(mode_select,Color.WHITE,Style.NAVY,18)
+	mode_select.add_item("Швидка • 60 секунд",0); mode_select.add_item("Звичайна • 24 години",1)
+	lobby.add_child(mode_select)
 	add_button("Створити кімнату",_create,lobby,Style.ORANGE)
 	room=LineEdit.new(); room.placeholder_text="Введіть код друга"; room.custom_minimum_size.y=50; Style.input_field(room); lobby.add_child(room)
 	add_button("Приєднатися",_join,lobby,Style.TEAL)
@@ -87,7 +101,9 @@ func _ready() -> void:
 	message.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; root.add_child(message)
 	play_panel=VBoxContainer.new(); play_panel.size_flags_vertical=Control.SIZE_EXPAND_FILL; root.add_child(play_panel)
 	title_line=Style.label("",23); play_panel.add_child(title_line)
-	grid=GridContainer.new(); grid.size_flags_vertical=Control.SIZE_EXPAND_FILL; play_panel.add_child(grid)
+	clue_line=Style.label("Натисніть на запитання",16); clue_line.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; clue_line.custom_minimum_size.y=32; play_panel.add_child(clue_line)
+	board_view=BoardView.new(); board_view.size_flags_vertical=Control.SIZE_EXPAND_FILL; play_panel.add_child(board_view)
+	grid=GridContainer.new(); grid.add_theme_constant_override("h_separation",2); grid.add_theme_constant_override("v_separation",2); board_view.attach(grid)
 	tray=Rack.new(); tray.custom_minimum_size.y=64; tray.mouse_filter=Control.MOUSE_FILTER_STOP; tray.tile_returned.connect(_return_tile); play_panel.add_child(tray)
 	confirm=add_button("Підтвердити / пропустити",_submit,play_panel,Style.ORANGE); confirm.disabled=true
 	add_button("Повернути літери",_clear,play_panel)
@@ -116,12 +132,14 @@ func update_lobby() -> void:
 	lobby_panel.visible=not playing
 	config_button.visible=not playing
 	play_panel.visible=playing
+	header_brand.visible=not playing; header_title.visible=not playing
 	if playing: connection_panel.hide()
 	opponent_label.text="Друг приєднався" if playing else "Очікуємо друга"
 
 func _sign_in() -> void:
 	if busy: return
 	busy=true
+	connected=false; account_snapshot={}; account_line.hide(); field_bar.hide()
 	Network.configure(url.text,key.text)
 	var r: Dictionary=await Network.sign_in()
 	busy=false
@@ -132,6 +150,8 @@ func _sign_in() -> void:
 		match_id=""; snapshot={}; drafts={}; retry_id=""; title_line.text=""; _clear_children(grid); _clear_children(tray); confirm.disabled=true
 		room_code=""; update_lobby()
 		load_fields()
+		await refresh_online_account()
+		await discover_fields()
 		field_bar.show()
 		refresh_field_selector()
 		if not match_id.is_empty(): await _poll()
@@ -140,7 +160,7 @@ func _create() -> void:
 	if busy: return
 	if not connected: message.text="Спочатку підключіться до сервера"; return
 	busy=true
-	var r: Dictionary=await Network.create_room()
+	var r: Dictionary=await Network.create_room("daily" if mode_select.selected==1 else "quick")
 	busy=false
 	if not r.ok: message.text=r.error; return
 	remember_current()
@@ -208,7 +228,8 @@ func refresh_field_selector() -> void:
 	field_ids.append("")
 	var current_index: int=0
 	for id in fields.entries:
-		var label_text: String=str(fields.entries[id].code)+" • "+fields.status_text(id)
+		var mode: String="24 год" if fields.entries[id].state.get("mode")=="daily" else "60 с"
+		var label_text: String=str(fields.entries[id].code)+" • "+mode+" • "+fields.status_text(id)
 		if fields.is_my_turn(id): label_text="! "+label_text
 		field_selector.add_item(label_text); field_ids.append(id)
 		if id==match_id: current_index=field_ids.size()-1
@@ -231,6 +252,7 @@ func switch_field(index: int) -> void:
 	if id==match_id or not fields.entries.has(id): return
 	remember_current()
 	match_id=id; room_code=str(fields.entries[id].code); room.text=room_code
+	board_view.reset_view()
 	snapshot=fields.entries[id].state.duplicate(true)
 	drafts=fields.entries[id].drafts.duplicate(); chosen=-1; retry_id=""
 	_clear_children(grid); _clear_children(tray); confirm.disabled=true
@@ -260,6 +282,9 @@ func poll_other_field() -> void:
 
 func _poll() -> void:
 	if busy or not connected: return
+	if Time.get_ticks_msec()-last_discovery>=15000:
+		await discover_fields(false)
+		await refresh_online_account()
 	if match_id.is_empty(): await poll_other_field(); return
 	busy=true
 	var r: Dictionary=await Network.state(match_id)
@@ -277,9 +302,10 @@ func _poll() -> void:
 	var mine: bool=s.turn_player==s.you and s.status=="playing"
 	title_line.text="%s : %s   •   %s" % [s.score1,s.score2,"Ваш хід" if mine else ("Матч завершено" if s.status=="finished" else ("Очікуємо друга" if s.status=="waiting" else "Хід суперника"))]
 	if changed or grid.get_child_count()==0: _render()
+	if changed and s.status=="finished": await refresh_online_account()
 	if s.status=="playing":
 		var remaining: int=maxi(0, _timestamp(str(s.deadline))-_timestamp(str(s.server_time)))
-		title_line.text += "  •  %02d с" % remaining
+		title_line.text += "  •  %02d:%02d:%02d"%[int(remaining/3600),int(remaining/60)%60,remaining%60] if s.get("mode")=="daily" else "  •  %02d с"%remaining
 	# Only the server deadline is authoritative. An empty request advances an expired turn.
 	if s.status=="playing" and _timestamp(str(s.server_time))>=_timestamp(str(s.deadline)):
 		drafts.clear(); await _submit(true)
@@ -295,13 +321,19 @@ func _render() -> void:
 	var mine: bool=snapshot.status=="playing" and snapshot.turn_player==snapshot.you
 	tray.accepts_tiles=mine and retry_id.is_empty()
 	var clue_map: Dictionary={}
-	for clue in snapshot.clues: clue_map[clue.cell]=clue.text+(" ↓" if clue.direction=="down" else " →")
+	for clue in snapshot.clues:
+		if not clue_map.has(clue.cell): clue_map[clue.cell]=[]
+		clue_map[clue.cell].append(clue.text+(" ↓" if clue.direction=="down" else " →"))
 	for y in range(int(snapshot.height)):
 		for x in range(int(snapshot.width)):
 			var k: String="%d:%d"%[y,x]
-			var c=Cell.new(); c.cell_id=k; c.custom_minimum_size=Vector2(48,44); c.size_flags_horizontal=Control.SIZE_EXPAND_FILL; c.size_flags_vertical=Control.SIZE_EXPAND_FILL; Style.button(c,Color("#e8f8ff"),Color.BLACK,22,7)
+			var c=Cell.new(); c.cell_id=k; c.custom_minimum_size=Vector2(48,26); c.size_flags_horizontal=Control.SIZE_EXPAND_FILL; c.size_flags_vertical=Control.SIZE_EXPAND_FILL; Style.button(c,Color("#e8f8ff"),Color.BLACK,22,7)
 			c.disabled=not mine or not snapshot.cells.has(k) or snapshot.board.has(k) or not retry_id.is_empty()
-			if clue_map.has(k): c.text=clue_map[k]; c.add_theme_font_size_override("font_size",10); c.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS; c.tooltip_text=clue_map[k]
+			if clue_map.has(k):
+				c.disabled=false
+				var clue_text: String="\n".join(PackedStringArray(clue_map[k]))
+				c.text=clue_text; c.add_theme_font_size_override("font_size",8); c.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS; c.tooltip_text=clue_text
+				c.add_theme_stylebox_override("normal",Style.cell_skin(Color("#f5fbff"),true))
 			elif snapshot.board.has(k):
 				c.text=snapshot.board[k].letter
 				c.add_theme_color_override("font_disabled_color", Color.BLACK)
@@ -323,11 +355,15 @@ func _render() -> void:
 					c.add_theme_stylebox_override("normal",Style.panel(draft_color,draft_color.darkened(0.15),7))
 					c.add_theme_color_override("font_color",Style.NAVY)
 			else: c.modulate=Color("8da9bc")
-			c.tile_dropped.connect(_place); c.pressed.connect(_click_cell.bind(k)); c.drag_cancelled.connect(_cancel_drag); grid.add_child(c)
+			c.tile_dropped.connect(_place)
+			if clue_map.has(k): c.pressed.connect(show_online_clue.bind(" • ".join(PackedStringArray(clue_map[k]))))
+			else: c.pressed.connect(_click_cell.bind(k))
+			c.drag_cancelled.connect(_cancel_drag); grid.add_child(c)
 	for i in Drafts.available(drafts,snapshot.tiles.size()):
 		var b=Tile.new(); b.tile_index=i; b.text=snapshot.tiles[i]; b.custom_minimum_size=Vector2(70,52); Style.button(b,Color.WHITE,Style.NAVY,28,12)
 		b.disabled=not mine or not retry_id.is_empty(); b.pressed.connect(_choose.bind(i)); b.drag_cancelled.connect(_cancel_drag); tray.add_child(b)
 	confirm.disabled=not mine
+	board_view.sync_minimum()
 
 func _cancel_drag() -> void:
 	chosen=-1
@@ -338,6 +374,7 @@ func _choose(i: int) -> void:
 	chosen=-1 if chosen==i else i
 	_render()
 func _click_cell(k: String) -> void:
+	if board_view.blocks_board_action(): return
 	if busy or not retry_id.is_empty(): return
 	var occupant: int=Drafts.index_at(drafts,k)
 	if chosen>=0:
@@ -348,6 +385,7 @@ func _return_tile(i: int) -> void:
 	if busy or not retry_id.is_empty(): return
 	drafts.erase(i); chosen=-1; _render()
 func _place(k: String, i: int) -> void:
+	if board_view.blocks_board_action(): return
 	if busy or not retry_id.is_empty() or snapshot.get("turn_player")!=snapshot.get("you") or not snapshot.cells.has(k) or snapshot.board.has(k) or i<0 or i>=snapshot.tiles.size(): return
 	Drafts.move(drafts,i,k); chosen=-1; _render()
 func _clear() -> void:
@@ -384,3 +422,41 @@ func _timestamp(value: String) -> int:
 func _go_home() -> void:
 	if not busy:
 		remember_current(); _save_match(); get_tree().change_scene_to_file("res://Home.tscn")
+
+func show_online_clue(value: String) -> void:
+	if not board_view.blocks_board_action(): clue_line.text=value
+
+func refresh_online_account() -> void:
+	if busy or not connected: return
+	busy=true
+	var r: Dictionary=await Network.account()
+	busy=false
+	if not r.ok:
+		account_line.text="Онлайн-баланс недоступний"; account_line.show(); return
+	account_snapshot=r.data
+	var amount: String="%d/5"%int(account_snapshot.fields)
+	if int(account_snapshot.extra_fields)>0: amount+=" +%d"%int(account_snapshot.extra_fields)
+	if str(account_snapshot.get("unlimited_until",""))!="<null>" and account_snapshot.get("unlimited_until")!=null and _timestamp(str(account_snapshot.unlimited_until))>_timestamp(str(account_snapshot.server_time)): amount="∞"
+	account_line.text="Онлайн: %d KRO • Поля %s • Рівень %d"%[int(account_snapshot.coins),amount,int(account_snapshot.level)]
+	account_line.show()
+
+func discover_fields(select_first: bool=true) -> void:
+	if busy or not connected: return
+	busy=true
+	var r: Dictionary=await Network.my_matches()
+	busy=false
+	last_discovery=Time.get_ticks_msec()
+	if not r.ok: return
+	for entry in r.data:
+		var id: String=str(entry.id)
+		fields.remember(id,str(entry.code))
+		# List rows contain no board or hand. Retain a full state on the same turn,
+		# otherwise clear stale drafts and let the next poll fetch a fresh board.
+		var old: Dictionary=fields.entries[id].state
+		if old.get("turn_no")==entry.get("turn_no") and old.get("status")==entry.get("status"):
+			old.merge(entry,true)
+			fields.update_state(id,old)
+		else: fields.update_state(id,entry)
+	if select_first and match_id.is_empty() and not fields.entries.is_empty():
+		match_id=str(fields.entries.keys()[0]); room_code=str(fields.entries[match_id].code); room.text=room_code
+	_save_match()

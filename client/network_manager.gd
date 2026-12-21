@@ -11,8 +11,20 @@ func configure(url: String, public_key: String) -> void:
 func sign_in() -> Dictionary:
 	return await adapter.sign_in()
 
-func create_room() -> Dictionary:
-	return await adapter.call_rpc("kroziq_create", {})
+func create_room(mode: String="quick") -> Dictionary:
+	return await adapter.call_rpc("kroziq_create_mode", {"mode":mode})
+
+func account() -> Dictionary:
+	return await adapter.call_rpc("kroziq_account", {})
+
+func my_matches() -> Dictionary:
+	return await adapter.call_rpc("kroziq_my_matches", {})
+
+func purchase(request_id: String,item: String,quantity: int) -> Dictionary:
+	return await adapter.call_rpc("kroziq_purchase", {"request_id":request_id,"item":item,"quantity":quantity})
+
+func identity(nickname: String,avatar: int) -> Dictionary:
+	return await adapter.call_rpc("kroziq_identity", {"nickname":nickname,"avatar":avatar})
 
 func join_room(code: String) -> Dictionary:
 	return await adapter.call_rpc("kroziq_join", {"room_code":code})
