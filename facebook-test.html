@@ -1,0 +1,22 @@
+<!doctype html><html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>KROZIQ — тест Facebook</title><style>body{font:17px system-ui,sans-serif;background:#e5f5fb;color:#17354c;margin:0;padding:24px}main{max-width:480px;margin:40px auto;background:white;padding:24px;border-radius:20px}button{display:block;width:100%;padding:16px;border:0;border-radius:12px;background:#1877f2;color:white;font:bold 17px system-ui;cursor:pointer}#status{line-height:1.5;overflow-wrap:anywhere}small{color:#486478}</style></head><body><main><h1>KROZIQ</h1><h2>Тест Facebook Login</h2><p id="status">Перевірка браузерного повернення через HTTPS без Android. Ігрова сесія не створюється.</p><button id="start">Перевірити Facebook</button><p><small>Ця сторінка не показує та не зберігає коди авторизації, токени або пароль. Вона не обмінює код на сесію.</small></p></main><script>
+"use strict";
+const statusEl=document.getElementById("status"),button=document.getElementById("start");
+const current=new URL(location.href),hash=new URLSearchParams(current.hash.slice(1)),q=current.searchParams;
+const hasCode=q.has("code")||hash.has("code");
+const rawError=q.get("error_code")||hash.get("error_code")||q.get("error")||hash.get("error");
+if(hasCode||rawError||current.hash||current.search){
+  history.replaceState(null,"",current.pathname);
+  if(rawError){const safe=/^[a-zA-Z0-9_-]{1,80}$/.test(rawError)?rawError:"unknown";statusEl.textContent="Повернення на HTTPS відбулося. Supabase повідомив помилку: "+safe;}
+  else if(hasCode){statusEl.textContent="УСПІХ: Facebook і Supabase повернули код авторизації на HTTPS-сторінку. Android-повернення в цьому тесті не використовувалося.";}
+  else {statusEl.textContent="Повернення відбулося, але код авторизації не отримано.";}
+}
+button.addEventListener("click",async()=>{button.disabled=true;try{
+ const random=crypto.getRandomValues(new Uint8Array(32));
+ const verifier=Array.from(random,x=>x.toString(16).padStart(2,"0")).join("");
+ const digest=new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(verifier)));
+ const challenge=btoa(String.fromCharCode(...digest)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+ const url=new URL("https://qxrwtbrtfrbytgznfxgk.supabase.co/auth/v1/authorize");
+ url.search=new URLSearchParams({provider:"facebook",redirect_to:"https://primys800.github.io/KROZIQ/facebook-test.html",code_challenge:challenge,code_challenge_method:"s256",flow_type:"pkce"}).toString();
+ location.assign(url.toString());
+ }catch(e){statusEl.textContent="Не вдалося запустити тест у браузері.";button.disabled=false;}});
+</script></body></html>
