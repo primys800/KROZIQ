@@ -55,23 +55,37 @@ func run() -> void:
 	check(wallet.coins==140 and wallet.stock.hint==2 and not game.booster_use_button.disabled,"purchased hint usable immediately")
 	check(game.selected==-1,"no preselected tile needed")
 	game.booster_use_button.pressed.emit()
-	check(not is_instance_valid(game.booster_overlay) and game.booster_used and wallet.stock.hint==1,"use purchased hint directly")
-	check(game.selected>=0 and not game.hinted_cell.is_empty() and game.game.solution[game.hinted_cell]==game.game.hand[game.selected],"hint selects matching tile and cell")
-	var hint_cell: String=game.hinted_cell
-	var hint_index: int=game.hinted_tile
-	var other_index: int=-1
-	for i in range(game.game.hand.size()):
-		if game.game.hand[i]!=game.game.hand[hint_index]: other_index=i; break
-	if other_index>=0:
-		game.select_tile(other_index)
-		game.place(hint_cell,other_index)
-		check(game.drafts.is_empty() and game.hint_valid(),"wrong drag into highlighted cell rejected")
-		game.select_tile(other_index)
+	check(not is_instance_valid(game.booster_overlay) and game.hint_pending and not game.booster_used and wallet.stock.hint==2,"hint awaits target before spending")
+	var hint_cell: String=""
+	for k in game.game.solution:
+		if game.game.solution[k]==game.game.hand[0]: hint_cell=k; break
+	var original_hand: Array=game.game.hand.duplicate()
+	var original_score: int=game.game.scores[0]
 	game.cell_clicked(hint_cell)
-	check(game.drafts.get(hint_index,"")==hint_cell and game.game.hand[hint_index]==game.game.solution[hint_cell],"hint tap uses matching tile")
+	check(game.revealed_hints.get(hint_cell,"")==game.game.solution[hint_cell] and wallet.stock.hint==1 and game.booster_used,"reveal requested cell")
+	check(game.drafts.is_empty() and game.game.board.is_empty() and game.game.hand==original_hand and game.game.scores[0]==original_score,"hint is not a placement or a draw")
+	check(game.cell_nodes[hint_cell].get_theme_color("font_color")==Color("#778b99"),"hint letter is grey")
+	game.cell_clicked(hint_cell)
+	check(game.drafts.is_empty(),"tapping revealed cell alone never places a tile")
+	game.place(hint_cell,0)
+	check(game.drafts.get(0,"")==hint_cell,"manual placement accepted")
 	var reward_before: int=wallet.coins
 	game.submit_turn()
 	check(game.review_cells[hint_cell].correct and wallet.coins==reward_before,"hint correct and no coins mid-match")
+	game.restart()
+	var missing_cell: String=""
+	for k in game.game.solution:
+		if not game.game.hand.has(game.game.solution[k]): missing_cell=k; break
+	check(not missing_cell.is_empty(),"fixture for unavailable letter")
+	var saved_hand: Array=game.game.hand.duplicate()
+	game.use_booster("hint")
+	game.cell_clicked(missing_cell)
+	check(game.revealed_hints.get(missing_cell,"")==game.game.solution[missing_cell] and game.feedback.text.contains("немає серед літер"),"hint works without matching rack letter")
+	check(game.game.hand==saved_hand and game.drafts.is_empty() and wallet.stock.hint==0,"no automatic tile or extra draw")
+	game.clear_drafts()
+	check(game.revealed_hints.has(missing_cell),"undo keeps paid reveal")
+	game.submit_turn()
+	check(game.revealed_hints.has(missing_cell),"pass keeps reveal for future turns")
 	game.restart()
 	wallet.coins=200; wallet.stock.time=0
 	game.render()
@@ -86,7 +100,8 @@ func run() -> void:
 	game.review_timer.stop(); game.finish_review()
 	game.bot_timer.stop(); game.bot_turn()
 	game.review_timer.stop(); game.finish_review()
-	check(game.game.hand==initial and game.tray.get_child_count()==5,"empty turn preserves rack in actual UI")
+	check_ui_refill(game,initial)
+	initial=game.game.hand.duplicate()
 	var wrong_cell: String=""
 	for k in game.game.solution:
 		if not game.game.board.has(k) and game.game.solution[k]!=initial[0]:
@@ -97,7 +112,7 @@ func run() -> void:
 	game.review_timer.stop(); game.finish_review()
 	game.bot_timer.stop(); game.bot_turn()
 	game.review_timer.stop(); game.finish_review()
-	check(game.game.hand==initial and game.tray.get_child_count()==5,"incorrect tile returns to rack")
+	check_ui_refill(game,initial)
 	check(game.match_stats.wrong==1 and game.match_stats.correct==0 and game.game.scores[0]==0,"wrong tile earns no points")
 	wallet.coins=200; wallet.stock.time=0; wallet.stock.hint=2
 	game.queue_free()
@@ -167,3 +182,10 @@ func run() -> void:
 	prefs.storage_path=pref_path; prefs.values=old_values; prefs.apply_music()
 	print("UI regression: purchase, settings persistence, profile scrolling and booster limit")
 	quit(1 if failed else 0)
+
+func check_ui_refill(game,previous: Array) -> void:
+	var pool: Array=game.game.remaining_letters()
+	var retained: Array=[]
+	for letter in previous:
+		if pool.has(letter): pool.erase(letter); retained.append(letter)
+	check(game.game.hand.slice(0,retained.size())==retained and game.tray.get_child_count()==game.game.hand.size(),"rack keeps all still usable tiles after opponent move")

@@ -152,8 +152,10 @@ func test_retained_hand() -> void:
 		var g=Model.new(); g.start(seed_value%3,seed_value)
 		var first: Array=g.hand.duplicate()
 		check(first.size()==5,"five starting tiles")
-		check(g.submit({}).ok and g.retained_hand==first,"pass reserves all five")
-		check(g.bot_move().ok and g.hand==first,"all five survive bot turn")
+		check(g.submit({}).ok and g.retained_hand==first,"pass keeps all five pending opponent move")
+		check(g.bot_move().ok,"independent bot move")
+		check_refill(g,first)
+		first=g.hand.duplicate()
 		var placements: Dictionary={}
 		var occupied: Array=[]
 		for i in [0,2]:
@@ -163,7 +165,8 @@ func test_retained_hand() -> void:
 		check(placements.size()==2,"two placements available")
 		var kept: Array=[first[1],first[3],first[4]]
 		check(g.submit(placements).ok and g.retained_hand==kept,"retain precisely three unused tiles")
-		check(g.bot_move().ok and g.hand.size()==5 and g.hand.slice(0,3)==kept,"refill only two vacancies")
+		check(g.bot_move().ok,"bot plays after two placements")
+		check_refill(g,kept)
 		var remaining: Array=[]
 		for k in g.solution:
 			if not g.board.has(k): remaining.append(g.solution[k])
@@ -178,7 +181,8 @@ func test_retained_hand() -> void:
 		var wrong: Dictionary=g.submit({0:wrong_target})
 		check(wrong.ok and wrong.correct==0 and wrong.points==0 and not g.board.has(wrong_target),"incorrect letter rejected")
 		check(g.retained_hand==before_wrong,"incorrect and unplayed tiles all retained")
-		check(g.bot_move().ok and g.hand==before_wrong,"incorrect tile returns with entire original rack")
+		check(g.bot_move().ok,"bot plays after wrong placement")
+		check_refill(g,before_wrong)
 		var mixed: Dictionary={}
 		for k in g.solution:
 			if not g.board.has(k) and g.solution[k]==g.hand[0]:
@@ -190,13 +194,14 @@ func test_retained_hand() -> void:
 		check(mixed.size()==2,"mixed turn targets")
 		var result: Dictionary=g.submit(mixed)
 		check(result.ok and result.correct==1 and g.retained_hand==expected,"mixed turn consumes only correct tile")
-		check(g.bot_move().ok and g.hand.size()==5 and g.hand.slice(0,4)==expected,"one replacement after mixed turn")
+		check(g.bot_move().ok,"bot plays after mixed turn")
+		check_refill(g,expected)
 	var end=Model.new(); end.start(2,42)
 	var last: String=end.solution.keys()[0]
 	for k in end.solution:
 		if k!=last: end.board[k]={"letter":end.solution[k],"player":0}
 	end.hand=[end.solution[last]]
-	check(end.submit({}).ok and end.hand==[end.solution[last]],"bot gets one final reserved letter")
+	check(end.submit({}).ok and end.hand==[end.solution[last]],"same last letter available to both players")
 	check(end.bot_move().ok and end.finished and end.board.has(last),"bot can finish without a forced pass")
 	# The remaining player rack must still correspond to real vacant cells.
 	var late=Model.new(); late.start(2,42)
@@ -205,11 +210,34 @@ func test_retained_hand() -> void:
 		if not remaining.has(k): late.board[k]={"letter":late.solution[k],"player":0}
 	late.deal()
 	check(late.hand.size()==4,"four final tiles")
-	check(late.submit({}).ok and late.bot_move().correct==1,"bot plays even when all four are reserved")
-	check(late.hand.size()==3,"only unavailable tile removed")
-	var pool: Array=[]
-	for k in remaining:
-		if not late.board.has(k): pool.append(late.solution[k])
-	for letter in late.hand:
-		check(pool.has(letter),"endgame retains usable tiles"); pool.erase(letter)
-	print("Retained tiles: 50 seeds, empty/partial/incorrect turns, duplicate-safe reservation and endgame")
+	var human_rack: Array=late.hand.duplicate()
+	check(late.submit({}).ok and late.hand.size()==4,"bot gets full independent rack")
+	for letter in human_rack: check(late.hand.has(letter),"both players can hold the same letter")
+	check(late.bot_move().correct==4 and late.finished,"hard bot fills all four remaining cells")
+	# Explicit shared letter race with two distinct letters left.
+	var race=Model.new(); race.start(0,17)
+	var first_cell: String=race.solution.keys()[0]
+	var second_cell: String=""
+	for k in race.solution:
+		if race.solution[k]!=race.solution[first_cell]: second_cell=k; break
+	for k in race.solution:
+		if k!=first_cell and k!=second_cell: race.board[k]={"letter":race.solution[k],"player":0}
+	race.deal()
+	var old_rack: Array=race.hand.duplicate()
+	check(race.submit({}).ok and race.hand.size()==2,"no exclusive reservation")
+	check(race.bot_move().correct==1 and not race.finished,"easy bot plays one of shared letters")
+	check_refill(race,old_rack)
+	check(race.hand.size()==1,"obsolete letter removed only when no cell remains")
+	check(race.reveal_letter(first_cell if not race.board.has(first_cell) else second_cell,{})==race.hand[0],"hint reveals requested cell")
+	print("Retained tiles: 50 seeds, independent draws, contested final cells and correct refills")
+
+func check_refill(g,previous: Array) -> void:
+	var pool: Array=g.remaining_letters()
+	var kept: Array=[]
+	for letter in previous:
+		if pool.has(letter): pool.erase(letter); kept.append(letter)
+	check(g.hand.slice(0,kept.size())==kept,"all still usable unused tiles preserved in order")
+	check(g.hand.size()==mini(5,g.remaining_letters().size()),"refill to legal rack size")
+	var remaining: Array=g.remaining_letters()
+	for letter in g.hand:
+		check(remaining.has(letter),"valid rack multiset"); remaining.erase(letter)

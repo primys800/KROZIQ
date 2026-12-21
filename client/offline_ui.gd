@@ -42,8 +42,10 @@ var booster_ad_button: Button
 var booster_use_button: Button
 var booster_buttons: Dictionary={}
 var booster_plus: Dictionary={}
-var hinted_cell: String=""
-var hinted_tile: int=-1
+var hint_pending: bool=false
+# Revealed letters are visual hints, not placements, and persist until filled.
+var revealed_hints: Dictionary={}
+var inspected_cell: String=""
 var turn_badge: PanelContainer
 var earned_coins: int=0
 var match_started: int=0
@@ -150,33 +152,37 @@ func render() -> void:
 			if draft_id>=0:
 				c.text=game.hand[draft_id]; c.draft_index=draft_id
 				color=Style.GOLD if selected==draft_id else Color("#b5eddf")
-			if k==hinted_cell and draft_id<0 and mine and hint_valid():
-				color=Color("#a8eab3")
-				c.text=str(game.hand[hinted_tile])
+			var is_revealed: bool=revealed_hints.has(k) and not game.board.has(k) and draft_id<0
+			if is_revealed: c.text=str(revealed_hints[k])
+			elif hint_pending and mine and not game.board.has(k) and draft_id<0:
+				color=Color("#d6eef4")
+			if k==inspected_cell and mine and not game.board.has(k) and draft_id<0 and not is_revealed:
+				color=Color("#d5e6ed")
 			var font_size:=23
 			if reviewing and review_cells.has(k):
 				var mark: Dictionary=review_cells[k]
 				c.text="%s\n%s"%[mark.letter,("+%d"%int(mark.points)) if mark.correct else "×"]
 				color=Color("#90e6a5") if mark.correct else Color("#ff9696")
 				font_size=15
-			Style.button(c,color,Color.BLACK,font_size,7)
+			var ink: Color=Color("#778b99") if is_revealed and not (reviewing and review_cells.has(k)) else Color.BLACK
+			Style.button(c,color,ink,font_size,7)
 			c.add_theme_font_override("font",Style.title_font())
 			c.add_theme_stylebox_override("normal",Style.cell_skin(color))
 			c.add_theme_stylebox_override("hover",Style.cell_skin(color.lightened(0.12)))
 			c.add_theme_stylebox_override("pressed",Style.cell_skin(color.darkened(0.07)))
-			if game.bonuses.has(k) and not game.board.has(k) and draft_id<0 and not (reviewing and review_cells.has(k)) and k!=hinted_cell:
+			if game.bonuses.has(k) and not game.board.has(k) and draft_id<0 and not (reviewing and review_cells.has(k)) and not is_revealed:
 				c.text=""; Style.icon_button(c,"bonus_star",30); c.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
 			c.disabled=not mine or game.board.has(k)
 			if c.disabled:
 				c.add_theme_stylebox_override("disabled",Style.cell_skin(color))
-				c.add_theme_color_override("font_disabled_color",Color.BLACK)
+				c.add_theme_color_override("font_disabled_color",ink)
 			c.tile_dropped.connect(place); c.pressed.connect(cell_clicked.bind(k)); c.drag_cancelled.connect(cancel_drag); grid.add_child(c)
 			cell_nodes[k]=c
 	if mine:
 		for i in Drafts.available(drafts,game.hand.size()):
 			var b=Tile.new()
 			b.tile_index=i; b.text=game.hand[i]; b.custom_minimum_size=Vector2(50,56)
-			Style.button(b,Color("#a8eab3") if hint_valid() and i==hinted_tile else (Style.GOLD if selected==i else Color("#f7fcff")),Style.NAVY,29,12)
+			Style.button(b,Style.GOLD if selected==i else Color("#f7fcff"),Style.NAVY,29,12)
 			b.pressed.connect(select_tile.bind(i)); b.drag_cancelled.connect(cancel_drag); tray.add_child(b)
 	else:
 		var waiting:=Style.label("Результат ходу" if reviewing else ("Гра завершена" if game.finished else "Хід суперника…"),17)
@@ -204,7 +210,8 @@ func render_boosters(mine: bool) -> void:
 		if b.disabled:
 			b.add_theme_stylebox_override("disabled",Style.glossy(Color("#e0edf5"),18))
 			b.add_theme_color_override("font_disabled_color",Color("#54758d"))
-		b.tooltip_text="Один бустер за хід" if booster_used else ("Поповнити запас" if int(Wallet.stock[id])==0 else "Використати бустер")
+		b.tooltip_text="Один бустер за хід" if booster_used else ("Виберіть клітинку" if id=="hint" and hint_pending else ("Поповнити запас" if int(Wallet.stock[id])==0 else "Використати бустер"))
+		if id=="hint" and hint_pending: b.add_theme_stylebox_override("normal",Style.glossy(Color("#d5e6ed"),18))
 		b.pressed.connect(on_booster_pressed.bind(id)); booster_row.add_child(b)
 		booster_buttons[id]=b
 		var plus:=Button.new(); plus.text="+"; plus.custom_minimum_size=Vector2(30,30)
@@ -220,22 +227,26 @@ func render_boosters(mine: bool) -> void:
 func use_booster(id: String) -> void:
 	if is_instance_valid(booster_overlay): return
 	if reviewing or game.player!=0 or game.finished or booster_used: return
-	var tile_id: int=selected
+	if id=="hint":
+		if int(Wallet.stock.hint)<=0: return
+		if hint_pending:
+			hint_pending=false; feedback.text="Вибір підказки скасовано"; render(); return
+		selected=-1
+		hint_pending=true
+		if not inspected_cell.is_empty() and not revealed_hints.has(inspected_cell) and not game.reveal_letter(inspected_cell,drafts).is_empty():
+			reveal_hint(inspected_cell); return
+		feedback.text="Натисніть клітинку, літеру якої хочете відкрити"
+		render(); return
+	var tile_id: int=-1
 	var target: String=""
 	var updated: Array=[]
-	if id=="hint" or id=="super":
-		if id=="hint":
-			if tile_id>=0 and not drafts.has(tile_id):
-				target=game.hint_target(tile_id,drafts)
-			else:
-				for i in Drafts.available(drafts,game.hand.size()):
-					target=game.hint_target(i,drafts)
-					if not target.is_empty(): tile_id=i; break
-		else:
+	if id=="super":
+		for k in game.solution:
+			if game.board.has(k) or drafts.values().has(k): continue
 			for i in Drafts.available(drafts,game.hand.size()):
-				target=game.hint_target(i,drafts)
-				if not target.is_empty(): tile_id=i; break
-		if target.is_empty() or tile_id<0 or tile_id>=game.hand.size() or game.solution.get(target,"")!=game.hand[tile_id]:
+				if game.hand[i]==game.solution[k]: target=k; tile_id=i; break
+			if not target.is_empty(): break
+		if target.is_empty():
 			feedback.text="Немає вільної клітинки для цієї літери"; return
 	elif id=="replace":
 		if Drafts.available(drafts,game.hand.size()).is_empty(): return
@@ -246,11 +257,9 @@ func use_booster(id: String) -> void:
 	if not Wallet.consume(id):
 		feedback.text="Бустер недоступний"; return
 	booster_used=true
+	hint_pending=false
 	match_stats.boosters+=1
-	if id=="hint":
-		hinted_cell=target; hinted_tile=tile_id; selected=tile_id
-		feedback.text="Підказка: %s • натисніть зелену клітинку"%game.hand[tile_id]
-	elif id=="super":
+	if id=="super":
 		Drafts.move(drafts,tile_id,target); selected=-1
 		feedback.text="Суперпідказка розмістила літеру"
 	elif id=="replace":
@@ -293,33 +302,33 @@ func show_clue(k: String) -> void:
 	clue_line.text="  •  ".join(parts)
 func select_tile(i: int) -> void:
 	if reviewing or game.player!=0 or game.finished: return
-	selected=i if hint_valid() and i==hinted_tile else (-1 if selected==i else i)
+	selected=-1 if selected==i else i
+	hint_pending=false; inspected_cell=""
 	Preferences.play_effect("tap"); render()
 func cell_clicked(k: String) -> void:
 	if reviewing or game.player!=0 or game.finished: return
-	if k==hinted_cell and hint_valid():
-		place(k,hinted_tile); return
+	if hint_pending:
+		reveal_hint(k); return
 	var occupant: int=Drafts.index_at(drafts,k)
 	if selected>=0:
 		if occupant==selected: selected=-1; render()
 		else: place(k,selected)
 	elif occupant>=0:
 		selected=occupant; render()
+	elif game.solution.has(k) and not game.board.has(k):
+		inspected_cell=k; render()
 func place(k: String,i: int) -> void:
 	if reviewing or game.player!=0 or game.finished or not game.solution.has(k) or game.board.has(k) or i<0 or i>=game.hand.size(): return
-	if hint_valid() and k==hinted_cell and game.hand[i]!=game.solution[k]:
-		feedback.text="Підказка: потрібна літера %s"%game.solution[k]
-		selected=hinted_tile; render(); return
-	var used_hint: bool=hint_valid() and (k==hinted_cell or i==hinted_tile)
+	# A drag or manual tile selection is required, even on a revealed cell.
+	hint_pending=false; inspected_cell=""
 	Drafts.move(drafts,i,k)
-	if used_hint: clear_hint()
 	selected=-1; Preferences.play_effect("tap"); Preferences.pulse(25); render()
 func return_tile(i: int) -> void:
 	if reviewing or game.player!=0 or game.finished: return
 	drafts.erase(i); selected=-1; render()
 func clear_drafts() -> void:
 	if reviewing or game.player!=0 or game.finished: return
-	drafts.clear(); clear_hint(); selected=-1; render()
+	drafts.clear(); cancel_hint_selection(); selected=-1; render()
 func tick() -> void:
 	if is_instance_valid(booster_overlay): return
 	if reviewing or game.player!=0 or game.finished: return
@@ -330,7 +339,7 @@ func submit_turn() -> void:
 	if reviewing or game.player!=0 or game.finished: return
 	var result: Dictionary=game.submit(drafts)
 	if not result.ok: return
-	drafts.clear(); clear_hint(); selected=-1
+	drafts.clear(); cancel_hint_selection(); selected=-1
 	begin_review(result)
 func bot_turn() -> void:
 	if reviewing: return
@@ -403,7 +412,7 @@ func finish_review() -> void:
 	if game.finished: show_result()
 	elif game.player==1: bot_timer.start()
 	else:
-		seconds=60; booster_used=false; clear_hint(); turn_timer.start()
+		seconds=60; booster_used=false; cancel_hint_selection(); turn_timer.start()
 		if Preferences.enabled("notifications"):
 			feedback.text="Ваш хід! Можна розміщувати літери."
 			Preferences.play_effect("turn")
@@ -414,6 +423,7 @@ func start_match() -> void:
 	match_started=Time.get_ticks_msec()
 	match_id=Crypto.new().generate_random_bytes(16).hex_encode()
 	match_saved=false; earned_xp=0; earned_coins=0; old_level=Profile.level()
+	revealed_hints.clear(); cancel_hint_selection()
 	match_stats={"correct":0,"wrong":0,"words":0,"doubles":0,"boosters":0}
 	profile_name=Profile.nickname
 
@@ -487,7 +497,7 @@ func restart_from_result(overlay: Control) -> void:
 
 func restart() -> void:
 	review_timer.stop(); bot_timer.stop(); reviewing=false; review_cells.clear()
-	start_match(); drafts.clear(); booster_used=false; clear_hint(); selected=-1; seconds=60; feedback.text="Нова тренувальна гра"; turn_timer.start(); render()
+	start_match(); drafts.clear(); booster_used=false; cancel_hint_selection(); selected=-1; seconds=60; feedback.text="Нова тренувальна гра"; turn_timer.start(); render()
 func go_home() -> void:
 	get_tree().change_scene_to_file("res://Home.tscn")
 
@@ -616,10 +626,23 @@ func close_booster_offer() -> void:
 	turn_timer.paused=false
 	render()
 
-func hint_valid() -> bool:
-	return hinted_tile>=0 and hinted_tile<game.hand.size() and not drafts.has(hinted_tile) and not hinted_cell.is_empty() and not game.board.has(hinted_cell) and game.solution.get(hinted_cell,"")==game.hand[hinted_tile]
-func clear_hint() -> void:
-	hinted_cell=""; hinted_tile=-1
+func cancel_hint_selection() -> void:
+	hint_pending=false; inspected_cell=""
+func reveal_hint(k: String) -> void:
+	if not hint_pending or booster_used or reviewing or game.player!=0 or game.finished: return
+	var letter: String=game.reveal_letter(k,drafts)
+	if letter.is_empty() or revealed_hints.has(k):
+		feedback.text="Виберіть іншу порожню клітинку"; return
+	if not Wallet.consume("hint"):
+		cancel_hint_selection(); feedback.text="Бустер недоступний"; render(); return
+	revealed_hints[k]=letter
+	cancel_hint_selection()
+	selected=-1; booster_used=true; match_stats.boosters+=1
+	var in_rack: bool=false
+	for i in Drafts.available(drafts,game.hand.size()):
+		if game.hand[i]==letter: in_rack=true; break
+	feedback.text="Підказка: %s • поставте літеру самостійно"%letter if in_rack else "Підказка: %s • немає серед літер, залишиться на полі"%letter
+	render()
 func turn_skin(tint: Color,edge: Color) -> StyleBoxFlat:
 	var skin:=Style.panel(tint,edge,13)
 	for side in [SIDE_LEFT,SIDE_RIGHT,SIDE_TOP,SIDE_BOTTOM]: skin.set_content_margin(side,3)

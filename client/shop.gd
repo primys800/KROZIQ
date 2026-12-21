@@ -68,7 +68,7 @@ func show_tab(index: int,preserve_scroll: bool=false) -> void:
 	price_buttons.clear(); quantity_labels.clear()
 	for c in content.get_children(): content.remove_child(c); c.queue_free()
 	if tab==0:
-		var descriptions=["Показує правильну клітинку для вибраної літери.","Додає 15 секунд до ходу.","Замінює невикористані літери.","Ставить одну правильну літеру на поле."]
+		var descriptions=["Відкриває сіру літеру у вибраній клітинці. Не ставить її автоматично.","Додає 15 секунд до ходу.","Замінює невикористані літери.","Ставить одну правильну літеру на поле."]
 		for i in range(4):
 			var id: String=Wallet.IDS[i]
 			var col: VBoxContainer=product_card()

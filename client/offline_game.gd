@@ -9,7 +9,7 @@ var words: Array=[]
 var board: Dictionary={}
 var bonuses: Array=[]
 var hand: Array=[]
-# Reserve unused and incorrectly placed player tiles during the bot turn.
+# Keep the human rack between turns; it never restricts the bot's independent deal.
 var retained_hand: Array=[]
 var scores: Array[int]=[0,0]
 var player:=0
@@ -53,25 +53,30 @@ func start(level: int=1, seed_value: int=-1, requested_puzzle: int=-1) -> void:
 func cell(y: int,x: int) -> String:
 	return "%d:%d"%[y,x]
 
-func deal() -> void:
-	var available: Array=[]
+func remaining_letters() -> Array:
+	var pool: Array=[]
 	for k in solution:
-		if not board.has(k): available.append(solution[k])
+		if not board.has(k): pool.append(solution[k])
+	return pool
+
+func deal() -> void:
+	var available: Array=remaining_letters()
 	hand.clear()
-	var all_available: Array=available.duplicate()
-	for letter in retained_hand:
-		# During the last few cells the bot may use a reserved letter.
-		# Preserve every tile that still has a corresponding vacant cell.
-		if not available.has(letter): continue
-		available.erase(letter)
-		if player==0: hand.append(letter)
-	if player==1 and available.is_empty() and not all_available.is_empty():
-		# One endgame move, rather than repeatedly passing.
-		hand.append(all_available[rng.randi_range(0,all_available.size()-1)])
-		return
+	if player==0:
+		# Keep unused/wrong letters as long as a matching vacant cell exists.
+		# An opponent can fill that cell first; only then replace unusable tiles.
+		for letter in retained_hand:
+			if not available.has(letter): continue
+			available.erase(letter); hand.append(letter)
+		retained_hand.clear()
+	# The bot always draws from the entire vacant-cell multiset.
+	# No deduction for letters present on the human rack.
 	for _i in range(mini(5-hand.size(),available.size())):
 		hand.append(available.pop_at(rng.randi_range(0,available.size()-1)))
-	if player==0: retained_hand.clear()
+
+func reveal_letter(target: String,drafts: Dictionary) -> String:
+	if player!=0 or finished or not solution.has(target) or board.has(target) or drafts.values().has(target): return ""
+	return str(solution[target])
 
 func complete(word: Array,state: Dictionary) -> bool:
 	for k in word:
