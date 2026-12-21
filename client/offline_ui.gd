@@ -54,6 +54,8 @@ var revealed_hints: Dictionary={}
 var inspected_cell: String=""
 var turn_badge: PanelContainer
 var earned_coins: int=0
+var field_loss: int=0
+var field_label: Label
 var match_started: int=0
 var match_id: String=""
 var match_saved:=false
@@ -63,6 +65,8 @@ var exit_overlay: Control
 var match_stats: Dictionary={}
 var profile_name: String="Гість"
 func _ready() -> void:
+	if not Wallet.can_start_field():
+		go_home.call_deferred(); return
 	start_match(); stack=Style.layout(self)
 	stack.add_theme_constant_override("separation",5)
 	var top:=HBoxContainer.new(); stack.add_child(top)
@@ -73,6 +77,11 @@ func _ready() -> void:
 	var coin_row:=HBoxContainer.new(); coin_panel.add_child(coin_row)
 	coin_row.add_child(Style.art("coin",Vector2(25,25)))
 	coin_balance=Style.heading(str(Wallet.coins),17); coin_row.add_child(coin_balance)
+	var field_panel:=PanelContainer.new()
+	field_panel.add_theme_stylebox_override("panel",Style.panel(Color("#e5f9fa"),Color.WHITE,12)); top.add_child(field_panel)
+	var field_row:=HBoxContainer.new(); field_panel.add_child(field_row)
+	field_row.add_child(Style.art("field",Vector2(23,23)))
+	field_label=Style.heading(Wallet.field_short(),16); field_row.add_child(field_label)
 	var score_row:=HBoxContainer.new(); stack.add_child(score_row)
 	score_you=player_card(score_row,profile_name,"avatar"+str(Profile.avatar),false)
 	round_clock=preload("res://round_clock.gd").new(); score_row.add_child(round_clock)
@@ -219,6 +228,7 @@ func render_boosters(mine: bool) -> void:
 	clear_children(booster_row)
 	booster_buttons.clear(); booster_plus.clear()
 	if is_instance_valid(coin_balance): coin_balance.text=str(Wallet.coins)
+	if is_instance_valid(field_label): field_label.text=Wallet.field_short()
 	var short_names=["Підказка","+15 с","Заміна","Супер"]
 	for i in range(4):
 		var id: String=Wallet.IDS[i]
@@ -358,6 +368,7 @@ func clear_drafts() -> void:
 	if reviewing or game.player!=0 or game.finished: return
 	drafts.clear(); cancel_hint_selection(); selected=-1; render()
 func tick() -> void:
+	if is_instance_valid(field_label): field_label.text=Wallet.field_short()
 	if is_instance_valid(booster_overlay): return
 	if reviewing or game.player!=0 or game.finished: return
 	seconds=maxi(0,seconds-1); round_clock.update_time(seconds,true); clock_line.text="Ваш хід • %02d с"%seconds
@@ -450,13 +461,14 @@ func start_match() -> void:
 	game.start(difficulty,-1,Profile.next_puzzle())
 	match_started=Time.get_ticks_msec()
 	match_id=Crypto.new().generate_random_bytes(16).hex_encode()
-	match_saved=false; earned_xp=0; earned_coins=0; old_level=Profile.level()
+	match_saved=false; earned_xp=0; earned_coins=0; field_loss=0; old_level=Profile.level()
 	revealed_hints.clear(); cancel_hint_selection()
 	match_stats={"correct":0,"wrong":0,"words":0,"doubles":0,"boosters":0}
 	profile_name=Profile.nickname
 
 func save_match_stats() -> void:
 	if not game.finished: return
+	field_loss=Wallet.settle_field_loss(match_id,game.scores[0]<game.scores[1])
 	if not match_saved:
 		var row: Dictionary=match_stats.duplicate()
 		row.merge({"id":match_id,"score":game.scores[0],"rival":game.scores[1],"level":difficulty,"puzzle":game.puzzle_index,"seconds":int((Time.get_ticks_msec()-match_started)/1000),"date":Time.get_date_string_from_system()})
@@ -511,8 +523,10 @@ func show_result() -> void:
 		col.add_child(Style.heading("+%d XP • рівень %d"%[earned_xp,Profile.level()],22,Style.TEAL))
 		if Profile.level()>old_level: col.add_child(Style.heading("Новий рівень!",23,Style.ORANGE))
 	if earned_coins>0: col.add_child(Style.heading("+%d KRO на баланс"%earned_coins,22,Style.TEAL))
+	var field_info: String=("−1 поле • " if field_loss==1 else ("Поля не списано • " if field_loss==0 else "Помилка збереження • "))+Wallet.field_status()
+	var fields_note:=Style.label(field_info,17); fields_note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; col.add_child(fields_note)
 	col.add_child(Style.label("Тренувальний матч • без рейтингу",16))
-	var again:=Style.primary_button("Нова гра","play",74)
+	var again:=Style.primary_button("Нова гра" if Wallet.can_start_field() else "Поповнити поля","play",74)
 	again.pressed.connect(restart_from_result.bind(overlay)); col.add_child(again)
 	var home:=Button.new(); home.text="До меню"; home.custom_minimum_size.y=54; Style.button(home)
 	home.pressed.connect(go_home); col.add_child(home)
@@ -520,10 +534,13 @@ func show_result() -> void:
 	var fade:=create_tween(); fade.tween_property(overlay,"modulate:a",1.0,0.22)
 
 func restart_from_result(overlay: Control) -> void:
+	if not Wallet.can_start_field():
+		Wallet.shop_initial_tab=3; get_tree().change_scene_to_file("res://Shop.tscn"); return
 	overlay.hide(); overlay.queue_free()
 	restart()
 
 func restart() -> void:
+	if not Wallet.can_start_field(): return
 	reset_board_zoom()
 	review_timer.stop(); bot_timer.stop(); reviewing=false; review_cells.clear()
 	start_match(); drafts.clear(); booster_used=false; cancel_hint_selection(); selected=-1; seconds=60; feedback.text="Нова тренувальна гра"; turn_timer.start(); render()
@@ -539,13 +556,13 @@ func confirm_exit() -> void:
 	var col: VBoxContainer=dialog.content
 	col.add_child(Style.art("history",Vector2(80,80)))
 	col.add_child(Style.heading("Вийти з матчу?",30))
-	var detail:=Style.label("Поточний тренувальний матч не буде збережено.",20)
+	var detail:=Style.label("Вихід із незавершеного матчу — поразка. Буде списано 1 поле, якщо не діє безкінечний режим.",20)
 	detail.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; col.add_child(detail)
 	var buttons:=HBoxContainer.new(); col.add_child(buttons)
 	var stay:=Button.new(); stay.text="Продовжити"; stay.custom_minimum_size.y=58; stay.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	Style.button(stay,Style.TEAL,Color.WHITE,19); stay.pressed.connect(close_exit); buttons.add_child(stay)
 	var leave:=Button.new(); leave.text="Вийти"; leave.custom_minimum_size.y=58; leave.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	Style.button(leave,Color("#d55858"),Color.WHITE,20); leave.pressed.connect(go_home); buttons.add_child(leave)
+	Style.button(leave,Color("#d55858"),Color.WHITE,20); leave.pressed.connect(abandon_match); buttons.add_child(leave)
 func close_exit() -> void:
 	if is_instance_valid(exit_overlay): exit_overlay.hide(); exit_overlay.queue_free()
 	exit_overlay=null
@@ -709,3 +726,10 @@ func update_zoom_controls(value: float) -> void:
 	zoom_reset.text="%d%%"%roundi(value*100)
 	zoom_pan.disabled=value<=1.0
 	zoom_pan.set_pressed_no_signal(board_view.pan_mode)
+
+func abandon_match() -> void:
+	if not game.finished:
+		var spent: int=Wallet.settle_field_loss(match_id,true)
+		if spent<0:
+			feedback.text="Не вдалося зберегти результат"; close_exit(); return
+	go_home()

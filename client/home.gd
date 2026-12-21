@@ -8,12 +8,16 @@ var setting_status: Label
 var reward_tab: int=0
 var reward_message: String=""
 var tutorial_step: int=0
+var field_label: Label
+var field_timer: Timer
+var fields_overlay: Control
 func _ready() -> void:
 	root_stack=Style.layout(self,true); stack=root_stack; show_home()
 	first_run.call_deferred()
+	field_timer=Timer.new(); field_timer.wait_time=1.0; field_timer.timeout.connect(refresh_field_label); add_child(field_timer); field_timer.start()
 func clear() -> void:
 	stack=root_stack
-	settings_scroll=null; setting_switches.clear(); setting_status=null
+	settings_scroll=null; setting_switches.clear(); setting_status=null; field_label=null
 	for c in stack.get_children(): stack.remove_child(c); c.queue_free()
 func action(value: String,color: Color,callback: Callable,height: int=62,enabled: bool=true,icon: String="") -> void:
 	var b: Button
@@ -68,6 +72,7 @@ func show_home() -> void:
 	var balance:=HBoxContainer.new(); balance_panel.add_child(balance)
 	balance.add_child(Style.art("coin",Vector2(27,27))); balance.add_child(Style.heading(str(Wallet.coins)+" KRO",22))
 	var pencil:=Button.new(); pencil.text="✎"; pencil.custom_minimum_size=Vector2(50,48); pencil.size_flags_vertical=Control.SIZE_SHRINK_BEGIN; Style.button(pencil); pencil.pressed.connect(open_profile); header.add_child(pencil)
+	add_field_status()
 	space()
 	action("Грати",Style.ORANGE,show_modes,108,true,"play")
 	var row1:=HBoxContainer.new(); stack.add_child(row1)
@@ -107,6 +112,7 @@ func show_modes() -> void:
 	action("←  Головне меню",Color.WHITE,show_home,50)
 	var gap:=Control.new(); gap.custom_minimum_size.y=22; stack.add_child(gap)
 	stack.add_child(Style.heading("Вибір режиму",34))
+	add_field_status()
 	mode_card("Гра з другом","Запроси друга за кодом кімнати","friends_duel",open_online)
 	mode_card("Випадкова гра","Знайди суперника серед гравців онлайн","random",show_search)
 	var panel:=PanelContainer.new()
@@ -194,6 +200,7 @@ func show_rules() -> void:
 	action("Зрозуміло",Style.ORANGE,show_settings,64)
 	space(); version()
 func start_bot(level: int) -> void:
+	if not Wallet.can_start_field(): show_empty_fields(); return
 	var scene: PackedScene=load("res://Offline.tscn")
 	var instance=scene.instantiate()
 	instance.difficulty=level
@@ -369,3 +376,35 @@ func show_tutorial() -> void:
 		action("Почати грати",Style.ORANGE,finish_tutorial,68)
 	space()
 	action("Пропустити навчання",Color.WHITE,finish_tutorial,54)
+
+func add_field_status() -> void:
+	var row:=HBoxContainer.new(); stack.add_child(row)
+	var panel:=PanelContainer.new()
+	panel.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	var skin:=Style.panel(Color("#f5fbff"),Color.WHITE,15)
+	for side in [SIDE_LEFT,SIDE_TOP,SIDE_RIGHT,SIDE_BOTTOM]: skin.set_content_margin(side,5)
+	panel.add_theme_stylebox_override("panel",skin); row.add_child(panel)
+	var line:=HBoxContainer.new(); panel.add_child(line)
+	line.add_child(Style.art("field",Vector2(32,32)))
+	field_label=Style.heading(Wallet.field_status(),16)
+	field_label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	field_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; line.add_child(field_label)
+	var b:=Button.new(); b.text="+"; b.custom_minimum_size=Vector2(48,42)
+	Style.button(b,Style.TEAL,Color.WHITE,24); b.pressed.connect(open_fields_shop); row.add_child(b)
+func refresh_field_label() -> void:
+	if is_instance_valid(field_label): field_label.text=Wallet.field_status()
+func open_fields_shop() -> void:
+	Wallet.shop_initial_tab=3; open_shop()
+func show_empty_fields() -> void:
+	if is_instance_valid(fields_overlay): return
+	var dialog: Dictionary=Style.popup(self,410)
+	fields_overlay=dialog.overlay
+	var col: VBoxContainer=dialog.content
+	col.add_child(Style.art("field",Vector2(90,90)))
+	col.add_child(Style.heading("Поля закінчилися",27))
+	note(col,Wallet.field_status())
+	note(col,"Дочекайтеся відновлення або поповніть запас у магазині.")
+	var shop:=Button.new(); shop.text="До магазину"; shop.custom_minimum_size.y=58
+	Style.button(shop,Style.ORANGE,Color.WHITE,22); shop.pressed.connect(open_fields_shop); col.add_child(shop)
+	var back:=Button.new(); back.text="Закрити"; back.custom_minimum_size.y=48; Style.button(back)
+	back.pressed.connect(func(): fields_overlay.hide(); fields_overlay.queue_free(); fields_overlay=null); col.add_child(back)

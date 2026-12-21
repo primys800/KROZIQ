@@ -6,6 +6,9 @@ var scroll: ScrollContainer
 var scroll_revision: int=0
 var scroll_content: MarginContainer
 var balance: Label
+var fields_label: Label
+var field_offer_buttons: Dictionary={}
+var field_timer: Timer
 var info: Label
 var tab:=0
 var quantities: Dictionary={}
@@ -31,11 +34,11 @@ func _ready() -> void:
 	wallet_row.add_child(Style.art("coin",Vector2(38,38)))
 	balance=Style.heading("",21); wallet_row.add_child(balance)
 	var tabs:=HBoxContainer.new(); stack.add_child(tabs)
-	for i in range(3):
+	for i in range(4):
 		var b:=Button.new()
-		b.text=["Бустери","Набори","Монети"][i]; b.custom_minimum_size.y=54
-		b.size_flags_horizontal=Control.SIZE_EXPAND_FILL; Style.button(b,Color.WHITE,Style.NAVY,19)
-		Style.icon_button(b,["super","gift","coin"][i],28)
+		b.text=["Бустери","Набори","Монети","Поля"][i]; b.custom_minimum_size.y=54
+		b.size_flags_horizontal=Control.SIZE_EXPAND_FILL; Style.button(b,Color.WHITE,Style.NAVY,16)
+		Style.icon_button(b,["super","gift","coin","field"][i],22)
 		b.pressed.connect(show_tab.bind(i)); tabs.add_child(b); tab_buttons.append(b)
 	scroll=ScrollContainer.new()
 	scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL
@@ -57,15 +60,18 @@ func _ready() -> void:
 	bar.add_theme_stylebox_override("grabber",Style.panel(Color("#6eb6cf"),Color("#6eb6cf"),4))
 	info=Style.label("Тренувальна економіка • без реальних платежів",17)
 	info.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; info.custom_minimum_size.y=30; stack.add_child(info)
-	show_tab(0)
+	var initial: int=Wallet.shop_initial_tab
+	Wallet.shop_initial_tab=0
+	show_tab(initial)
+	field_timer=Timer.new(); field_timer.wait_time=1.0; field_timer.timeout.connect(update_fields_label); add_child(field_timer); field_timer.start()
 func show_tab(index: int,preserve_scroll: bool=false) -> void:
 	var old_position: int=scroll.scroll_vertical if preserve_scroll and index==tab else 0
 	scroll_revision+=1
 	tab=index
 	for i in range(tab_buttons.size()):
-		Style.button(tab_buttons[i],Style.TEAL if i==tab else Color.WHITE,Color.WHITE if i==tab else Style.NAVY,18)
+		Style.button(tab_buttons[i],Style.TEAL if i==tab else Color.WHITE,Color.WHITE if i==tab else Style.NAVY,16)
 	balance.text="%d KRO"%Wallet.coins
-	price_buttons.clear(); quantity_labels.clear()
+	price_buttons.clear(); quantity_labels.clear(); field_offer_buttons.clear(); fields_label=null
 	for c in content.get_children(): content.remove_child(c); c.queue_free()
 	if tab==0:
 		var descriptions=["Відкриває сіру літеру у вибраній клітинці. Не ставить її автоматично.","Додає 15 секунд до ходу.","Замінює невикористані літери.","Ставить одну правильну літеру на поле."]
@@ -101,7 +107,7 @@ func show_tab(index: int,preserve_scroll: bool=false) -> void:
 	elif tab==1:
 		add_pack_heading()
 		add_pack_cards()
-	else:
+	elif tab==2:
 		var daily:=Button.new(); daily.text="Щоденний бонус +%d KRO"%Wallet.daily_reward(Time.get_date_string_from_system()); daily.custom_minimum_size.y=68
 		Style.button(daily,Style.TEAL,Color.WHITE,22); Style.icon_button(daily,"gift",42); daily.pressed.connect(claim_daily); content.add_child(daily)
 		for offer in [[100,39],[300,99],[650,199],[1400,399]]:
@@ -112,6 +118,8 @@ func show_tab(index: int,preserve_scroll: bool=false) -> void:
 			detail.add_child(Style.label("%d KRO"%offer[0],27))
 			detail.add_child(Style.label("%d грн • недоступно"%offer[1],18))
 			col.add_child(Style.label("Реальні платежі ще не підключено",16))
+	else:
+		add_field_offers()
 	enable_touch_scroll(scroll_content)
 	restore_scroll.call_deferred(old_position,scroll_revision)
 func enable_touch_scroll(node: Node) -> void:
@@ -274,3 +282,36 @@ func close_notice(open_coins: bool=false) -> void:
 	if open_coins: show_tab(2)
 func go_home() -> void:
 	get_tree().change_scene_to_file("res://Home.tscn")
+
+func add_field_offers() -> void:
+	var status:=product_card()
+	status.add_child(Style.art("field",Vector2(90,90)))
+	status.add_child(Style.heading("Запас полів",26))
+	fields_label=Style.heading(Wallet.field_status(),19)
+	fields_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	status.add_child(fields_label)
+	var explanation:=Style.label("5 безкоштовних полів. Поразка −1. Відновлення +1 кожні 30 хвилин. Перемога й нічия без витрат.",17)
+	explanation.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; status.add_child(explanation)
+	for id in ["field","unlimited_fields"]:
+		var col:=product_card()
+		var row:=HBoxContainer.new(); col.add_child(row)
+		row.add_child(Style.art(id,Vector2(80,80)))
+		var words:=VBoxContainer.new(); words.size_flags_horizontal=Control.SIZE_EXPAND_FILL; row.add_child(words)
+		words.add_child(Style.heading("+1 поле" if id=="field" else "Безкінечні поля • 6 год",23))
+		var desc:=Style.label("Поповнює запас. Понад 5 — додатковий запас." if id=="field" else "Активується одразу. Поразки не витрачають поля протягом 6 годин.",16)
+		desc.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; words.add_child(desc)
+		var b:=Button.new()
+		b.text="%d KRO"%(Wallet.FIELD_PRICE if id=="field" else Wallet.FIELD_UNLIMITED_PRICE)
+		b.custom_minimum_size.y=58; Style.button(b,Style.ORANGE,Color.WHITE,23)
+		Style.icon_button(b,"coin",30); b.pressed.connect(buy_fields.bind(id)); col.add_child(b); field_offer_buttons[id]=b
+func update_fields_label() -> void:
+	if is_instance_valid(fields_label): fields_label.text=Wallet.field_status()
+func buy_fields(id: String) -> void:
+	if is_instance_valid(notice): return
+	var cost: int=Wallet.FIELD_PRICE if id=="field" else Wallet.FIELD_UNLIMITED_PRICE
+	if Wallet.coins<cost: show_shortage(cost); return
+	if Wallet.buy_field_offer(id):
+		show_tab(3,true)
+		Preferences.play_effect("correct"); Preferences.pulse(40)
+		show_notice("Покупка вдала!",("+1 поле" if id=="field" else "Безкінечні поля активовано на 6 годин")+"\n"+Wallet.field_status()+"\nЗалишок: %d KRO"%Wallet.coins,true,false,id)
+	else: show_notice("Покупка не збережена","Монети не списано.",false)
