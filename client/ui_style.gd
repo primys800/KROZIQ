@@ -47,6 +47,8 @@ static func glossy(color: Color,radius: int) -> StyleBoxTexture:
 	for side in [SIDE_LEFT,SIDE_RIGHT,SIDE_TOP,SIDE_BOTTOM]:
 		s.set_texture_margin(side,float(r+6))
 		s.set_content_margin(side,5.0)
+	# The painted face ends above its drop shadow; center content in that face.
+	s.set_content_margin(SIDE_TOP,3.0); s.set_content_margin(SIDE_BOTTOM,9.0)
 	texture_cache[key]=s
 	return s
 static func button(b: Button,color: Color=Color.WHITE,ink: Color=NAVY,font: int=22,radius: int=16) -> void:

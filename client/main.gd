@@ -89,7 +89,7 @@ func _ready() -> void:
 	key=LineEdit.new(); key.placeholder_text="Публічний publishable / anon key"; key.custom_minimum_size.y=48; Style.input_field(key); connection.add_child(key)
 	url.visible=not embedded; key.visible=not embedded
 	var login:=add_button("Підключитися як гість",_sign_in.bind(true),connection,Style.TEAL)
-	add_button("Увійти через email",open_login,connection)
+	add_button("Увійти до акаунта",open_login,connection)
 	config_button=add_button("Налаштування сервера",toggle_connection)
 	config_button.visible=not embedded
 	field_bar=HBoxContainer.new(); root.add_child(field_bar)
@@ -213,6 +213,9 @@ func _sign_in(allow_guest: bool=true) -> void:
 		online_shop_button.disabled=account_snapshot.is_empty()
 		refresh_field_selector()
 		if not match_id.is_empty(): await _poll()
+		if Network.open_shop_requested:
+			Network.open_shop_requested=false
+			open_online_shop(false)
 
 func _create() -> void:
 	if busy: return

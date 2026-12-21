@@ -15,6 +15,11 @@ var fields_overlay: Control
 var bell_button: Button
 var inbox_timer: Timer
 var inbox_busy: bool=false
+var home_name: Label
+var home_auth: Label
+var home_balance: Label
+var home_level: Label
+var home_photo: TextureRect
 func _ready() -> void:
 	root_stack=Style.layout(self,true); stack=root_stack; show_home()
 	first_run.call_deferred()
@@ -24,6 +29,7 @@ func _ready() -> void:
 func clear() -> void:
 	stack=root_stack
 	settings_scroll=null; setting_switches.clear(); setting_status=null; field_label=null; bell_button=null
+	home_name=null; home_auth=null; home_balance=null; home_level=null; home_photo=null
 	for c in stack.get_children(): stack.remove_child(c); c.queue_free()
 func action(value: String,color: Color,callback: Callable,height: int=62,enabled: bool=true,icon: String="") -> void:
 	var b: Button
@@ -51,12 +57,14 @@ func card() -> VBoxContainer:
 	return col
 func tile(parent: HBoxContainer,value: String,icon: String,callback: Callable,enabled: bool=true) -> void:
 	var b:=Button.new()
-	b.text=value; b.custom_minimum_size.y=102
+	b.tooltip_text=value; b.custom_minimum_size.y=102
 	b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	Style.button(b,Color("#ecf8ff"),Style.NAVY,20,18)
-	Style.icon_button(b,icon,52)
-	b.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
-	b.vertical_icon_alignment=VERTICAL_ALIGNMENT_TOP
+	var center:=CenterContainer.new(); b.add_child(center); center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var col:=VBoxContainer.new(); col.alignment=BoxContainer.ALIGNMENT_CENTER; col.add_theme_constant_override("separation",4); center.add_child(col)
+	col.add_child(Style.art(icon,Vector2(48,48)))
+	col.add_child(Style.heading(value,20))
+	ignore_child_input(center)
 	b.disabled=not enabled
 	if enabled: b.pressed.connect(callback)
 	parent.add_child(b)
@@ -66,28 +74,31 @@ func show_home() -> void:
 	stack.add_child(Style.brand(Vector2(420,125)))
 	var identity:=card()
 	var header:=HBoxContainer.new(); identity.add_child(header)
-	header.add_child(Style.art("avatar"+str(Profile.avatar),Vector2(120,120)))
+	header.add_theme_constant_override("separation",10)
+	home_photo=Style.art("avatar0",Vector2(104,104)); home_photo.size_flags_vertical=Control.SIZE_SHRINK_CENTER; header.add_child(home_photo)
 	var details:=VBoxContainer.new(); details.size_flags_horizontal=Control.SIZE_EXPAND_FILL; details.alignment=BoxContainer.ALIGNMENT_CENTER; header.add_child(details)
-	var nick:=Style.heading(Profile.nickname,28); nick.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS; nick.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT; details.add_child(nick)
-	var local:=Style.label("Рівень %d • %d XP"%[Profile.level(),Profile.xp()],17); local.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT; details.add_child(local)
-	details.add_child(Style.progress_bar(Profile.xp()%200,200))
+	home_name=Style.heading("Увійти до акаунта",25); home_name.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS; home_name.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT; details.add_child(home_name)
+	home_auth=Style.label("",15,Color("#16776b")); home_auth.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT; home_auth.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; details.add_child(home_auth)
+	home_level=Style.label("",17); home_level.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT; details.add_child(home_level)
 	var balance_panel:=PanelContainer.new(); balance_panel.size_flags_horizontal=Control.SIZE_SHRINK_BEGIN
 	var balance_skin:=Style.panel(Color("#fff2be"),Color("#ffe5a0"),14)
 	for side in [SIDE_LEFT,SIDE_TOP,SIDE_RIGHT,SIDE_BOTTOM]: balance_skin.set_content_margin(side,5)
 	balance_panel.add_theme_stylebox_override("panel",balance_skin); details.add_child(balance_panel)
 	var balance:=HBoxContainer.new(); balance_panel.add_child(balance)
-	balance.add_child(Style.art("coin",Vector2(27,27))); balance.add_child(Style.heading(str(Wallet.coins)+" KRO",22))
-	var profile_actions:=VBoxContainer.new(); profile_actions.size_flags_vertical=Control.SIZE_SHRINK_BEGIN; header.add_child(profile_actions)
-	var pencil:=Button.new(); pencil.text="✎"; pencil.custom_minimum_size=Vector2(50,48); Style.button(pencil); pencil.pressed.connect(open_profile); profile_actions.add_child(pencil)
-	bell_button=Button.new(); bell_button.custom_minimum_size=Vector2(50,48); Style.button(bell_button,Color.WHITE,Style.NAVY,15); Style.icon_button(bell_button,"bell",24)
+	balance.add_child(Style.art("coin",Vector2(27,27))); home_balance=Style.heading("— KRO",22); balance.add_child(home_balance)
+	var profile_actions:=VBoxContainer.new(); profile_actions.size_flags_vertical=Control.SIZE_SHRINK_CENTER; header.add_child(profile_actions)
+	var pencil:=Button.new(); pencil.text="✎"; pencil.custom_minimum_size=Vector2(50,50); Style.button(pencil,Color.WHITE,Style.NAVY,26); pencil.alignment=HORIZONTAL_ALIGNMENT_CENTER; pencil.pressed.connect(open_profile); profile_actions.add_child(pencil)
+	bell_button=Button.new(); bell_button.custom_minimum_size=Vector2(50,50); Style.button(bell_button,Color.WHITE,Style.NAVY,15); Style.icon_button(bell_button,"bell",24); bell_button.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	bell_button.pressed.connect(open_hub.bind(4)); profile_actions.add_child(bell_button)
 	update_home_bell()
 	add_field_status()
+	apply_online_profile()
+	if Network.has_saved_session(): refresh_home_inbox.call_deferred()
 	space()
 	action("Грати",Style.ORANGE,show_modes,94,true,"play")
 	var row1:=HBoxContainer.new(); stack.add_child(row1)
-	tile(row1,"Рейтинг","trophy",show_rank)
-	tile(row1,"Друзі","friends",show_friends)
+	tile(row1,"Рейтинг","trophy",open_ranking.bind(0))
+	tile(row1,"Друзі","friends",open_hub.bind(1))
 	var row2:=HBoxContainer.new(); stack.add_child(row2)
 	tile(row2,"Статистика","stats",open_profile)
 	tile(row2,"Налаштування","settings",show_settings)
@@ -134,7 +145,7 @@ func show_modes() -> void:
 	header.add_child(Style.art("bot",Vector2(85,85)))
 	var words:=VBoxContainer.new(); words.size_flags_horizontal=Control.SIZE_EXPAND_FILL; words.alignment=BoxContainer.ALIGNMENT_CENTER; header.add_child(words)
 	var title:=Style.heading("Гра з ботом",25); title.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT; words.add_child(title)
-	var detail:=Style.label("Тренуйся та покращуй свої навички",17); detail.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT; detail.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; words.add_child(detail)
+	var detail:=Style.label("Тренування • окремий локальний прогрес",17); detail.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT; detail.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; words.add_child(detail)
 	var inner:=PanelContainer.new(); var inner_skin:=Style.panel(Color("#f8fcff"),Color.WHITE,16)
 	for side in [SIDE_LEFT,SIDE_TOP,SIDE_RIGHT,SIDE_BOTTOM]: inner_skin.set_content_margin(side,8)
 	inner.add_theme_stylebox_override("panel",inner_skin); col.add_child(inner)
@@ -178,8 +189,7 @@ func show_settings() -> void:
 	lang.add_child(Style.art("globe",Vector2(44,44)))
 	var lang_title:=Style.heading("Мова",22); lang_title.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT; lang_title.size_flags_horizontal=Control.SIZE_EXPAND_FILL; lang.add_child(lang_title)
 	lang.add_child(Style.label("Українська",21))
-	action("Обліковий запис  ›",Color.WHITE,show_auth,68,true,"friends")
-	action("Профіль гравця  ›",Color.WHITE,open_profile,68,true,"stats")
+	action("Мій онлайн-акаунт  ›",Color.WHITE,open_profile,68,true,"friends")
 	action("Правила гри  ›",Color.WHITE,show_rules,68,true,"history")
 	action("Навчання  ›",Color.WHITE,begin_tutorial,68,true,"info")
 	var version_card:=card()
@@ -221,10 +231,12 @@ func open_online() -> void:
 	get_tree().change_scene_to_file("res://Main.tscn")
 
 func open_shop() -> void:
-	get_tree().change_scene_to_file("res://Shop.tscn")
+	if not Network.has_saved_session(): open_hub(0); return
+	Network.open_shop_requested=true
+	open_online()
 
 func open_profile() -> void:
-	get_tree().change_scene_to_file("res://Profile.tscn")
+	open_hub(0)
 
 func section(title: String,icon: String="") -> void:
 	clear()
@@ -311,7 +323,7 @@ func first_run() -> void:
 	if get_tree().current_scene==self and not Profile.tutorial_done: begin_tutorial()
 func show_rewards(index: int=0) -> void:
 	reward_tab=index
-	section("Нагороди")
+	section("Нагороди тренування")
 	tabs(["Щоденні","Досягнення"],index,show_rewards)
 	var scroll:=ScrollContainer.new(); Style.setup_scroll(scroll); stack.add_child(scroll)
 	var inset:=MarginContainer.new(); inset.size_flags_horizontal=Control.SIZE_EXPAND_FILL; scroll.add_child(inset)
@@ -401,16 +413,16 @@ func add_field_status() -> void:
 	panel.add_theme_stylebox_override("panel",skin); row.add_child(panel)
 	var line:=HBoxContainer.new(); panel.add_child(line)
 	line.add_child(Style.art("field",Vector2(32,32)))
-	field_label=Style.heading(Wallet.field_status(),16)
+	field_label=Style.heading(Network.profile_field_status(Network.profile_snapshot().get("account",{})),16)
 	field_label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	field_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; line.add_child(field_label)
-	var b:=Button.new(); b.text="+"; b.custom_minimum_size=Vector2(48,42)
+	var b:=Button.new(); b.text="+"; b.custom_minimum_size=Vector2(50,48); b.size_flags_vertical=Control.SIZE_SHRINK_CENTER
 	Style.button(b,Style.TEAL,Color.WHITE,24); b.pressed.connect(open_fields_shop); row.add_child(b)
 func refresh_field_label() -> void:
-	if is_instance_valid(field_label): field_label.text=Wallet.field_status()
+	if is_instance_valid(field_label): field_label.text=Network.profile_field_status(Network.profile_snapshot().get("account",{}))
 	if is_instance_valid(empty_fields_label): empty_fields_label.text=Wallet.field_status()
 func open_fields_shop() -> void:
-	Wallet.shop_initial_tab=3; open_shop()
+	open_shop()
 func show_empty_fields() -> void:
 	if is_instance_valid(fields_overlay): return
 	var dialog: Dictionary=Style.popup(self,410)
@@ -422,7 +434,7 @@ func show_empty_fields() -> void:
 	empty_fields_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; col.add_child(empty_fields_label)
 	note(col,"Дочекайтеся відновлення або поповніть запас у магазині.")
 	var shop:=Button.new(); shop.text="До магазину"; shop.custom_minimum_size.y=58
-	Style.button(shop,Style.ORANGE,Color.WHITE,22); shop.pressed.connect(open_fields_shop); col.add_child(shop)
+	Style.button(shop,Style.ORANGE,Color.WHITE,22); shop.pressed.connect(open_training_shop); col.add_child(shop)
 	var back:=Button.new(); back.text="Закрити"; back.custom_minimum_size.y=48; Style.button(back)
 	back.pressed.connect(func(): fields_overlay.hide(); fields_overlay.queue_free(); fields_overlay=null); col.add_child(back)
 
@@ -442,11 +454,45 @@ func update_home_bell() -> void:
 func refresh_home_inbox() -> void:
 	if inbox_busy or not Network.has_saved_session() or not is_instance_valid(bell_button): return
 	inbox_busy=true
-	var session: Dictionary=await Network.resume_session()
-	if session.ok: await Network.notifications()
+	var result: Dictionary=await Network.refresh_profile()
+	if not is_inside_tree(): return
+	if result.ok:
+		apply_online_profile()
+		await Network.notifications()
+	else:
+		if is_instance_valid(home_auth): home_auth.text="Не вдалося перевірити акаунт"
 	inbox_busy=false
 	update_home_bell()
 
 func open_google() -> void:
 	Network.google_requested=true
 	open_hub(0)
+
+func open_training_shop() -> void:
+	Wallet.shop_initial_tab=3
+	get_tree().change_scene_to_file("res://Shop.tscn")
+
+func apply_online_profile() -> void:
+	if not is_instance_valid(home_name): return
+	var snapshot: Dictionary=Network.profile_snapshot()
+	var data: Dictionary=snapshot.get("account",{})
+	var auth: Dictionary=snapshot.get("identity",{})
+	if data.is_empty():
+		home_name.text="Перевірка акаунта…" if Network.has_saved_session() else "Увійти до акаунта"
+		home_auth.text="Онлайн-профіль"
+		home_level.text=""
+		home_balance.text="— KRO"
+		home_photo.texture=Style.texture("avatar0")
+		return
+	home_name.text=Network.profile_title(data,auth)
+	home_auth.text=Network.profile_status(auth)
+	home_level.text="Рівень %d • %d Elo"%[int(data.get("level",1)),int(data.get("rating",1000))]
+	home_balance.text="%d KRO"%int(data.get("coins",0))
+	home_photo.texture=Style.texture("avatar"+str(clampi(int(data.get("avatar",0)),0,3)))
+	var url: String=str(auth.get("photo",""))
+	if not url.is_empty(): apply_home_photo.call_deferred(url,home_photo,Network.account_scope())
+	refresh_field_label()
+
+func apply_home_photo(url: String,target: TextureRect,scope: String) -> void:
+	var photo: Texture2D=await Network.get_profile_photo(url)
+	if photo!=null and is_instance_valid(target) and target==home_photo and scope==Network.account_scope(): target.texture=photo

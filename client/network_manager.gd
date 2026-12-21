@@ -1,6 +1,13 @@
 extends Node
 # This is the provider-neutral interface used by the scene. Swap the adapter here.
 var adapter = preload("res://supabase_adapter.gd").new()
+const Identity=preload("res://auth_identity.gd")
+var online_account: Dictionary={}
+var online_identity: Dictionary={}
+var online_scope: String=""
+var online_photo: Texture2D
+var online_photo_url: String=""
+var open_shop_requested: bool=false
 
 func _ready() -> void:
 	add_child(adapter)
@@ -19,6 +26,7 @@ func configure(url: String, public_key: String) -> void:
 		url=embedded.url
 		public_key=embedded.key
 	adapter.configure(url, public_key)
+	if account_scope()!=online_scope: clear_online_profile()
 	inbox={}; inbox_scope=""
 
 func sign_in(allow_guest: bool=true) -> Dictionary:
@@ -28,7 +36,9 @@ func create_room(mode: String="quick") -> Dictionary:
 	return await adapter.call_rpc("kroziq_create_mode", {"mode":mode})
 
 func account() -> Dictionary:
-	return await adapter.call_rpc("kroziq_account", {})
+	var r: Dictionary=await adapter.call_rpc("kroziq_account", {})
+	if r.ok and r.data is Dictionary: remember_online_account(r.data)
+	return r
 
 func my_matches() -> Dictionary:
 	return await adapter.call_rpc("kroziq_my_matches", {})
@@ -37,7 +47,9 @@ func purchase(request_id: String,item: String,quantity: int) -> Dictionary:
 	return await adapter.call_rpc("kroziq_purchase", {"request_id":request_id,"item":item,"quantity":quantity})
 
 func identity(nickname: String,avatar: int) -> Dictionary:
-	return await adapter.call_rpc("kroziq_identity", {"nickname":nickname,"avatar":avatar})
+	var r: Dictionary=await adapter.call_rpc("kroziq_identity", {"nickname":nickname,"avatar":avatar})
+	if r.ok and r.data is Dictionary: remember_online_account(r.data)
+	return r
 
 func join_room(code: String) -> Dictionary:
 	return await adapter.call_rpc("kroziq_join", {"room_code":code})
@@ -76,6 +88,8 @@ func email_sign_in(email: String,password: String,register: bool=false) -> Dicti
 func sign_out() -> Dictionary:
 	var r: Dictionary=await adapter.sign_out()
 	if r.ok:
+		clear_online_profile()
+		open_shop_requested=false
 		inbox={}; inbox_scope=""; open_match_id=""; open_match_code=""
 	return r
 func has_saved_session() -> bool:
@@ -190,3 +204,86 @@ func finish_google(payload: String) -> Dictionary:
 
 func current_auth_user() -> Dictionary:
 	return await adapter.current_user()
+
+func clear_online_profile() -> void:
+	online_account={}; online_identity={}; online_scope=""; online_photo=null; online_photo_url=""
+
+func remember_online_account(data: Dictionary) -> void:
+	var scope: String=account_scope()
+	if scope.is_empty(): return
+	if online_scope!=scope:
+		clear_online_profile()
+		online_scope=scope
+	online_account=data.duplicate(true)
+
+func profile_snapshot() -> Dictionary:
+	if online_scope.is_empty() or online_scope!=account_scope(): return {}
+	return {"account":online_account.duplicate(true),"identity":online_identity.duplicate(true)}
+
+func refresh_profile() -> Dictionary:
+	var session: Dictionary=await resume_session()
+	if not session.ok: return session
+	var game: Dictionary=await account()
+	if not game.ok: return game
+	var scope: String=account_scope()
+	var auth: Dictionary=await current_auth_user()
+	if scope.is_empty() or scope!=account_scope() or scope!=online_scope: return {"ok":false,"error":"Акаунт змінився"}
+	if auth.ok and auth.data is Dictionary:
+		var verified: Dictionary=Identity.normalize(auth.data)
+		if str(online_identity.get("photo",""))!=str(verified.get("photo","")):
+			online_photo=null; online_photo_url=""
+		online_identity=verified
+	else:
+		online_identity={}; online_photo=null; online_photo_url=""
+	return {"ok":true,"data":profile_snapshot()}
+
+func profile_title(data: Dictionary,auth: Dictionary) -> String:
+	var real_name: String=str(auth.get("name","")).strip_edges()
+	if not real_name.is_empty(): return real_name
+	if str(auth.get("provider",""))=="guest" and str(data.get("nickname","Гравець"))=="Гравець": return "Гість онлайн"
+	return str(data.get("nickname","Гравець"))
+
+func profile_status(auth: Dictionary) -> String:
+	match str(auth.get("provider","")):
+		"google": return "Google • онлайн"
+		"email": return "Email • онлайн"
+		"guest": return "Гостьовий онлайн-акаунт"
+		"other": return "Онлайн-акаунт"
+	return "Статус входу не підтверджено"
+
+func profile_field_status(data: Dictionary) -> String:
+	if data.is_empty(): return "Поля • увійдіть для онлайн-гри"
+	var value: String="%d/5"%int(data.get("fields",5))
+	if int(data.get("extra_fields",0))>0: value+=" +%d"%int(data.extra_fields)
+	return "Поля %s • вільно %d"%[value,int(data.get("available_fields",0))]
+
+func get_profile_photo(url: String) -> Texture2D:
+	if not Identity.google_photo(url) or online_scope.is_empty() or online_scope!=account_scope() or url!=str(online_identity.get("photo","")): return null
+	if online_photo!=null and online_photo_url==url: return online_photo
+	var scope: String=online_scope
+	var req:=HTTPRequest.new(); req.timeout=8; req.max_redirects=0; req.body_size_limit=1048576; add_child(req)
+	if req.request(url)!=OK:
+		req.queue_free()
+		return null
+	var response: Array=await req.request_completed
+	req.queue_free()
+	if scope!=account_scope() or scope!=online_scope or url!=str(online_identity.get("photo","")) or int(response[0])!=HTTPRequest.RESULT_SUCCESS or int(response[1])!=200: return null
+	var bytes: PackedByteArray=response[3]
+	var image:=Image.new()
+	var err: Error=image.load_jpg_from_buffer(bytes)
+	if err!=OK: err=image.load_png_from_buffer(bytes)
+	if err!=OK: err=image.load_webp_from_buffer(bytes)
+	if err!=OK or image.is_empty() or image.get_width()>2048 or image.get_height()>2048: return null
+	var side: int=mini(image.get_width(),image.get_height())
+	image=image.get_region(Rect2i(int((image.get_width()-side)*0.5),int((image.get_height()-side)*0.5),side,side))
+	image.resize(192,192,Image.INTERPOLATE_LANCZOS)
+	image.convert(Image.FORMAT_RGBA8)
+	for y in range(192):
+		for x in range(192):
+			var dist: float=Vector2(float(x)-95.5,float(y)-95.5).length()
+			if dist>94.0:
+				var c: Color=image.get_pixel(x,y)
+				c.a*=clampf(96.0-dist,0.0,1.0)
+				image.set_pixel(x,y,c)
+	online_photo=ImageTexture.create_from_image(image); online_photo_url=url
+	return online_photo

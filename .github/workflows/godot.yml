@@ -44,6 +44,12 @@ jobs:
           engine=/tmp/godot/Godot_v4.4.1-stable_linux.x86_64
           "$engine" --headless --path client --script res://tests/auth_profile_test.gd 2>&1 | tee /tmp/auth-profile.log
           ! grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/auth-profile.log
+      - name: Unified online profile display test
+        run: |
+          set -o pipefail
+          engine=/tmp/godot/Godot_v4.4.1-stable_linux.x86_64
+          "$engine" --headless --path client --script res://tests/unified_profile_test.gd 2>&1 | tee /tmp/unified-profile.log
+          ! grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/unified-profile.log
       - name: Offline game tests and scene smoke test
         run: |
           set -o pipefail

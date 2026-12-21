@@ -35,15 +35,19 @@ func _ready() -> void:
 	tab=Network.hub_tab
 	rank_period=clampi(Network.ranking_period,0,3)
 	root=Style.layout(self,true)
-	var nav:=HBoxContainer.new(); root.add_child(nav)
-	make_button(nav,"←",go_home,Color.WHITE,54)
-	make_button(nav,"Акаунт",show_tab.bind(0))
-	make_button(nav,"Друзі",show_tab.bind(1))
-	make_button(nav,"Запити",show_tab.bind(2))
-	make_button(nav,"Рейтинг",show_tab.bind(3))
-	bell_button=make_button(nav,"",show_tab.bind(4),Color.WHITE,48)
-	Style.icon_button(bell_button,"bell",26)
+	root.get_parent().add_theme_constant_override("margin_top",30)
+	var nav:=HBoxContainer.new(); nav.add_theme_constant_override("separation",8); root.add_child(nav)
+	var back:=make_button(nav,"←",go_home,Color.WHITE,58); back.size_flags_horizontal=Control.SIZE_SHRINK_BEGIN
+	var title:=Style.heading("Онлайн",26); title.size_flags_horizontal=Control.SIZE_EXPAND_FILL; nav.add_child(title)
+	bell_button=make_button(nav,"",show_tab.bind(4),Color.WHITE,58)
+	Style.icon_button(bell_button,"bell",26); bell_button.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	bell_button.size_flags_horizontal=Control.SIZE_SHRINK_END
+	var tabs:=HBoxContainer.new(); tabs.add_theme_constant_override("separation",6); root.add_child(tabs)
+	make_button(tabs,"Акаунт",show_tab.bind(0))
+	make_button(tabs,"Друзі",show_tab.bind(1))
+	make_button(tabs,"Запити",show_tab.bind(2))
+	make_button(tabs,"Рейтинг",show_tab.bind(3))
+	var spacer:=Control.new(); spacer.custom_minimum_size.y=8; root.add_child(spacer)
 	status=Style.label("",16); status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; root.add_child(status)
 	scroll=ScrollContainer.new(); Style.setup_scroll(scroll); root.add_child(scroll)
 	body=VBoxContainer.new(); body.size_flags_horizontal=Control.SIZE_EXPAND_FILL; body.add_theme_constant_override("separation",9); scroll.add_child(body)
@@ -58,7 +62,7 @@ func _ready() -> void:
 
 func make_button(parent: Container,caption: String,callback: Callable,color: Color=Color.WHITE,width: int=0) -> Button:
 	var b:=Button.new()
-	b.text=caption; b.custom_minimum_size=Vector2(width,48)
+	b.text=caption; b.custom_minimum_size=Vector2(width,54); b.alignment=HORIZONTAL_ALIGNMENT_CENTER
 	b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	Style.button(b,color,Color.WHITE if color==Style.TEAL or color==Style.ORANGE else Style.NAVY,17)
 	b.pressed.connect(callback); parent.add_child(b); return b
@@ -108,7 +112,8 @@ func show_login() -> void:
 	if Network.google_available():
 		make_button(body,"Продовжити з Google",google_action,Style.TEAL)
 		make_button(body,"Скасувати вхід Google",cancel_google_action)
-	note(body,"Facebook — ще недоступний. Для гостьової гри відкрийте приватну кімнату.",15)
+	make_button(body,"Увійти як гість онлайн",guest_action,Style.ORANGE)
+	note(body,"Facebook — ще недоступний. Гостьовий акаунт також створюється на сервері.",15)
 
 func restore_session() -> void:
 	if busy: return
@@ -137,14 +142,11 @@ func email_action(register: bool) -> void:
 func load_account() -> void:
 	if busy: return
 	busy=true
-	var r: Dictionary=await Network.account()
+	var r: Dictionary=await Network.refresh_profile()
 	busy=false
 	if not r.ok: status.text=r.error; return
-	account=r.data
-	busy=true
-	var identity_result: Dictionary=await Network.current_auth_user()
-	busy=false
-	auth_identity=AuthIdentity.normalize(identity_result.data) if identity_result.ok and identity_result.data is Dictionary else {}
+	account=r.data.get("account",{})
+	auth_identity=r.data.get("identity",{})
 	show_tab(tab)
 	if tab!=4: await refresh_inbox()
 
@@ -183,11 +185,10 @@ func show_profile() -> void:
 	auth_badge.name="AuthStatus"; auth_badge.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; hero.add_child(auth_badge)
 	var identity_row:=HBoxContainer.new(); identity_row.add_theme_constant_override("separation",14); hero.add_child(identity_row)
 	var photo:=Style.art("avatar"+str(clampi(int(account.get("avatar",0)),0,3)),Vector2(104,104))
-	photo.name="ProfilePhoto"; identity_row.add_child(photo)
+	photo.name="ProfilePhoto"; photo.size_flags_vertical=Control.SIZE_SHRINK_CENTER; identity_row.add_child(photo)
 	var photo_url: String=str(auth_identity.get("photo",""))
 	if not photo_url.is_empty():
-		if auth_photo!=null and auth_photo_url==photo_url: photo.texture=auth_photo
-		else: load_google_photo.call_deferred(photo_url,photo,auth_generation)
+		load_google_photo.call_deferred(photo_url,photo,auth_generation)
 	var text_col:=VBoxContainer.new(); text_col.size_flags_horizontal=Control.SIZE_EXPAND_FILL; text_col.alignment=BoxContainer.ALIGNMENT_CENTER; identity_row.add_child(text_col)
 	var nickname: String=str(account.get("nickname","Гравець"))
 	var real_name: String=str(auth_identity.get("name",""))
@@ -213,8 +214,8 @@ func show_profile() -> void:
 	var initial: String=real_name.left(24).strip_edges() if nickname=="Гравець" and not real_name.is_empty() else nickname
 	nickname_field=input_field(edit,"Нікнейм",initial)
 	nickname_field.max_length=24
-	avatar_field=OptionButton.new(); avatar_field.custom_minimum_size.y=48; Style.button(avatar_field)
-	for i in range(4): avatar_field.add_item("Ігровий аватар %d"%(i+1))
+	avatar_field=OptionButton.new(); avatar_field.custom_minimum_size.y=54; Style.button(avatar_field,Color.WHITE,Style.NAVY,18); avatar_field.alignment=HORIZONTAL_ALIGNMENT_CENTER
+	for i in range(4): avatar_field.add_icon_item(Style.texture("avatar"+str(i)),"Ігровий аватар %d"%(i+1))
 	avatar_field.select(clampi(int(account.get("avatar",0)),0,3)); edit.add_child(avatar_field)
 	if not photo_url.is_empty(): note(edit,"Фото Google у вашому профілі; ігровий аватар — для матчів.",14)
 	make_button(edit,"Зберегти профіль",save_identity,Style.ORANGE)
@@ -224,28 +225,8 @@ func show_profile() -> void:
 	make_button(body,"Вийти з акаунта",confirm_logout)
 
 func load_google_photo(url: String,target: TextureRect,generation: int) -> void:
-	if not is_instance_valid(target) or generation!=auth_generation or not AuthIdentity.google_photo(url): return
-	var request:=HTTPRequest.new()
-	request.timeout=8
-	request.max_redirects=0
-	request.body_size_limit=1048576
-	add_child(request)
-	if request.request(url)!=OK:
-		request.queue_free()
-		return
-	var response: Array=await request.request_completed
-	request.queue_free()
-	if generation!=auth_generation or not is_instance_valid(target) or not target.is_inside_tree() or int(response[0])!=HTTPRequest.RESULT_SUCCESS or int(response[1])!=200: return
-	var bytes: PackedByteArray=response[3]
-	var image:=Image.new()
-	var err: Error=image.load_jpg_from_buffer(bytes)
-	if err!=OK: err=image.load_png_from_buffer(bytes)
-	if err!=OK: err=image.load_webp_from_buffer(bytes)
-	if err!=OK or image.is_empty() or image.get_width()>2048 or image.get_height()>2048: return
-	image.resize(192,192,Image.INTERPOLATE_LANCZOS)
-	auth_photo=ImageTexture.create_from_image(image)
-	auth_photo_url=url
-	target.texture=auth_photo
+	var photo: Texture2D=await Network.get_profile_photo(url)
+	if photo!=null and generation==auth_generation and is_instance_valid(target) and target.is_inside_tree(): target.texture=photo
 
 func save_identity() -> void:
 	if busy: return
@@ -519,6 +500,18 @@ func check_google() -> void:
 	if result.is_empty(): return
 	busy=true; status.text="Перевірка Google-авторизації…"
 	var r: Dictionary=await Network.finish_google(result)
+	busy=false
+	if not r.ok: status.text=r.error; return
+	await load_account()
+
+func guest_action() -> void:
+	if busy: return
+	Network.cancel_google()
+	var cfg: Dictionary=Network.saved_config()
+	if cfg.is_empty(): status.text="Сервер не налаштовано"; return
+	Network.configure(cfg.url,cfg.key)
+	busy=true
+	var r: Dictionary=await Network.sign_in(true)
 	busy=false
 	if not r.ok: status.text=r.error; return
 	await load_account()
