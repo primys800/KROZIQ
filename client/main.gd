@@ -4,6 +4,7 @@ const Cell = preload("res://cell.gd")
 const Drafts = preload("res://drafts.gd")
 const Rack = preload("res://rack.gd")
 const Style = preload("res://ui_style.gd")
+const ActiveFields=preload("res://active_fields.gd")
 var root: VBoxContainer
 var message: Label
 var url: LineEdit
@@ -29,6 +30,15 @@ var play_panel: VBoxContainer
 var room_label: Label
 var opponent_label: Label
 var config_button: Button
+var fields=ActiveFields.new()
+var field_selector: OptionButton
+var field_alert: Label
+var field_bar: HBoxContainer
+var new_field_button: Button
+var field_ids: Array[String]=[]
+var field_scope: String=""
+var background_cursor: int=0
+var connected: bool=false
 
 func _ready() -> void:
 	root=Style.layout(self,true)
@@ -44,6 +54,14 @@ func _ready() -> void:
 	key=LineEdit.new(); key.placeholder_text="Публічний publishable / anon key"; key.custom_minimum_size.y=48; Style.input_field(key); connection.add_child(key)
 	var login:=add_button("Підключитися як гість",_sign_in,connection,Style.TEAL)
 	config_button=add_button("Налаштування сервера",toggle_connection)
+	field_bar=HBoxContainer.new(); root.add_child(field_bar)
+	field_bar.add_child(Style.art("field",Vector2(32,32)))
+	field_selector=OptionButton.new(); field_selector.size_flags_horizontal=Control.SIZE_EXPAND_FILL; field_selector.custom_minimum_size.y=44
+	Style.button(field_selector,Color.WHITE,Style.NAVY,16); field_bar.add_child(field_selector)
+	field_selector.item_selected.connect(switch_field)
+	field_alert=Style.heading("",17,Style.TEAL); field_bar.add_child(field_alert)
+	new_field_button=add_button("+ Матч",new_field,field_bar,Style.TEAL)
+	field_bar.hide()
 	lobby_panel=PanelContainer.new()
 	var skin:=Style.panel(Color("#f2faff"),Color.WHITE,22)
 	for side in [SIDE_LEFT,SIDE_TOP,SIDE_RIGHT,SIDE_BOTTOM]: skin.set_content_margin(side,12)
@@ -109,23 +127,25 @@ func _sign_in() -> void:
 	busy=false
 	message.text="Гостьова сесія активна" if r.ok else r.error
 	if r.ok:
+		connected=true; field_scope=Network.account_scope(); fields.entries.clear()
 		connection_panel.hide()
 		match_id=""; snapshot={}; drafts={}; retry_id=""; title_line.text=""; _clear_children(grid); _clear_children(tray); confirm.disabled=true
 		room_code=""; update_lobby()
-		var cfg := ConfigFile.new()
-		if cfg.load("user://active_match.cfg")==OK and cfg.get_value("match","url","")==url.text.strip_edges().trim_suffix("/") and cfg.get_value("match","key","")==key.text.strip_edges():
-			match_id=str(cfg.get_value("match","id",""))
-			room_code=str(cfg.get_value("match","code",""))
-			room.text=room_code
-			await _poll()
+		load_fields()
+		field_bar.show()
+		refresh_field_selector()
+		if not match_id.is_empty(): await _poll()
 
 func _create() -> void:
 	if busy: return
+	if not connected: message.text="Спочатку підключіться до сервера"; return
 	busy=true
 	var r: Dictionary=await Network.create_room()
 	busy=false
 	if not r.ok: message.text=r.error; return
+	remember_current()
 	match_id=str(r.data.id); room_code=str(r.data.code); room.text=room_code
+	fields.remember(match_id,room_code)
 	snapshot={}; drafts={}; retry_id=""
 	message.text="Код кімнати: "+room_code
 	update_lobby()
@@ -134,26 +154,113 @@ func _create() -> void:
 
 func _join() -> void:
 	if busy: return
+	if not connected: message.text="Спочатку підключіться до сервера"; return
 	busy=true
 	var r: Dictionary=await Network.join_room(room.text)
 	busy=false
 	if not r.ok: message.text=r.error; return
-	match_id=str(r.data.id); room_code=room.text; snapshot={}; drafts={}; retry_id=""
+	remember_current()
+	match_id=str(r.data.id); room_code=room.text.strip_edges().to_upper(); snapshot={}; drafts={}; retry_id=""
+	fields.remember(match_id,room_code)
 	update_lobby()
 	_save_match()
 	await _poll()
 
 func _save_match() -> void:
-	var cfg := ConfigFile.new()
-	cfg.set_value("match","url",url.text.strip_edges().trim_suffix("/"))
-	cfg.set_value("match","key",key.text.strip_edges())
-	cfg.set_value("match","id",match_id)
-	cfg.set_value("match","code",room_code)
-	if cfg.save("user://active_match.cfg")!=OK:
-		push_warning("Could not persist active match")
+	if field_scope.is_empty(): return
+	var cfg:=ConfigFile.new()
+	cfg.load("user://active_fields.cfg")
+	cfg.set_value(field_scope,"rooms",fields.export_rooms())
+	cfg.set_value(field_scope,"active",match_id)
+	if cfg.save("user://active_fields.cfg")!=OK: push_warning("Could not persist active fields")
+	refresh_field_selector()
+
+func load_fields() -> void:
+	var cfg:=ConfigFile.new()
+	if not field_scope.is_empty() and cfg.load("user://active_fields.cfg")==OK and cfg.has_section(field_scope):
+		var rooms: Variant=cfg.get_value(field_scope,"rooms",{})
+		if rooms is Dictionary: fields.import_rooms(rooms)
+		match_id=str(cfg.get_value(field_scope,"active",""))
+		if not fields.entries.has(match_id): match_id=""
+	else:
+		var legacy:=ConfigFile.new()
+		if legacy.load("user://active_match.cfg")==OK and legacy.get_value("match","url","")==url.text.strip_edges().trim_suffix("/") and legacy.get_value("match","key","")==key.text.strip_edges():
+			match_id=str(legacy.get_value("match","id",""))
+			fields.remember(match_id,str(legacy.get_value("match","code","")))
+	if fields.entries.has(match_id):
+		room_code=str(fields.entries[match_id].code); room.text=room_code
+	_save_match()
+
+func remember_current() -> void:
+	if match_id.is_empty(): return
+	fields.remember(match_id,room_code)
+	if not snapshot.is_empty(): fields.update_state(match_id,snapshot)
+	fields.keep_drafts(match_id,drafts)
+
+func refresh_field_selector() -> void:
+	if not is_instance_valid(field_selector): return
+	var due: int=fields.due_count(match_id)
+	field_alert.text="! %d"%due if due>0 else ""
+	field_alert.tooltip_text="Інші поля, де настав ваш хід"
+	if field_selector.get_popup().visible: return
+	field_selector.clear(); field_ids.clear()
+	field_selector.add_item("Вибрати поле")
+	field_ids.append("")
+	var current_index: int=0
+	for id in fields.entries:
+		var label_text: String=str(fields.entries[id].code)+" • "+fields.status_text(id)
+		if fields.is_my_turn(id): label_text="! "+label_text
+		field_selector.add_item(label_text); field_ids.append(id)
+		if id==match_id: current_index=field_ids.size()-1
+	field_selector.select(current_index)
+	new_field_button.disabled=not retry_id.is_empty()
+
+func new_field() -> void:
+	if busy or not retry_id.is_empty(): return
+	remember_current()
+	match_id=""; room_code=""; room.text=""; snapshot={}; drafts={}; chosen=-1
+	retry_id=""; title_line.text=""; _clear_children(grid); _clear_children(tray); confirm.disabled=true
+	update_lobby(); _save_match()
+	message.text="Створіть нову кімнату або введіть код друга."
+
+func switch_field(index: int) -> void:
+	if busy or not retry_id.is_empty():
+		refresh_field_selector(); return
+	if index<=0 or index>=field_ids.size(): return
+	var id: String=field_ids[index]
+	if id==match_id or not fields.entries.has(id): return
+	remember_current()
+	match_id=id; room_code=str(fields.entries[id].code); room.text=room_code
+	snapshot=fields.entries[id].state.duplicate(true)
+	drafts=fields.entries[id].drafts.duplicate(); chosen=-1; retry_id=""
+	_clear_children(grid); _clear_children(tray); confirm.disabled=true
+	update_lobby()
+	_save_match()
+	await _poll()
+
+func poll_other_field() -> void:
+	if busy or not connected: return
+	var ids: Array=[]
+	for id in fields.entries:
+		if id!=match_id and fields.entries[id].state.get("status")!="finished": ids.append(id)
+	if ids.is_empty(): return
+	background_cursor=background_cursor%ids.size()
+	var id: String=ids[background_cursor]
+	background_cursor+=1
+	busy=true
+	var r: Dictionary=await Network.state(id)
+	if r.ok:
+		var state: Dictionary=r.data
+		if state.get("status")=="playing" and _timestamp(str(state.get("server_time")))>=_timestamp(str(state.get("deadline"))):
+			await Network.submit(id,int(state.turn_no),_uuid(),[])
+			r=await Network.state(id)
+		if r.ok: fields.update_state(id,r.data)
+	busy=false
+	refresh_field_selector()
 
 func _poll() -> void:
-	if busy or match_id.is_empty(): return
+	if busy or not connected: return
+	if match_id.is_empty(): await poll_other_field(); return
 	busy=true
 	var r: Dictionary=await Network.state(match_id)
 	busy=false
@@ -163,6 +270,8 @@ func _poll() -> void:
 	if changed:
 		drafts.clear(); chosen=-1; retry_id=""
 	snapshot=s
+	fields.remember(match_id,room_code); fields.update_state(match_id,snapshot)
+	refresh_field_selector()
 	update_lobby()
 	message.text="Кімната: "+room_code
 	var mine: bool=s.turn_player==s.you and s.status=="playing"
@@ -174,6 +283,7 @@ func _poll() -> void:
 	# Only the server deadline is authoritative. An empty request advances an expired turn.
 	if s.status=="playing" and _timestamp(str(s.server_time))>=_timestamp(str(s.deadline)):
 		drafts.clear(); await _submit(true)
+	else: await poll_other_field()
 
 func _clear_children(n: Node) -> void:
 	for c in n.get_children(): n.remove_child(c); c.queue_free()
@@ -261,7 +371,7 @@ func _submit(expire: bool=false) -> void:
 		message.text=r.error
 		if int(r.get("status",0))>=400 and int(r.get("status",0))<500: retry_id=""
 		return
-	retry_id=""; drafts.clear(); await _poll()
+	retry_id=""; drafts.clear(); fields.keep_drafts(match_id,drafts); await _poll()
 func _uuid() -> String:
 	var bytes: PackedByteArray=Crypto.new().generate_random_bytes(16)
 	bytes[6]=(bytes[6]&15)|64; bytes[8]=(bytes[8]&63)|128
@@ -272,4 +382,5 @@ func _timestamp(value: String) -> int:
 	return Time.get_unix_time_from_datetime_string(value.substr(0,19))
 
 func _go_home() -> void:
-	if not busy: get_tree().change_scene_to_file("res://Home.tscn")
+	if not busy:
+		remember_current(); _save_match(); get_tree().change_scene_to_file("res://Home.tscn")

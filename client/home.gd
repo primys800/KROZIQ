@@ -288,8 +288,8 @@ func show_active(index: int=0) -> void:
 		action("Історія матчів",Style.ORANGE,open_profile,62,true,"history")
 	else:
 		col.add_child(Style.art("friends",Vector2(100,100)))
-		note(col,"Список онлайн-матчів ще не підключено. Збережену приватну кімнату можна відкрити в тестовому режимі.")
-		action("Відкрити приватну кімнату",Style.ORANGE,open_online,68,true,"friends")
+		note(col,"У тестовому онлайн-режимі можна відкрити кілька приватних кімнат та перемикатися між ними. Сповіщення про хід надходять із сервера після підключення.")
+		action("Відкрити активні поля",Style.ORANGE,open_online,68,true,"field")
 	space(); version()
 
 func first_run() -> void:

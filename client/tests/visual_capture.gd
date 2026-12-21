@@ -64,6 +64,8 @@ func run() -> void:
 	get_root().add_child(shop); await capture("12-shop")
 	shop.show_tab(1); await capture("13-packs")
 	shop.show_tab(2); await capture("14-coins")
+	shop.show_tab(3); await capture("26-fields-shop")
+	shop.show_tab(2)
 	shop.show_shortage(9999); await capture("15-shortage")
 	shop.close_notice(); await process_frame
 	var old_path: String=wallet.storage_path
@@ -90,5 +92,5 @@ func run() -> void:
 			sheet.blit_rect(samples[PRIMARY[i]],Rect2i(0,0,240,480),Vector2i((i%4)*240,(i/4)*480))
 		var encoded: String=Marshalls.raw_to_base64(sheet.save_jpg_to_buffer(0.72))
 		for offset in range(0,encoded.length(),1800): print("KROZIQ_PREVIEW:"+encoded.substr(offset,1800))
-	print("Rendered 25 visual previews")
+	print("Rendered 26 visual previews")
 	quit(1 if failed else 0)

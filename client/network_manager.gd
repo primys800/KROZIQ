@@ -25,3 +25,12 @@ func submit(id: String, turn: int, request_id: String, placements: Array) -> Dic
 
 func saved_config() -> Dictionary:
 	return adapter.saved_config()
+
+func account_scope() -> String:
+	var parts: PackedStringArray=adapter.token.split(".")
+	if parts.size()!=3: return ""
+	var encoded: String=parts[1].replace("-","+").replace("_","/")
+	while encoded.length()%4!=0: encoded+="="
+	var claims: Variant=JSON.parse_string(Marshalls.base64_to_utf8(encoded))
+	if not claims is Dictionary or str(claims.get("sub","")).is_empty(): return ""
+	return (adapter.base_url+"|"+str(claims.sub)).sha256_text()

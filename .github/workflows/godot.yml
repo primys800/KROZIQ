@@ -52,6 +52,12 @@ jobs:
           engine=/tmp/godot/Godot_v4.4.1-stable_linux.x86_64
           "$engine" --headless --path client --script res://tests/progression_test.gd 2>&1 | tee /tmp/progression.log
           if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/progression.log; then exit 1; fi
+      - name: Validate field economy and active match registry
+        run: |
+          set -o pipefail
+          engine=/tmp/godot/Godot_v4.4.1-stable_linux.x86_64
+          "$engine" --headless --path client --script res://tests/fields_test.gd 2>&1 | tee /tmp/fields.log
+          if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/fields.log; then exit 1; fi
       - name: Validate all crossword boards
         run: |
           set -o pipefail
@@ -64,7 +70,7 @@ jobs:
           engine=/tmp/godot/Godot_v4.4.1-stable_linux.x86_64
           timeout 95s xvfb-run -a -s '-screen 0 1280x1440x24' "$engine" --path client --audio-driver Dummy --rendering-method gl_compatibility --script res://tests/visual_capture.gd 2>&1 | tee /tmp/visual-capture.log
           if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/visual-capture.log; then exit 1; fi
-          test "$(find visual-previews -name '*.png' | wc -l)" -eq 25
+          test "$(find visual-previews -name '*.png' | wc -l)" -eq 26
       - uses: actions/upload-artifact@v4
         if: always()
         with:
