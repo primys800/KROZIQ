@@ -1,0 +1,61 @@
+name: Install KROZIQ on Supabase (manual)
+on:
+  workflow_dispatch:
+    inputs:
+      project_ref:
+        description: "Supabase project reference (20 lowercase letters/digits)"
+        required: true
+        type: string
+      pooler_host:
+        description: "Session pooler hostname from Connect (without port)"
+        required: true
+        type: string
+      confirmation:
+        description: "Type INSTALL to initialize a NEW database"
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: kroziq-manual-install
+  cancel-in-progress: false
+jobs:
+  install:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build tested clean-install SQL
+        run: python3 scripts/build_server_bundle.py /tmp/KROZIQ-server-install.sql
+      - name: Check PostgreSQL client
+        run: psql --version
+      - name: Install only into an empty KROZIQ database
+        shell: bash
+        env:
+          PROJECT_REF: ${{ inputs.project_ref }}
+          POOLER_HOST: ${{ inputs.pooler_host }}
+          CONFIRMATION: ${{ inputs.confirmation }}
+          PGPASSWORD: ${{ secrets.KROZIQ_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          [[ "$CONFIRMATION" == "INSTALL" ]] || { echo "Confirmation must be INSTALL"; exit 1; }
+          [[ "$PROJECT_REF" =~ ^[a-z0-9]{20}$ ]] || { echo "Invalid project reference"; exit 1; }
+          [[ "$POOLER_HOST" =~ ^aws-[0-9]+-[a-z0-9-]+\.pooler\.supabase\.com$ ]] || { echo "Use the exact Supabase Session pooler hostname"; exit 1; }
+          [[ -n "$PGPASSWORD" ]] || { echo "Missing KROZIQ_DB_PASSWORD repository secret"; exit 1; }
+          export PGHOST="$POOLER_HOST" PGPORT=5432 PGDATABASE=postgres PGUSER="postgres.$PROJECT_REF"
+          export PGSSLMODE=verify-full PGSSLROOTCERT=/etc/ssl/certs/ca-certificates.crt PGCONNECT_TIMEOUT=15
+          if ! psql -X -w -v ON_ERROR_STOP=1 -qAt -c "select case when to_regclass('public.kroziq_matches') is null then 'EMPTY' else 'ALREADY_INSTALLED' end" > /tmp/preflight.txt 2>/tmp/connect-error.txt; then
+            echo "Database connection failed. Verify Session pooler, password and TLS trust. No SQL was applied."
+            exit 1
+          fi
+          [[ "$(cat /tmp/preflight.txt)" == "EMPTY" ]] || { echo "KROZIQ already exists; refusing to reinstall."; exit 1; }
+          if ! psql -X -w -v ON_ERROR_STOP=1 -q -f /tmp/KROZIQ-server-install.sql > /tmp/install-log.txt 2>&1; then
+            echo "SQL install failed. Clean-install transaction rolls back on SQL error; inspect database before retry."
+            grep -E 'ERROR:|FATAL:' /tmp/install-log.txt | head -n 5 || true
+            exit 1
+          fi
+          psql -X -w -v ON_ERROR_STOP=1 -qAt -c "select 'Puzzle count: '||count(*) from kroziq_private.puzzles where id like 'uk14_%'; select 'Commerce disabled: '||((not play_enabled and not ads_enabled)::text) from kroziq_private.commerce_settings; select 'Scheduler functions: '||count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='kroziq_private' and p.proname in('run_match_clock','run_field_clock');"
+          echo "Installation completed. Enable Auth and Cron separately in the Supabase dashboard."

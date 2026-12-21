@@ -67,3 +67,10 @@ Google і Facebook OAuth ще не реалізовано; потрібні ок
 - Порожні кімнати автоматично закриваються через 15 хвилин (quick) або 24 години (daily), без списання поля. До 25 за хвилину. Межі тестові.
 - У Cron > Jobs перевірити активність обох jobs та їх історію виконання. SQL CI перевіряє логіку й CALL, а не фактичний запуск pg_cron на Supabase. Для зупинки тільки цих завдань використати cron.unschedule за назвою, не видаляти розширення.
 - Не запускати публічний реліз: банк відповідей досі спільний з APK, зовнішні сервіси не інтегровані. Планувальник не доставляє Android push; лише створює серверні події.
+
+## Встановлення з телефона через GitHub Actions
+Якщо 2,4 МБ SQL не відкривається на телефоні, використовуйте ручний workflow `Install KROZIQ on Supabase (manual)`. Він не запускається автоматично на push.
+1. Supabase > Connect > Session pooler: скопіювати точний Host і project reference (з username postgres.<project-ref>). Порт 5432. Не надсилати connection string з паролем у чат.
+2. У приватному репозиторії GitHub Settings > Secrets and variables > Actions > New repository secret створити `KROZIQ_DB_PASSWORD` зі збереженим паролем БД. Не вставляти пароль у workflow, input, код, issue або чат. Використовувати лише довірений приватний репозиторій і workflow.
+3. Actions > Install KROZIQ on Supabase (manual) > Run workflow, main, заповнити project_ref, pooler_host, confirmation=INSTALL. Запуск — явна згода власника. Workflow перевіряє TLS, відмовляється встановлювати поверх наявної таблиці, застосовує SQL однією транзакцією. Після завершення видалити тимчасовий repository secret; за потреби змінити пароль БД. 
+4. Окремо налаштувати Anonymous Sign-ins і Cron, перевірити API. Перший реальний запуск workflow потребує перевірки; без секрету та дозволу власника немає доступу до Supabase.
