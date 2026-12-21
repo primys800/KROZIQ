@@ -7,8 +7,8 @@ func check(value: bool,reason: String) -> void:
 		failed=true
 		push_error(reason)
 func _initialize() -> void:
-	var min_coverage:=80
-	var min_letters:=80
+	var min_coverage:=96
+	var min_letters:=96
 	for index in range(Puzzles.BOARDS.size()):
 		var entries: Array=Puzzles.BOARDS[index]
 		var letters: Dictionary={}
@@ -17,6 +17,9 @@ func _initialize() -> void:
 		var answers: Dictionary={}
 		var pictures:=0
 		var crossings:=0
+		var horizontal:=0
+		var vertical:=0
+		var end_cells: Array=[]
 		for entry in entries:
 			var word: String=entry[0]
 			var y: int=entry[1]; var x: int=entry[2]
@@ -26,8 +29,11 @@ func _initialize() -> void:
 			check(dy+dx==1 and dy>=0 and dx>=0 and not str(entry[5]).is_empty(),"invalid clue direction")
 			var cy:=y-dy; var cx:=x-dx
 			var clue: String="%d:%d"%[cy,cx]
-			check(cy>=0 and cy<Model.HEIGHT and cx>=0 and cx<Model.WIDTH and not clues.has(clue),"clue bounds or collision")
-			clues[clue]=true
+			check(cy>=0 and cy<Model.HEIGHT and cx>=0 and cx<Model.WIDTH and (int(clues.get(clue,0)) & (1 if dx==1 else 2))==0,"clue bounds or collision")
+			clues[clue]=int(clues.get(clue,0)) | (1 if dx==1 else 2)
+			horizontal+=dx; vertical+=dy
+			var ey:=y+dy*word.length(); var ex:=x+dx*word.length()
+			if ey<Model.HEIGHT and ex<Model.WIDTH: end_cells.append("%d:%d"%[ey,ex])
 			if not str(entry[6]).is_empty():
 				pictures+=1
 				check(ResourceLoader.exists("res://art/clues/"+str(entry[6])+".svg"),"missing picture")
@@ -42,9 +48,11 @@ func _initialize() -> void:
 				letters[key]=word[i]
 				directions[key]=int(directions.get(key,0))|direction
 		for key in clues: check(not letters.has(key),"letter overlaps clue")
+		for key in end_cells: check(not letters.has(key),"word lacks end boundary")
+		check(entries.size()>=25 and horizontal>=9 and vertical>=9,"at least 25 balanced questions")
 		var coverage: int=letters.size()+clues.size()
 		min_coverage=mini(min_coverage,coverage); min_letters=mini(min_letters,letters.size())
-		check(coverage>=74 and letters.size()>=48 and pictures>=2 and crossings>=4,"density or picture count: %d"%index)
+		check(coverage>=88 and letters.size()>=48 and pictures>=2 and crossings>=9,"density or picture count: %d"%index)
 		for y in range(Model.HEIGHT):
 			var row_count:=0
 			for x in range(Model.WIDTH):
@@ -56,7 +64,7 @@ func _initialize() -> void:
 			for y in range(Model.HEIGHT):
 				var k: String="%d:%d"%[y,x]
 				if letters.has(k) or clues.has(k): column_count+=1
-			check(column_count>=7,"empty column: %d"%index)
+			check(column_count>=9,"empty column: %d"%index)
 		for difficulty in range(3):
 			var game=Model.new(); game.start(difficulty,index+100,index)
 			var turns:=0
@@ -78,5 +86,5 @@ func _initialize() -> void:
 			var expected: int=letters.size()+game.bonuses.size()
 			for word in game.words: expected+=word.size()
 			check(game.scores[0]+game.scores[1]==expected,"incorrect final score")
-	print("Validated %d puzzles, %d complete games, minimum coverage %d/80, minimum letters %d"%[Puzzles.BOARDS.size(),Puzzles.BOARDS.size()*3,min_coverage,min_letters])
+	print("Validated %d puzzles, %d complete games, minimum coverage %d/96, minimum letters %d"%[Puzzles.BOARDS.size(),Puzzles.BOARDS.size()*3,min_coverage,min_letters])
 	quit(1 if failed else 0)

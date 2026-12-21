@@ -1,6 +1,6 @@
 extends RefCounted
 const WIDTH := 8
-const HEIGHT := 10
+const HEIGHT := 12
 const Puzzles=preload("res://puzzles.gd")
 var puzzle_index: int=-1
 var solution: Dictionary={}
@@ -33,7 +33,9 @@ func start(level: int=1, seed_value: int=-1, requested_puzzle: int=-1) -> void:
 		var x: int=e[2]
 		var dy: int=e[3]
 		var dx: int=e[4]
-		clues[cell(y-dy,x-dx)]={"text":e[5],"arrow":"↓" if dy==1 else "→","image":e[6]}
+		var clue_key: String=cell(y-dy,x-dx)
+		if not clues.has(clue_key): clues[clue_key]=[]
+		clues[clue_key].append({"text":e[5],"arrow":"↓" if dy==1 else "→","image":e[6]})
 		var cells: Array=[]
 		for i in range(word.length()):
 			var k: String=cell(y+dy*i,x+dx*i)

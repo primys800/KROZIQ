@@ -98,14 +98,14 @@ func test_puzzles_and_profile() -> void:
 	var g=Model.new()
 	for index in range(puzzles.BOARDS.size()):
 		g.start(1,42,index)
-		check(g.solution.size()>=35 and g.words.size()>=9,"puzzle density")
+		check(g.solution.size()>=35 and g.words.size()>=25,"puzzle density")
 		var images:=0
 		for k in g.clues:
 			check(not g.solution.has(k),"clue overlap")
-			var clue: Dictionary=g.clues[k]
-			if not str(clue.image).is_empty():
-				images+=1
-				check(ResourceLoader.exists("res://art/clues/"+str(clue.image)+".svg"),"image asset")
+			for clue in g.clues[k]:
+				if not str(clue.image).is_empty():
+					images+=1
+					check(ResourceLoader.exists("res://art/clues/"+str(clue.image)+".svg"),"image asset")
 		check(images>=2,"picture clues")
 		for w in g.words:
 			for k in w: check(g.solution.has(k),"word cell")

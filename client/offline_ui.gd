@@ -113,36 +113,13 @@ func render() -> void:
 		for x in range(Model.WIDTH):
 			var k: String=game.cell(y,x)
 			if game.clues.has(k):
-				var q:=Button.new()
-				var cl: Dictionary=game.clues[k]
-				q.text=""
-				q.custom_minimum_size=Vector2(56,36); q.size_flags_vertical=Control.SIZE_EXPAND_FILL; q.size_flags_horizontal=Control.SIZE_EXPAND_FILL; Style.button(q,Color("#f5fbff"),Style.NAVY,10,7); q.add_theme_font_override("font",Style.title_font())
-				q.add_theme_stylebox_override("normal",Style.cell_skin(Color("#f5fbff"),true))
-				q.add_theme_stylebox_override("hover",Style.cell_skin(Color("#def6ff"),true))
-				q.add_theme_stylebox_override("pressed",Style.cell_skin(Color("#b6e7ff"),true))
-				q.tooltip_text=str(cl.text)
-				var face:=Control.new(); face.mouse_filter=Control.MOUSE_FILTER_IGNORE; q.add_child(face)
-				face.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-				face.offset_left=3; face.offset_right=-3; face.offset_top=2; face.offset_bottom=-3
-				var picture: String=str(cl.image)
-				if not picture.is_empty():
-					var art:=TextureRect.new(); art.texture=load("res://art/clues/"+picture+".svg")
-					art.expand_mode=TextureRect.EXPAND_IGNORE_SIZE; art.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED; art.mouse_filter=Control.MOUSE_FILTER_IGNORE
-					face.add_child(art); art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); art.offset_bottom=-13
-				else:
-					var words:=Style.heading(short_clue(str(cl.text),"").strip_edges().to_upper(),10,Color("#142c49"))
-					words.mouse_filter=Control.MOUSE_FILTER_IGNORE; words.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
-					words.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; words.max_lines_visible=2; words.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
-					face.add_child(words); words.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); words.offset_bottom=-12
-				var arrow:=Style.heading(str(cl.arrow),13,Color("#2760a6")); arrow.mouse_filter=Control.MOUSE_FILTER_IGNORE
-				face.add_child(arrow); arrow.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE); arrow.offset_top=-15; arrow.offset_bottom=0
-				q.pressed.connect(show_clue.bind(k)); grid.add_child(q); continue
+				grid.add_child(clue_button(k,game.clues[k])); continue
 			if not game.solution.has(k):
-				var blank:=ColorRect.new(); blank.color=Color("#b9e1ed"); blank.custom_minimum_size=Vector2(56,36)
+				var blank:=ColorRect.new(); blank.color=Color("#b9e1ed"); blank.custom_minimum_size=Vector2(56,30)
 				blank.size_flags_vertical=Control.SIZE_EXPAND_FILL; blank.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 				blank.mouse_filter=Control.MOUSE_FILTER_IGNORE; grid.add_child(blank); continue
 			var c=Cell.new()
-			c.cell_id=k; c.custom_minimum_size=Vector2(56,36); c.text=""
+			c.cell_id=k; c.custom_minimum_size=Vector2(56,30); c.text=""
 			c.size_flags_vertical=Control.SIZE_EXPAND_FILL; c.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 			var color: Color=Color("#cbecf5")
 			if game.board.has(k):
@@ -272,8 +249,10 @@ func short_clue(value: String,arrow: String) -> String:
 		lines[1]=lines[1].substr(0,8)+"…"
 	return "\n".join(lines)+"\n"+arrow
 func show_clue(k: String) -> void:
-	var cl: Dictionary=game.clues[k]
-	clue_line.text=str(cl.text)+"  "+str(cl.arrow)
+	var parts: Array[String]=[]
+	for cl in game.clues[k]:
+		parts.append(str(cl.arrow)+" "+str(cl.text))
+	clue_line.text="  •  ".join(parts)
 func select_tile(i: int) -> void:
 	if reviewing or game.player!=0 or game.finished: return
 	hinted_cell=""; selected=-1 if selected==i else i; Preferences.play_effect("tap"); render()
@@ -473,3 +452,39 @@ func confirm_exit() -> void:
 func close_exit() -> void:
 	if is_instance_valid(exit_overlay): exit_overlay.hide(); exit_overlay.queue_free()
 	exit_overlay=null
+
+func clue_button(k: String,entries: Array) -> Button:
+	var q:=Button.new(); q.custom_minimum_size=Vector2(56,30)
+	q.size_flags_horizontal=Control.SIZE_EXPAND_FILL; q.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	Style.button(q,Color("#f5fbff"),Style.NAVY,10,5)
+	q.add_theme_stylebox_override("normal",Style.cell_skin(Color("#f5fbff"),true))
+	q.add_theme_stylebox_override("hover",Style.cell_skin(Color("#def6ff"),true))
+	q.add_theme_stylebox_override("pressed",Style.cell_skin(Color("#b6e7ff"),true))
+	var face:=VBoxContainer.new(); face.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	face.add_theme_constant_override("separation",0); q.add_child(face)
+	face.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	face.offset_left=2; face.offset_right=-2; face.offset_top=1; face.offset_bottom=-2
+	var parts: Array[String]=[]
+	var ordered: Array=entries.duplicate()
+	ordered.sort_custom(func(a,b): return a.arrow=="→" and b.arrow!="→")
+	for i in range(ordered.size()):
+		var cl: Dictionary=ordered[i]
+		parts.append(str(cl.arrow)+" "+str(cl.text))
+		if i>0:
+			var divider:=ColorRect.new(); divider.color=Color("#7fb8cf"); divider.custom_minimum_size.y=1; divider.mouse_filter=Control.MOUSE_FILTER_IGNORE; face.add_child(divider)
+		var part:=HBoxContainer.new(); part.size_flags_vertical=Control.SIZE_EXPAND_FILL; part.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		part.add_theme_constant_override("separation",1); face.add_child(part)
+		if not str(cl.image).is_empty():
+			var art:=TextureRect.new(); art.texture=load("res://art/clues/"+str(cl.image)+".svg")
+			art.expand_mode=TextureRect.EXPAND_IGNORE_SIZE; art.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			art.size_flags_horizontal=Control.SIZE_EXPAND_FILL; art.mouse_filter=Control.MOUSE_FILTER_IGNORE; part.add_child(art)
+		else:
+			var label:=Style.heading(str(cl.text).to_upper(),9 if entries.size()>1 else 11,Color("#142c49"))
+			label.size_flags_horizontal=Control.SIZE_EXPAND_FILL; label.size_flags_vertical=Control.SIZE_EXPAND_FILL
+			label.mouse_filter=Control.MOUSE_FILTER_IGNORE; label.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+			label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; label.max_lines_visible=1 if entries.size()>1 else 3
+			label.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS; part.add_child(label)
+		var arrow:=Style.heading(str(cl.arrow),12,Color("#2760a6")); arrow.mouse_filter=Control.MOUSE_FILTER_IGNORE; arrow.vertical_alignment=VERTICAL_ALIGNMENT_CENTER; part.add_child(arrow)
+	q.tooltip_text="\n".join(parts)
+	q.pressed.connect(show_clue.bind(k))
+	return q
