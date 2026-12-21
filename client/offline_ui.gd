@@ -276,7 +276,7 @@ func show_clue(k: String) -> void:
 	clue_line.text=str(cl.text)+"  "+str(cl.arrow)
 func select_tile(i: int) -> void:
 	if reviewing or game.player!=0 or game.finished: return
-	hinted_cell=""; selected=-1 if selected==i else i; render()
+	hinted_cell=""; selected=-1 if selected==i else i; Preferences.play_effect("tap"); render()
 func cell_clicked(k: String) -> void:
 	if reviewing or game.player!=0 or game.finished: return
 	var occupant: int=Drafts.index_at(drafts,k)
@@ -287,7 +287,7 @@ func cell_clicked(k: String) -> void:
 		selected=occupant; render()
 func place(k: String,i: int) -> void:
 	if reviewing or game.player!=0 or game.finished or not game.solution.has(k) or game.board.has(k) or i<0 or i>=game.hand.size(): return
-	Drafts.move(drafts,i,k); hinted_cell=""; selected=-1; render()
+	Drafts.move(drafts,i,k); hinted_cell=""; selected=-1; Preferences.play_effect("tap"); Preferences.pulse(25); render()
 func return_tile(i: int) -> void:
 	if reviewing or game.player!=0 or game.finished: return
 	drafts.erase(i); selected=-1; render()
@@ -314,6 +314,8 @@ func begin_review(result: Dictionary) -> void:
 	reviewing=true; review_cells=result.review
 	review_actor=int(result.actor)
 	if review_actor==0:
+		Preferences.play_effect("correct" if int(result.correct)>0 else ("wrong" if not result.review.is_empty() else "tap"))
+		Preferences.pulse(45)
 		match_stats.correct+=int(result.correct)
 		match_stats.wrong+=result.review.size()-int(result.correct)
 		match_stats.words+=int(result.words)
@@ -375,6 +377,10 @@ func finish_review() -> void:
 	elif game.player==1: bot_timer.start()
 	else:
 		seconds=60; booster_used=false; hinted_cell=""; turn_timer.start()
+		if Preferences.enabled("notifications"):
+			feedback.text="Ваш хід! Можна розміщувати літери."
+			Preferences.play_effect("turn")
+			Preferences.pulse(70)
 	render()
 func start_match() -> void:
 	game.start(difficulty,-1,Profile.next_puzzle())
@@ -396,6 +402,7 @@ func show_result() -> void:
 	var won: bool=game.scores[0]>game.scores[1]
 	var tied: bool=game.scores[0]==game.scores[1]
 	var headline: String="Перемога!" if won else ("Нічия!" if tied else "Переміг бот")
+	Preferences.play_effect("win" if won else "tap")
 	var overlay:=ColorRect.new()
 	overlay.color=Color(0.06,0.20,0.32,0.64)
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

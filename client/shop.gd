@@ -182,6 +182,7 @@ func buy(id: String,n: int) -> void:
 	if Wallet.coins<cost:
 		show_shortage(cost); return
 	if Wallet.buy(id,n):
+		Preferences.play_effect("correct"); Preferences.pulse(40)
 		show_tab(tab,true)
 		show_notice("Покупка вдала!","%s × %d\nСписано: %d KRO\nЗалишок: %d KRO\nУ запасі: ×%d"%[Wallet.NAMES[id],n,cost,Wallet.coins,Wallet.stock[id]],true,false,id)
 	else:
@@ -192,6 +193,7 @@ func buy_pack(n: int) -> void:
 	if Wallet.coins<cost:
 		show_shortage(cost); return
 	if Wallet.buy_pack(n):
+		Preferences.play_effect("correct"); Preferences.pulse(40)
 		show_tab(tab,true)
 		show_notice("Покупка вдала!","Набір: по %d кожного бустера\nСписано: %d KRO\nЗалишок: %d KRO"%[n,cost,Wallet.coins],true,false,"gift")
 	else:

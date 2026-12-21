@@ -1,9 +1,15 @@
 extends Control
 const Style=preload("res://ui_style.gd")
 var stack: VBoxContainer
+var root_stack: VBoxContainer
+var settings_scroll: ScrollContainer
+var setting_switches: Dictionary={}
+var setting_status: Label
 func _ready() -> void:
-	stack=Style.layout(self,true); show_home()
+	root_stack=Style.layout(self,true); stack=root_stack; show_home()
 func clear() -> void:
+	stack=root_stack
+	settings_scroll=null; setting_switches.clear(); setting_status=null
 	for c in stack.get_children(): stack.remove_child(c); c.queue_free()
 func action(value: String,color: Color,callback: Callable,height: int=62,enabled: bool=true,icon: String="") -> void:
 	var b: Button
@@ -126,19 +132,25 @@ func choose_level(level: int) -> void:
 	selected_level=level
 	show_modes()
 func show_settings() -> void:
-	section("Налаштування","settings")
+	section("Налаштування")
+	settings_scroll=ScrollContainer.new(); Style.setup_scroll(settings_scroll); stack.add_child(settings_scroll)
+	var inset:=MarginContainer.new(); inset.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	inset.add_theme_constant_override("margin_top",6); inset.add_theme_constant_override("margin_right",8); inset.add_theme_constant_override("margin_bottom",22)
+	settings_scroll.add_child(inset)
+	var body:=VBoxContainer.new(); body.size_flags_horizontal=Control.SIZE_EXPAND_FILL; body.add_theme_constant_override("separation",10); inset.add_child(body); stack=body
+	stack.add_child(Style.art("settings",Vector2(80,76)))
 	var col:=card()
-	for setting in [["Звукові ефекти","sound"],["Музика","music"],["Вібровідгук","vibration"],["Сповіщення","bell"]]:
+	for setting in [["Звукові ефекти","sound"],["Музика","music"],["Вібровідгук","vibration"],["Сповіщення в грі","bell"]]:
 		var row:=HBoxContainer.new(); row.custom_minimum_size.y=53; col.add_child(row)
 		row.add_child(Style.art(setting[1],Vector2(42,42)))
 		var title:=Style.heading(setting[0],21); title.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT; title.size_flags_horizontal=Control.SIZE_EXPAND_FILL; row.add_child(title)
-		var track:=PanelContainer.new(); track.custom_minimum_size=Vector2(64,30); track.size_flags_vertical=Control.SIZE_SHRINK_CENTER
-		var track_style:=Style.panel(Color("#ccdce7"),Color.WHITE,16); track.add_theme_stylebox_override("panel",track_style); row.add_child(track)
-		var switch_row:=HBoxContainer.new(); track.add_child(switch_row)
-		var knob:=PanelContainer.new(); knob.custom_minimum_size=Vector2(24,24); knob.add_theme_stylebox_override("panel",Style.panel(Color.WHITE,Color("#b7ccda"),12)); switch_row.add_child(knob)
-		track.tooltip_text="Ще не підключено"
+		var id: String={"sound":"sound","music":"music","vibration":"vibration","bell":"notifications"}[setting[1]]
+		var toggle:=Style.settings_switch(Preferences.enabled(id))
+		toggle.tooltip_text=setting[0]; row.add_child(toggle)
+		setting_switches[id]=toggle
+		toggle.toggled.connect(change_preference.bind(id,toggle))
 		var line:=HSeparator.new(); line.modulate=Color("#b5d6e8"); col.add_child(line)
-	var status:=Style.label("Функції звуку та сповіщень ще не підключені.",16); status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; col.add_child(status)
+	setting_status=Style.label("Сповіщення в грі працюють локально. Push-сповіщення — після підключення онлайну.",16); setting_status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; col.add_child(setting_status)
 	var language:=card()
 	var lang:=HBoxContainer.new(); language.add_child(lang)
 	lang.add_child(Style.art("globe",Vector2(44,44)))
@@ -152,7 +164,16 @@ func show_settings() -> void:
 	version_row.add_child(Style.art("info",Vector2(42,42)))
 	var label:=Style.heading("Версія застосунку",20); label.size_flags_horizontal=Control.SIZE_EXPAND_FILL; version_row.add_child(label)
 	version_row.add_child(Style.label("v"+str(ProjectSettings.get_setting("application/config/version")),18))
-	space()
+	Style.touch_scroll_content(inset)
+	stack=root_stack
+func change_preference(value: bool,id: String,toggle: CheckButton) -> void:
+	if not Preferences.set_enabled(id,value):
+		toggle.set_pressed_no_signal(Preferences.enabled(id))
+		if is_instance_valid(setting_status): setting_status.text="Не вдалося зберегти налаштування."
+		return
+	if id=="sound" and value: Preferences.play_effect("tap")
+	if id=="vibration" and value: Preferences.pulse()
+	if is_instance_valid(setting_status): setting_status.text="Налаштування збережено. Push-сповіщення — після підключення онлайну."
 func show_rules() -> void:
 	clear()
 	action("←  Налаштування",Color.WHITE,show_settings,50)

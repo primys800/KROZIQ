@@ -57,5 +57,36 @@ func run() -> void:
 	await process_frame
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(wallet.storage_path))
 	wallet.storage_path=old_path; wallet.coins=old_coins; wallet.stock=old_stock
-	print("UI regression: one booster total, purchase and shortage dialogs")
+	var prefs=get_root().get_node("Preferences")
+	var pref_path: String=prefs.storage_path
+	var old_values: Dictionary=prefs.values.duplicate()
+	prefs.storage_path="user://ci_preferences.cfg"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(prefs.storage_path))
+	prefs.load_preferences()
+	var home=load("res://Home.tscn").instantiate(); get_root().add_child(home)
+	home.show_settings()
+	for frame in range(4): await process_frame
+	check(home.setting_switches.size()==4,"four functional settings")
+	check(home.settings_scroll.scroll_deadzone==12,"settings scroll configuration")
+	for id in prefs.KEYS:
+		home.setting_switches[id].button_pressed=true
+		check(prefs.enabled(id),"toggle updates setting "+id)
+	prefs.load_preferences()
+	for id in prefs.KEYS: check(prefs.enabled(id),"persist setting "+id)
+	home.setting_switches.music.button_pressed=false
+	check(not prefs.enabled("music") and not prefs.music.playing,"music stops")
+	home.queue_free(); await process_frame
+	var profile=load("res://Profile.tscn").instantiate(); get_root().add_child(profile)
+	for frame in range(5): await process_frame
+	check(profile.scroll.scroll_deadzone==12 and profile.avatar_select.mouse_filter==Control.MOUSE_FILTER_PASS,"profile touch scroll")
+	check(profile.scroll.get_v_scroll_bar().max_value>profile.scroll.get_v_scroll_bar().page,"profile scrollable")
+	profile.scroll.scroll_vertical=150
+	check(profile.scroll.scroll_vertical==150,"profile scroll position")
+	profile.show_tab(1)
+	for frame in range(3): await process_frame
+	check(profile.scroll.scroll_vertical==0,"profile tab resets position")
+	profile.queue_free(); await process_frame
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(prefs.storage_path))
+	prefs.storage_path=pref_path; prefs.values=old_values; prefs.apply_music()
+	print("UI regression: purchase, settings persistence, profile scrolling and booster limit")
 	quit(1 if failed else 0)

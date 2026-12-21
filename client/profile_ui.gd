@@ -2,6 +2,8 @@ extends Control
 const Style=preload("res://ui_style.gd")
 var stack: VBoxContainer
 var content: VBoxContainer
+var scroll: ScrollContainer
+var scroll_content: MarginContainer
 var input: LineEdit
 var avatar_select: OptionButton
 var message: Label
@@ -18,10 +20,12 @@ func _ready() -> void:
 		var b:=Button.new(); b.text=["Статистика","Історія"][i]; b.custom_minimum_size.y=58
 		b.size_flags_horizontal=Control.SIZE_EXPAND_FILL; Style.button(b,Style.BLUE,Color.WHITE,22)
 		b.pressed.connect(show_tab.bind(i)); tabs.add_child(b); tab_buttons.append(b)
-	var scroll:=ScrollContainer.new(); scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED; stack.add_child(scroll)
+	scroll=ScrollContainer.new(); Style.setup_scroll(scroll); stack.add_child(scroll)
+	scroll_content=MarginContainer.new(); scroll_content.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	scroll_content.add_theme_constant_override("margin_top",6); scroll_content.add_theme_constant_override("margin_right",8); scroll_content.add_theme_constant_override("margin_bottom",22)
+	scroll.add_child(scroll_content)
 	content=VBoxContainer.new(); content.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	content.add_theme_constant_override("separation",12); scroll.add_child(content)
+	content.add_theme_constant_override("separation",12); scroll_content.add_child(content)
 	stack.add_child(Style.label("Локальна статистика • без рейтингу",17))
 	show_tab(0)
 func card() -> VBoxContainer:
@@ -42,6 +46,7 @@ func stat(col: VBoxContainer,label_text: String,value: String) -> void:
 	var line:=HSeparator.new(); line.modulate=Color("#b9ddeb"); col.add_child(line)
 func show_tab(index: int) -> void:
 	tab=index
+	scroll.set_deferred("scroll_vertical",0)
 	for i in range(tab_buttons.size()):
 		Style.button(tab_buttons[i],Style.BLUE if i==tab else Color.WHITE,Color.WHITE if i==tab else Style.NAVY,22)
 	for c in content.get_children(): content.remove_child(c); c.queue_free()
@@ -56,8 +61,17 @@ func show_tab(index: int) -> void:
 		identity.add_child(Style.label("Ім’я гравця",19))
 		input=LineEdit.new(); input.text=Profile.nickname; input.max_length=24; input.custom_minimum_size.y=48
 		Style.input_field(input); identity.add_child(input)
-		avatar_select=OptionButton.new(); avatar_select.custom_minimum_size.y=48
-		for i in range(Profile.AVATARS.size()): avatar_select.add_icon_item(Style.texture("avatar"+str(i)),"Аватар %d"%(i+1))
+		avatar_select=OptionButton.new(); avatar_select.custom_minimum_size.y=56
+		Style.button(avatar_select,Color("#eaf7ff"),Style.NAVY,20,18)
+		for i in range(Profile.AVATARS.size()):
+			var picture: Image=Style.texture("avatar"+str(i)).get_image()
+			picture.resize(42,42,Image.INTERPOLATE_LANCZOS)
+			avatar_select.add_icon_item(ImageTexture.create_from_image(picture),"Аватар %d"%(i+1))
+		var menu:=avatar_select.get_popup()
+		menu.add_theme_stylebox_override("panel",Style.panel(Color("#f5fbff"),Color.WHITE,15))
+		menu.add_theme_color_override("font_color",Style.NAVY)
+		menu.add_theme_color_override("font_hover_color",Style.NAVY)
+		menu.add_theme_font_size_override("font_size",20)
 		avatar_select.select(Profile.avatar); identity.add_child(avatar_select)
 		var save:=Button.new(); save.text="Зберегти профіль"; save.custom_minimum_size.y=50
 		Style.button(save,Style.TEAL,Color.WHITE,20); save.pressed.connect(save_identity); identity.add_child(save)
@@ -88,7 +102,7 @@ func show_tab(index: int) -> void:
 		for i in range(3): stat(details,Profile.LEVELS[i],str(totals.by_level[i]))
 	else:
 		if Profile.history.is_empty():
-			card().add_child(Style.label("Ще немає завершених матчів",22)); return
+			card().add_child(Style.label("Ще немає завершених матчів",22))
 		for row in Profile.history:
 			var c:=card()
 			var won: bool=int(row.score)>int(row.rival)
@@ -97,6 +111,7 @@ func show_tab(index: int) -> void:
 			c.add_child(Style.label("%d : %d"%[row.score,row.rival],32))
 			c.add_child(Style.label("%s • %s"%[row.date,Profile.LEVELS[int(row.level)]],17))
 			stat(c,"Слова / літери","%d / %d"%[row.words,row.correct])
+	Style.touch_scroll_content(scroll_content)
 func metric(row: HBoxContainer,icon: String,value: String,caption: String) -> void:
 	var p:=PanelContainer.new()
 	p.size_flags_horizontal=Control.SIZE_EXPAND_FILL

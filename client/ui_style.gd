@@ -185,3 +185,40 @@ static func cell_skin(tint: Color,clue: bool=false) -> StyleBoxFlat:
 	for side in [SIDE_LEFT,SIDE_TOP,SIDE_RIGHT,SIDE_BOTTOM]: skin.set_content_margin(side,2)
 	cell_cache[key]=skin
 	return skin
+
+static func setup_scroll(scroll: ScrollContainer) -> void:
+	scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.vertical_scroll_mode=ScrollContainer.SCROLL_MODE_AUTO
+	scroll.scroll_deadzone=12
+	scroll.follow_focus=false
+	var bar:=scroll.get_v_scroll_bar()
+	bar.custom_minimum_size.x=8
+	bar.add_theme_stylebox_override("scroll",panel(Color("#d4edf7"),Color("#d4edf7"),4))
+	bar.add_theme_stylebox_override("grabber",panel(Color("#6eb6cf"),Color("#6eb6cf"),4))
+static func touch_scroll_content(node: Node) -> void:
+	if node is BaseButton:
+		node.mouse_filter=Control.MOUSE_FILTER_PASS
+		node.action_mode=BaseButton.ACTION_MODE_BUTTON_RELEASE
+		node.focus_mode=Control.FOCUS_NONE
+	elif node is LineEdit:
+		node.mouse_filter=Control.MOUSE_FILTER_PASS
+	elif node is Control:
+		node.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	for child in node.get_children(): touch_scroll_content(child)
+static func settings_switch(value: bool) -> CheckButton:
+	var b:=CheckButton.new()
+	b.custom_minimum_size=Vector2(76,48)
+	b.size_flags_vertical=Control.SIZE_SHRINK_CENTER
+	var on:=preload("res://art/ui/switch_on.svg")
+	var off:=preload("res://art/ui/switch_off.svg")
+	b.add_theme_icon_override("checked",on)
+	b.add_theme_icon_override("unchecked",off)
+	b.add_theme_icon_override("checked_disabled",on)
+	b.add_theme_icon_override("unchecked_disabled",off)
+	b.add_theme_stylebox_override("normal",StyleBoxEmpty.new())
+	b.add_theme_stylebox_override("hover",StyleBoxEmpty.new())
+	b.add_theme_stylebox_override("pressed",StyleBoxEmpty.new())
+	b.add_theme_stylebox_override("hover_pressed",StyleBoxEmpty.new())
+	b.set_pressed_no_signal(value)
+	return b
