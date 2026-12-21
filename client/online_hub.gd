@@ -16,15 +16,22 @@ var nickname_field: LineEdit
 var avatar_field: OptionButton
 var result_list: VBoxContainer
 var auth_generation: int=0
+var rank_period: int=0
+var rank_summary: Label
+const PERIODS=["all","week","month","friends"]
+const LEAGUES={"bronze":"Бронзова","silver":"Срібна","gold":"Золота","platinum":"Платинова","diamond":"Діамантова"}
+const LEAGUE_COLORS={"bronze":"#a56a43","silver":"#657d91","gold":"#c99513","platinum":"#27848b","diamond":"#486ad0"}
 
 func _ready() -> void:
 	tab=Network.hub_tab
+	rank_period=clampi(Network.ranking_period,0,3)
 	root=Style.layout(self,true)
 	var nav:=HBoxContainer.new(); root.add_child(nav)
 	make_button(nav,"←",go_home,Color.WHITE,54)
 	make_button(nav,"Акаунт",show_tab.bind(0))
 	make_button(nav,"Друзі",show_tab.bind(1))
-	make_button(nav,"Запрошення",show_tab.bind(2))
+	make_button(nav,"Запити",show_tab.bind(2))
+	make_button(nav,"Рейтинг",show_tab.bind(3))
 	status=Style.label("",16); status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; root.add_child(status)
 	scroll=ScrollContainer.new(); Style.setup_scroll(scroll); root.add_child(scroll)
 	body=VBoxContainer.new(); body.size_flags_horizontal=Control.SIZE_EXPAND_FILL; body.add_theme_constant_override("separation",9); scroll.add_child(body)
@@ -55,7 +62,7 @@ func show_tab(index: int) -> void:
 	if account.is_empty():
 		if tab!=0:
 			body.add_child(Style.art("friends",Vector2(100,100)))
-			note(body,"Для друзів і запрошень потрібен онлайн-акаунт.")
+			note(body,"Для рейтингу, друзів і запрошень потрібен онлайн-акаунт.")
 			make_button(body,"Увійти до акаунта",show_tab.bind(0),Style.ORANGE)
 			return
 		show_login()
@@ -64,6 +71,7 @@ func show_tab(index: int) -> void:
 		0: show_profile()
 		1: show_friends()
 		2: show_invites()
+		3: show_ranking()
 
 func show_login() -> void:
 	body.add_child(Style.heading("Онлайн-акаунт",28))
@@ -114,6 +122,8 @@ func show_profile() -> void:
 	body.add_child(Style.heading("Онлайн-профіль",28))
 	body.add_child(Style.art("avatar"+str(int(account.get("avatar",0))),Vector2(100,100)))
 	note(body,"Рівень %d • %d KRO • Поля %d/5"%[int(account.get("level",1)),int(account.get("coins",0)),int(account.get("fields",5))])
+	add_league(body,str(account.get("league","bronze")),int(account.get("rating",1000)))
+	note(body,"Рейтингових матчів: %d"%int(account.get("rated_games",0)),16)
 	nickname_field=input_field(body,"Нікнейм",str(account.get("nickname","Гравець")))
 	nickname_field.max_length=24
 	avatar_field=OptionButton.new(); avatar_field.custom_minimum_size.y=48; Style.button(avatar_field)
@@ -253,3 +263,60 @@ func open_matches() -> void:
 	if not busy: get_tree().change_scene_to_file("res://Main.tscn")
 func go_home() -> void:
 	if not busy: get_tree().change_scene_to_file("res://Home.tscn")
+
+func add_league(parent: Container,id: String,rating: int) -> void:
+	var panel:=PanelContainer.new()
+	var color:=Color(str(LEAGUE_COLORS.get(id,"#a56a43")))
+	panel.add_theme_stylebox_override("panel",Style.panel(color.lightened(0.82),color,18))
+	parent.add_child(panel)
+	var row:=HBoxContainer.new(); panel.add_child(row)
+	row.add_child(Style.art("trophy",Vector2(60,60)))
+	var col:=VBoxContainer.new(); col.size_flags_horizontal=Control.SIZE_EXPAND_FILL; row.add_child(col)
+	col.add_child(Style.heading(str(LEAGUES.get(id,"Бронзова"))+" ліга",21,color.darkened(0.2)))
+	col.add_child(Style.heading("%d Elo"%rating,26))
+func show_ranking() -> void:
+	body.add_child(Style.heading("Рейтинг та ліги",30))
+	add_league(body,str(account.get("league","bronze")),int(account.get("rating",1000)))
+	var periods:=HBoxContainer.new(); body.add_child(periods)
+	for i in range(4):
+		make_button(periods,["Усі","Тиждень","Місяць","Друзі"][i],select_period.bind(i),Style.TEAL if i==rank_period else Color.WHITE)
+	rank_summary=note(body,"Завантаження рейтингу…",16)
+	result_list=VBoxContainer.new(); result_list.add_theme_constant_override("separation",6); body.add_child(result_list)
+	make_button(body,"Оновити",load_ranking,Style.TEAL)
+	note(body,"Рейтинг змінюється лише у випадкових онлайн-матчах. Тиждень та місяць — приріст Elo за календарний період UTC.",15)
+	load_ranking.call_deferred()
+func select_period(index: int) -> void:
+	if busy: return
+	rank_period=index
+	Network.ranking_period=index
+	show_tab(3)
+func load_ranking() -> void:
+	if busy or tab!=3 or account.is_empty(): return
+	busy=true
+	var r: Dictionary=await Network.leaderboard(PERIODS[rank_period])
+	busy=false
+	if not r.ok:
+		rank_summary.text="Рейтинг недоступний"; status.text=r.error; return
+	render_ranking(r.data)
+func render_ranking(data: Dictionary) -> void:
+	clear_results()
+	var own: Variant=data.get("you")
+	rank_summary.text="Ваше місце: %d"%int(own.position) if own is Dictionary else "Зіграйте рейтинговий матч для участі"
+	var rows: Array=data.get("rows",[])
+	if rows.is_empty(): note(result_list,"У цьому розділі ще немає рейтингових матчів.")
+	for entry in rows:
+		var panel:=PanelContainer.new()
+		var mine: bool=str(entry.get("user_id",""))==str(account.get("user_id",""))
+		panel.add_theme_stylebox_override("panel",Style.panel(Color("#e1f8ed") if mine else Color.WHITE,Color("#99d4c4") if mine else Color("#c3dce8"),14))
+		result_list.add_child(panel)
+		var row:=HBoxContainer.new(); row.add_theme_constant_override("separation",7); panel.add_child(row)
+		var position:=Style.heading(str(int(entry.position)),19); position.custom_minimum_size.x=32; row.add_child(position)
+		row.add_child(Style.art("avatar"+str(clampi(int(entry.avatar),0,3)),Vector2(42,42)))
+		var col:=VBoxContainer.new(); col.size_flags_horizontal=Control.SIZE_EXPAND_FILL; row.add_child(col)
+		var name_label:=Style.heading(str(entry.nickname)+(" (ви)" if mine else ""),18)
+		name_label.clip_text=true; name_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT; col.add_child(name_label)
+		var detail:=Style.label(str(LEAGUES.get(str(entry.league),"Бронзова"))+" • %d матчів"%int(entry.games),14)
+		detail.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT; col.add_child(detail)
+		var points: int=int(entry.points)
+		var score: String=("%+d"%points) if rank_period in [1,2] else str(points)
+		row.add_child(Style.heading(score,23,Style.TEAL if points>=0 else Color("#b24d46")))

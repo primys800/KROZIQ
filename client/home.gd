@@ -241,9 +241,10 @@ func show_rank(index: int=0) -> void:
 	tabs(["Загальний","Тиждень","Місяць","Друзі"],index,show_rank)
 	space()
 	var col:=card()
-	col.add_child(Style.heading("Рейтинг ще недоступний",26))
-	note(col,"Потрібно підключити онлайн-сервер. Тренувальні матчі з ботом не впливають на рейтинг.")
-	action("Моя статистика",Style.ORANGE,open_profile,62,true,"stats")
+	col.add_child(Style.heading("Рейтинг та ліги",26))
+	note(col,"Загальний рейтинг, тиждень, місяць і друзі. Рейтингові бали нараховуються за випадкові онлайн-матчі.")
+	action("Відкрити рейтинг",Style.ORANGE,open_ranking.bind(index),62,true,"trophy")
+	action("Моя статистика",Color.WHITE,open_profile,54,true,"stats")
 	space(); version()
 func show_friends(index: int=0) -> void:
 	section("Друзі")
@@ -419,3 +420,7 @@ func show_empty_fields() -> void:
 func open_hub(index: int=0) -> void:
 	Network.hub_tab=index
 	get_tree().change_scene_to_file("res://OnlineHub.tscn")
+
+func open_ranking(index: int=0) -> void:
+	Network.ranking_period=index
+	open_hub(3)

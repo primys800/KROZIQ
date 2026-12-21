@@ -16,11 +16,19 @@ func run() -> void:
 	var hub=load("res://OnlineHub.tscn").instantiate()
 	get_root().add_child(hub)
 	await process_frame
-	for index in range(3):
+	for index in range(4):
 		hub.show_tab(index)
 		await process_frame
 		if hub.body.get_child_count()==0:
 			push_error("Empty online hub tab"); quit(1); return
+	hub.account={"user_id":"me","rating":1016,"league":"bronze"}
+	hub.tab=3
+	hub.clear_body()
+	hub.rank_summary=Label.new(); hub.body.add_child(hub.rank_summary)
+	hub.result_list=VBoxContainer.new(); hub.body.add_child(hub.result_list)
+	hub.render_ranking({"you":{"position":1},"rows":[{"user_id":"me","nickname":"Test","avatar":0,"league":"bronze","games":1,"points":1016,"position":1}]})
+	if hub.rank_summary.text!="Ваше місце: 1" or hub.result_list.get_child_count()!=1:
+		push_error("Ranking row rendering failed"); quit(1); return
 	hub.queue_free(); await process_frame
 	print("Navigation and online hub screens render without online data")
 	quit(0)

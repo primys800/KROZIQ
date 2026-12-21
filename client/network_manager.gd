@@ -72,3 +72,7 @@ func resume_session() -> Dictionary:
 	return {"ok":true}
 func social_rpc(name: String,body: Dictionary={}) -> Dictionary:
 	return await adapter.call_rpc("kroziq_"+name,body)
+
+var ranking_period: int=0
+func leaderboard(period: String) -> Dictionary:
+	return await adapter.call_rpc("kroziq_leaderboard",{"period":period})

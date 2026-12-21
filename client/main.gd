@@ -158,7 +158,7 @@ func update_lobby() -> void:
 	header_brand.visible=not playing; header_title.visible=not playing
 	if playing: connection_panel.hide()
 	var searching: bool=status=="waiting" and bool(snapshot.get("random_room",false))
-	opponent_label.text="Суперник приєднався" if playing else ("Шукаємо суперника…" if searching else "Очікуємо друга")
+	opponent_label.text="Суперник приєднався" if playing else ("Шукаємо суперника ±200 Elo" if searching else "Очікуємо друга")
 	cancel_search_button.visible=searching
 	random_button.disabled=searching
 	online_shop_button.disabled=not connected or account_snapshot.is_empty()
@@ -498,7 +498,7 @@ func refresh_online_account() -> void:
 	var amount: String="%d/5"%int(account_snapshot.fields)
 	if int(account_snapshot.extra_fields)>0: amount+=" +%d"%int(account_snapshot.extra_fields)
 	if str(account_snapshot.get("unlimited_until",""))!="<null>" and account_snapshot.get("unlimited_until")!=null and _timestamp(str(account_snapshot.unlimited_until))>_timestamp(str(account_snapshot.server_time)): amount="∞"
-	account_line.text="Онлайн: %d KRO • Поля %s • Рівень %d"%[int(account_snapshot.coins),amount,int(account_snapshot.level)]
+	account_line.text="Онлайн: %d KRO • Поля %s • Elo %d"%[int(account_snapshot.coins),amount,int(account_snapshot.get("rating",1000))]
 	account_line.show()
 	online_shop_button.disabled=false
 	if play_panel.visible and snapshot.has("tiles"): render_online_boosters(snapshot.status=="playing" and snapshot.turn_player==snapshot.you)
