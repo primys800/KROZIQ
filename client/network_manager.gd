@@ -187,3 +187,6 @@ func finish_google(payload: String) -> Dictionary:
 	var r: Dictionary=await adapter.post("/auth/v1/token?grant_type=pkce",{"auth_code":parts[1],"code_verifier":parts[0]},false)
 	if not r.ok: return r
 	return adapter.accept_session(r)
+
+func current_auth_user() -> Dictionary:
+	return await adapter.current_user()

@@ -1,6 +1,10 @@
 extends Control
 const Style=preload("res://ui_style.gd")
 const NoticeText=preload("res://notification_text.gd")
+const AuthIdentity=preload("res://auth_identity.gd")
+var auth_identity: Dictionary={}
+var auth_photo: Texture2D
+var auth_photo_url: String=""
 var root: VBoxContainer
 var body: VBoxContainer
 var scroll: ScrollContainer
@@ -137,25 +141,111 @@ func load_account() -> void:
 	busy=false
 	if not r.ok: status.text=r.error; return
 	account=r.data
+	busy=true
+	var identity_result: Dictionary=await Network.current_auth_user()
+	busy=false
+	auth_identity=AuthIdentity.normalize(identity_result.data) if identity_result.ok and identity_result.data is Dictionary else {}
 	show_tab(tab)
 	if tab!=4: await refresh_inbox()
 
+func profile_card(parent: Container,tint: Color=Color("#f5fbff"),edge: Color=Color("#b9d9ed")) -> VBoxContainer:
+	var panel:=PanelContainer.new()
+	var skin:=Style.panel(tint,edge,20)
+	for side in [SIDE_LEFT,SIDE_TOP,SIDE_RIGHT,SIDE_BOTTOM]: skin.set_content_margin(side,14)
+	panel.add_theme_stylebox_override("panel",skin)
+	parent.add_child(panel)
+	var col:=VBoxContainer.new()
+	col.add_theme_constant_override("separation",8)
+	panel.add_child(col)
+	return col
+
+func profile_metric(parent: Container,caption: String,value: String,ink: Color=Style.NAVY) -> void:
+	var panel:=PanelContainer.new()
+	panel.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	var skin:=Style.panel(Color("#ffffff"),Color("#c2e2ef"),14)
+	for side in [SIDE_LEFT,SIDE_TOP,SIDE_RIGHT,SIDE_BOTTOM]: skin.set_content_margin(side,8)
+	panel.add_theme_stylebox_override("panel",skin)
+	parent.add_child(panel)
+	var col:=VBoxContainer.new(); panel.add_child(col)
+	col.add_child(Style.heading(value,25,ink))
+	col.add_child(Style.label(caption,15))
+
 func show_profile() -> void:
-	body.add_child(Style.heading("Онлайн-профіль",28))
-	body.add_child(Style.art("avatar"+str(int(account.get("avatar",0))),Vector2(100,100)))
-	note(body,"Рівень %d • %d KRO • Поля %d/5"%[int(account.get("level",1)),int(account.get("coins",0)),int(account.get("fields",5))])
-	note(body,"Зайнято: %d • Вільно: %d"%[int(account.get("occupied_fields",0)),int(account.get("available_fields",0))],16)
-	add_league(body,str(account.get("league","bronze")),int(account.get("rating",1000)))
-	note(body,"Рейтингових матчів: %d"%int(account.get("rated_games",0)),16)
-	nickname_field=input_field(body,"Нікнейм",str(account.get("nickname","Гравець")))
+	body.add_child(Style.heading("Мій профіль",30))
+	var hero:=profile_card(body)
+	var provider: String=str(auth_identity.get("provider",""))
+	var auth_label: String="Статус входу не підтверджено"
+	if provider=="google": auth_label="Google • акаунт підтверджено"
+	elif provider=="email": auth_label="Email • акаунт підтверджено"
+	elif provider=="guest": auth_label="Гостьовий акаунт"
+	elif provider=="other": auth_label="Онлайн-акаунт підтверджено"
+	var auth_badge:=Style.heading(auth_label,18,Color("#16776b") if not provider.is_empty() and provider!="guest" else Color("#805b35"))
+	auth_badge.name="AuthStatus"; auth_badge.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; hero.add_child(auth_badge)
+	var identity_row:=HBoxContainer.new(); identity_row.add_theme_constant_override("separation",14); hero.add_child(identity_row)
+	var photo:=Style.art("avatar"+str(clampi(int(account.get("avatar",0)),0,3)),Vector2(104,104))
+	photo.name="ProfilePhoto"; identity_row.add_child(photo)
+	var photo_url: String=str(auth_identity.get("photo",""))
+	if not photo_url.is_empty():
+		if auth_photo!=null and auth_photo_url==photo_url: photo.texture=auth_photo
+		else: load_google_photo.call_deferred(photo_url,photo,auth_generation)
+	var text_col:=VBoxContainer.new(); text_col.size_flags_horizontal=Control.SIZE_EXPAND_FILL; text_col.alignment=BoxContainer.ALIGNMENT_CENTER; identity_row.add_child(text_col)
+	var nickname: String=str(account.get("nickname","Гравець"))
+	var real_name: String=str(auth_identity.get("name",""))
+	var name_label:=Style.heading(real_name if not real_name.is_empty() else nickname,26)
+	name_label.name="ProfileName"; name_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
+	name_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; text_col.add_child(name_label)
+	var mail: String=str(auth_identity.get("email",""))
+	if not mail.is_empty():
+		var email_label:=Style.label(mail,15); email_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT; email_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; text_col.add_child(email_label)
+	if not real_name.is_empty() and nickname!="Гравець" and nickname!=real_name:
+		var nick:=Style.label("Нікнейм: "+nickname,15); nick.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT; nick.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; text_col.add_child(nick)
+	var metrics:=HBoxContainer.new(); metrics.add_theme_constant_override("separation",8); body.add_child(metrics)
+	profile_metric(metrics,"Рівень",str(int(account.get("level",1))))
+	profile_metric(metrics,"KRO",str(int(account.get("coins",0))),Color("#b77519"))
+	profile_metric(metrics,"Поля","%d/5"%int(account.get("fields",5)),Color("#16776b"))
+	var rating_card:=profile_card(body)
+	add_league(rating_card,str(account.get("league","bronze")),int(account.get("rating",1000)))
+	note(rating_card,"Рейтингових матчів: %d"%int(account.get("rated_games",0)),16)
+	note(rating_card,"Зайнято полів: %d  •  Вільно: %d"%[int(account.get("occupied_fields",0)),int(account.get("available_fields",0))],16)
+	var edit:=profile_card(body)
+	edit.add_child(Style.heading("Ігровий профіль",22))
+	note(edit,"Нікнейм, який бачать інші гравці",15)
+	var initial: String=real_name.left(24).strip_edges() if nickname=="Гравець" and not real_name.is_empty() else nickname
+	nickname_field=input_field(edit,"Нікнейм",initial)
 	nickname_field.max_length=24
 	avatar_field=OptionButton.new(); avatar_field.custom_minimum_size.y=48; Style.button(avatar_field)
-	for i in range(4): avatar_field.add_item("Аватар %d"%(i+1))
-	avatar_field.select(int(account.get("avatar",0))); body.add_child(avatar_field)
-	make_button(body,"Зберегти профіль",save_identity,Style.ORANGE)
+	for i in range(4): avatar_field.add_item("Ігровий аватар %d"%(i+1))
+	avatar_field.select(clampi(int(account.get("avatar",0)),0,3)); edit.add_child(avatar_field)
+	if not photo_url.is_empty(): note(edit,"Фото Google у вашому профілі; ігровий аватар — для матчів.",14)
+	make_button(edit,"Зберегти профіль",save_identity,Style.ORANGE)
 	make_button(body,"До онлайн-матчів",open_matches,Style.TEAL)
-	note(body,"Вихід із гостьового акаунта може призвести до втрати доступу до його прогресу.",15)
+	if provider=="guest": note(body,"Вихід із гостьового акаунта може призвести до втрати доступу до його прогресу.",15)
+	elif provider.is_empty(): make_button(body,"Перевірити статус входу",load_account)
 	make_button(body,"Вийти з акаунта",confirm_logout)
+
+func load_google_photo(url: String,target: TextureRect,generation: int) -> void:
+	if not is_instance_valid(target) or generation!=auth_generation or not AuthIdentity.google_photo(url): return
+	var request:=HTTPRequest.new()
+	request.timeout=8
+	request.max_redirects=0
+	request.body_size_limit=1048576
+	add_child(request)
+	if request.request(url)!=OK:
+		request.queue_free()
+		return
+	var response: Array=await request.request_completed
+	request.queue_free()
+	if generation!=auth_generation or not is_instance_valid(target) or not target.is_inside_tree() or int(response[0])!=HTTPRequest.RESULT_SUCCESS or int(response[1])!=200: return
+	var bytes: PackedByteArray=response[3]
+	var image:=Image.new()
+	var err: Error=image.load_jpg_from_buffer(bytes)
+	if err!=OK: err=image.load_png_from_buffer(bytes)
+	if err!=OK: err=image.load_webp_from_buffer(bytes)
+	if err!=OK or image.is_empty() or image.get_width()>2048 or image.get_height()>2048: return
+	image.resize(192,192,Image.INTERPOLATE_LANCZOS)
+	auth_photo=ImageTexture.create_from_image(image)
+	auth_photo_url=url
+	target.texture=auth_photo
 
 func save_identity() -> void:
 	if busy: return
@@ -170,7 +260,9 @@ func confirm_logout() -> void:
 	var popup: Dictionary=Style.popup(self)
 	var overlay: Control=popup.overlay
 	var col: VBoxContainer=popup.content
-	note(col,"Вийти з онлайн-акаунта? Для гостьового акаунта відновлення доступу не гарантується.")
+	var warning: String="Вийти з онлайн-акаунта?"
+	if auth_identity.get("provider","") in ["guest",""]: warning+=" Для гостьового акаунта відновлення доступу не гарантується."
+	note(col,warning)
 	make_button(col,"Залишитися",func(): overlay.queue_free())
 	make_button(col,"Вийти",func(): overlay.queue_free(); logout(),Style.ORANGE)
 
@@ -180,6 +272,7 @@ func logout() -> void:
 	var r: Dictionary=await Network.sign_out()
 	busy=false
 	if not r.ok: status.text=r.error; return
+	auth_generation+=1; auth_identity={}; auth_photo=null; auth_photo_url=""
 	account={}; inbox_snapshot={}; update_bell(); show_tab(0); status.text="Ви вийшли з акаунта"
 
 func show_friends() -> void:

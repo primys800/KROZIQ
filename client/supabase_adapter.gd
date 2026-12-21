@@ -93,7 +93,7 @@ func call_rpc(name: String, body: Dictionary) -> Dictionary:
 		r=await post("/rest/v1/rpc/"+name,body,true)
 	return r
 
-func post(path: String, body: Dictionary, authenticated: bool) -> Dictionary:
+func post(path: String, body: Dictionary, authenticated: bool, method: int=HTTPClient.METHOD_POST) -> Dictionary:
 	if not valid_config():
 		return {"ok":false,"error":"Потрібні HTTPS URL та публічний ключ"}
 	if authenticated and token.is_empty():
@@ -106,7 +106,7 @@ func post(path: String, body: Dictionary, authenticated: bool) -> Dictionary:
 	var headers := PackedStringArray(["apikey: " + key,"Content-Type: application/json"])
 	if authenticated:
 		headers.append("Authorization: Bearer " + token)
-	var err := req.request(base_url + path, headers, HTTPClient.METHOD_POST, JSON.stringify(body))
+	var err := req.request(base_url + path, headers, method, "" if method==HTTPClient.METHOD_GET else JSON.stringify(body))
 	if err != OK:
 		req.queue_free()
 		return {"ok":false,"error":"Помилка HTTP: " + str(err)}
@@ -143,3 +143,18 @@ func sign_out() -> Dictionary:
 func session_saved() -> bool:
 	var cfg:=ConfigFile.new()
 	return cfg.load(SESSION_PATH)==OK and not str(cfg.get_value("session","refresh","")).is_empty()
+
+func current_user() -> Dictionary:
+	if token.is_empty() or Time.get_unix_time_from_system()+60>=expires_at:
+		var refreshed: Dictionary=await refresh_session()
+		if not refreshed.ok: return refreshed
+	var sent: String=token
+	var origin: String=base_url
+	var r: Dictionary=await post("/auth/v1/user",{},true,HTTPClient.METHOD_GET)
+	if origin!=base_url or token.is_empty(): return {"ok":false,"error":"Сесія змінилася"}
+	if int(r.get("status",0))==401:
+		if token==sent:
+			var refreshed: Dictionary=await refresh_session()
+			if not refreshed.ok: return refreshed
+		r=await post("/auth/v1/user",{},true,HTTPClient.METHOD_GET)
+	return r

@@ -1,0 +1,35 @@
+extends SceneTree
+const Identity=preload("res://auth_identity.gd")
+func _initialize() -> void:
+	call_deferred("run")
+func run() -> void:
+	var photo="https://lh3.googleusercontent.com/test"
+	var user={"id":"test","email":"test@example.invalid","is_anonymous":false,"app_metadata":{"provider":"google"},"user_metadata":{"full_name":"Test Google","picture":photo}}
+	var verified: Dictionary=Identity.normalize(user)
+	if verified.get("provider")!="google" or verified.get("name")!="Test Google" or verified.get("photo")!=photo: fail("Google metadata"); return
+	if Identity.normalize({"id":"guest","is_anonymous":true}).get("provider")!="guest": fail("Guest status"); return
+	if Identity.normalize({}).size()!=0: fail("Unknown auth status"); return
+	if Identity.google_photo("https://lh3.googleusercontent.com.evil.invalid/a") or Identity.google_photo("http://lh3.googleusercontent.com/a"): fail("Unsafe avatar URL"); return
+	var hub=load("res://OnlineHub.tscn").instantiate()
+	root.add_child(hub)
+	await process_frame
+	hub.account={"nickname":"Гравець","avatar":0,"level":1,"coins":200,"fields":5}
+	hub.auth_identity=verified.duplicate()
+	hub.auth_identity.photo=""
+	hub.show_tab(0)
+	await process_frame
+	var status: Label=hub.find_child("AuthStatus",true,false)
+	var profile_name: Label=hub.find_child("ProfileName",true,false)
+	if status==null or not status.text.contains("Google") or profile_name==null or profile_name.text!="Test Google": fail("Profile UI"); return
+	hub.auth_identity={"provider":"guest"}
+	hub.show_tab(0)
+	await process_frame
+	status=hub.find_child("AuthStatus",true,false)
+	if status==null or status.text!="Гостьовий акаунт": fail("Guest label"); return
+	hub.queue_free()
+	await process_frame
+	print("Auth metadata and profile tests passed")
+	quit(0)
+func fail(message: String) -> void:
+	push_error(message)
+	quit(1)
