@@ -56,7 +56,8 @@ func show_tab(index: int) -> void:
 		header.add_child(Style.art("avatar"+str(Profile.avatar),Vector2(96,96)))
 		var name_col:=VBoxContainer.new(); name_col.size_flags_horizontal=Control.SIZE_EXPAND_FILL; header.add_child(name_col)
 		var nick:=Style.heading(Profile.nickname,27); nick.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS; name_col.add_child(nick)
-		name_col.add_child(Style.label("Локальний профіль",17))
+		name_col.add_child(Style.label("Рівень %d • %d XP"%[Profile.level(),Profile.xp()],17))
+		name_col.add_child(Style.progress_bar(Profile.xp()%200,200))
 		name_col.add_child(Style.label("%d KRO"%Wallet.coins,22))
 		identity.add_child(Style.label("Ім’я гравця",19))
 		input=LineEdit.new(); input.text=Profile.nickname; input.max_length=24; input.custom_minimum_size.y=48
@@ -66,7 +67,8 @@ func show_tab(index: int) -> void:
 		for i in range(Profile.AVATARS.size()):
 			var picture: Image=Style.texture("avatar"+str(i)).get_image()
 			picture.resize(42,42,Image.INTERPOLATE_LANCZOS)
-			avatar_select.add_icon_item(ImageTexture.create_from_image(picture),"Аватар %d"%(i+1))
+			avatar_select.add_icon_item(ImageTexture.create_from_image(picture),("Аватар %d"%(i+1) if i<4 else Profile.AVATARS[i])+(" • закрито" if not Profile.avatar_unlocked(i) else ""))
+			avatar_select.set_item_disabled(i,not Profile.avatar_unlocked(i))
 		var menu:=avatar_select.get_popup()
 		menu.add_theme_stylebox_override("panel",Style.panel(Color("#f5fbff"),Color.WHITE,15))
 		menu.add_theme_color_override("font_color",Style.NAVY)
@@ -125,6 +127,6 @@ func metric(row: HBoxContainer,icon: String,value: String,caption: String) -> vo
 func save_identity() -> void:
 	if Profile.set_identity(input.text,avatar_select.selected):
 		show_tab(0); message.text="Профіль збережено"
-	else: message.text="Не вдалося зберегти"
+	else: message.text="Аватар ще закрито або не вдалося зберегти"
 func go_home() -> void:
 	get_tree().change_scene_to_file("res://Home.tscn")

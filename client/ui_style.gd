@@ -222,3 +222,11 @@ static func settings_switch(value: bool) -> CheckButton:
 	b.add_theme_stylebox_override("hover_pressed",StyleBoxEmpty.new())
 	b.set_pressed_no_signal(value)
 	return b
+
+static func progress_bar(value: int,target: int) -> ProgressBar:
+	var bar:=ProgressBar.new()
+	bar.max_value=maxi(1,target); bar.value=clampi(value,0,target)
+	bar.custom_minimum_size.y=19; bar.show_percentage=false
+	bar.add_theme_stylebox_override("background",panel(Color("#dcecf5"),Color.WHITE,10))
+	bar.add_theme_stylebox_override("fill",glossy(TEAL,10))
+	return bar

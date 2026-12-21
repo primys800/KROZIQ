@@ -102,7 +102,7 @@ func show_tab(index: int,preserve_scroll: bool=false) -> void:
 		add_pack_heading()
 		add_pack_cards()
 	else:
-		var daily:=Button.new(); daily.text="Щоденний бонус +20 KRO"; daily.custom_minimum_size.y=68
+		var daily:=Button.new(); daily.text="Щоденний бонус +%d KRO"%Wallet.daily_reward(Time.get_date_string_from_system()); daily.custom_minimum_size.y=68
 		Style.button(daily,Style.TEAL,Color.WHITE,22); Style.icon_button(daily,"gift",42); daily.pressed.connect(claim_daily); content.add_child(daily)
 		for offer in [[100,39],[300,99],[650,199],[1400,399]]:
 			var col: VBoxContainer=product_card()
@@ -200,9 +200,11 @@ func buy_pack(n: int) -> void:
 		show_notice("Покупка не збережена","Монети не списано. Спробуйте ще раз.",false)
 func claim_daily() -> void:
 	if is_instance_valid(notice): return
-	if Wallet.claim_daily(Time.get_date_string_from_system()):
+	var day: String=Time.get_date_string_from_system()
+	var amount: int=Wallet.daily_reward(day)
+	if Wallet.claim_daily(day):
 		show_tab(tab,true)
-		show_notice("Бонус отримано!","+20 KRO на вашому балансі",true)
+		show_notice("Бонус отримано!","+%d KRO • серія %d днів"%[amount,Wallet.daily_streak],true)
 	else:
 		show_notice("Бонус недоступний","Ви вже отримали бонус сьогодні або виникла помилка збереження.",false)
 func show_shortage(cost: int) -> void:

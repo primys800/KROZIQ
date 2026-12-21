@@ -45,6 +45,8 @@ var hinted_cell: String=""
 var match_started: int=0
 var match_id: String=""
 var match_saved:=false
+var earned_xp: int=0
+var old_level: int=1
 var exit_overlay: Control
 var match_stats: Dictionary={}
 var profile_name: String="Гість"
@@ -387,7 +389,7 @@ func start_match() -> void:
 	game.start(difficulty,-1,Profile.next_puzzle())
 	match_started=Time.get_ticks_msec()
 	match_id=Crypto.new().generate_random_bytes(16).hex_encode()
-	match_saved=false
+	match_saved=false; earned_xp=0; old_level=Profile.level()
 	match_stats={"correct":0,"wrong":0,"words":0,"doubles":0,"boosters":0}
 	profile_name=Profile.nickname
 
@@ -396,6 +398,7 @@ func save_match_stats() -> void:
 	var row: Dictionary=match_stats.duplicate()
 	row.merge({"id":match_id,"score":game.scores[0],"rival":game.scores[1],"level":difficulty,"puzzle":game.puzzle_index,"seconds":int((Time.get_ticks_msec()-match_started)/1000),"date":Time.get_date_string_from_system()})
 	match_saved=Profile.record(row)
+	if match_saved: earned_xp=Profile.match_xp(row)
 
 func show_result() -> void:
 	turn_timer.stop()
@@ -438,6 +441,9 @@ func show_result() -> void:
 	stats.add_child(Style.label("Правильні літери    %d"%match_stats.correct,19))
 	stats.add_child(Style.label("Завершені слова    %d"%match_stats.words,19))
 	stats.add_child(Style.label("Точність    %.1f%%"%(100.0*match_stats.correct/maxi(1,match_stats.correct+match_stats.wrong)),19))
+	if earned_xp>0:
+		col.add_child(Style.heading("+%d XP • рівень %d"%[earned_xp,Profile.level()],22,Style.TEAL))
+		if Profile.level()>old_level: col.add_child(Style.heading("Новий рівень!",23,Style.ORANGE))
 	col.add_child(Style.label("Тренувальний матч • без рейтингу",16))
 	var again:=Style.primary_button("Нова гра","play",74)
 	again.pressed.connect(restart_from_result.bind(overlay)); col.add_child(again)

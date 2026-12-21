@@ -5,8 +5,12 @@ var root_stack: VBoxContainer
 var settings_scroll: ScrollContainer
 var setting_switches: Dictionary={}
 var setting_status: Label
+var reward_tab: int=0
+var reward_message: String=""
+var tutorial_step: int=0
 func _ready() -> void:
 	root_stack=Style.layout(self,true); stack=root_stack; show_home()
+	first_run.call_deferred()
 func clear() -> void:
 	stack=root_stack
 	settings_scroll=null; setting_switches.clear(); setting_status=null
@@ -55,7 +59,8 @@ func show_home() -> void:
 	header.add_child(Style.art("avatar"+str(Profile.avatar),Vector2(120,120)))
 	var details:=VBoxContainer.new(); details.size_flags_horizontal=Control.SIZE_EXPAND_FILL; details.alignment=BoxContainer.ALIGNMENT_CENTER; header.add_child(details)
 	var nick:=Style.heading(Profile.nickname,28); nick.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS; nick.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT; details.add_child(nick)
-	var local:=Style.label("Локальний профіль",17); local.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT; details.add_child(local)
+	var local:=Style.label("Рівень %d • %d XP"%[Profile.level(),Profile.xp()],17); local.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT; details.add_child(local)
+	details.add_child(Style.progress_bar(Profile.xp()%200,200))
 	var balance_panel:=PanelContainer.new(); balance_panel.size_flags_horizontal=Control.SIZE_SHRINK_BEGIN
 	var balance_skin:=Style.panel(Color("#fff2be"),Color("#ffe5a0"),14)
 	for side in [SIDE_LEFT,SIDE_TOP,SIDE_RIGHT,SIDE_BOTTOM]: balance_skin.set_content_margin(side,5)
@@ -74,6 +79,7 @@ func show_home() -> void:
 	var row3:=HBoxContainer.new(); stack.add_child(row3)
 	tile(row3,"Активні ігри","history",show_active)
 	tile(row3,"Магазин","shop",open_shop)
+	action("Завдання та нагороди",Style.TEAL,show_rewards.bind(0),58,true,"gift")
 	space(); version()
 func mode_card(title: String,desc: String,icon: String,callback: Callable,enabled: bool=true) -> void:
 	var b:=Button.new()
@@ -159,6 +165,7 @@ func show_settings() -> void:
 	action("Обліковий запис  ›",Color.WHITE,show_auth,68,true,"friends")
 	action("Профіль гравця  ›",Color.WHITE,open_profile,68,true,"stats")
 	action("Правила гри  ›",Color.WHITE,show_rules,68,true,"history")
+	action("Навчання  ›",Color.WHITE,begin_tutorial,68,true,"info")
 	var version_card:=card()
 	var version_row:=HBoxContainer.new(); version_card.add_child(version_row)
 	version_row.add_child(Style.art("info",Vector2(42,42)))
@@ -277,3 +284,88 @@ func show_active(index: int=0) -> void:
 		note(col,"Список онлайн-матчів ще не підключено. Збережену приватну кімнату можна відкрити в тестовому режимі.")
 		action("Відкрити приватну кімнату",Style.ORANGE,open_online,68,true,"friends")
 	space(); version()
+
+func first_run() -> void:
+	if get_tree().current_scene==self and not Profile.tutorial_done: begin_tutorial()
+func show_rewards(index: int=0) -> void:
+	reward_tab=index
+	section("Нагороди")
+	tabs(["Щоденні","Досягнення"],index,show_rewards)
+	var scroll:=ScrollContainer.new(); Style.setup_scroll(scroll); stack.add_child(scroll)
+	var inset:=MarginContainer.new(); inset.size_flags_horizontal=Control.SIZE_EXPAND_FILL; scroll.add_child(inset)
+	inset.add_theme_constant_override("margin_bottom",20); inset.add_theme_constant_override("margin_right",8)
+	var body:=VBoxContainer.new(); body.size_flags_horizontal=Control.SIZE_EXPAND_FILL; body.add_theme_constant_override("separation",10); inset.add_child(body); stack=body
+	var xp_card:=card()
+	xp_card.add_child(Style.heading("Рівень %d"%Profile.level(),29))
+	xp_card.add_child(Style.label("%d XP • до рівня %d XP"%[Profile.xp(),200-Profile.xp()%200],18))
+	xp_card.add_child(Style.progress_bar(Profile.xp()%200,200))
+	xp_card.add_child(Style.heading("%d KRO"%Wallet.coins,22))
+	if not reward_message.is_empty(): note(xp_card,reward_message)
+	var day: String=Time.get_date_string_from_system()
+	if index==0:
+		var daily:=card()
+		daily.add_child(Style.art("gift",Vector2(76,76)))
+		daily.add_child(Style.heading("Щоденний вхід",24))
+		daily.add_child(Style.label("Серія: %d днів • максимум +50 KRO/день"%Wallet.daily_streak,16))
+		var claimed: bool=Wallet.last_day>=day
+		var receive:=Button.new(); receive.text="Отримано сьогодні" if claimed else "Отримати +%d KRO"%Wallet.daily_reward(day)
+		receive.custom_minimum_size.y=54; Style.button(receive,Style.TEAL,Color.WHITE,20)
+		receive.disabled=claimed; receive.pressed.connect(claim_login); daily.add_child(receive)
+	var tasks: Array=Profile.daily_tasks(day) if index==0 else Profile.achievements()
+	for item in tasks:
+		var col:=card()
+		var row:=HBoxContainer.new(); col.add_child(row)
+		row.add_child(Style.art(item.icon,Vector2(62,62)))
+		var text_col:=VBoxContainer.new(); text_col.size_flags_horizontal=Control.SIZE_EXPAND_FILL; row.add_child(text_col)
+		text_col.add_child(Style.heading(item.title,22)); note(text_col,item.description)
+		col.add_child(Style.progress_bar(int(item.value),int(item.target)))
+		col.add_child(Style.label("%d / %d"%[mini(int(item.value),int(item.target)),int(item.target)],17))
+		var received: bool=Wallet.reward_claims.has(item.id)
+		var claim:=Button.new(); claim.text="Отримано" if received else "+%d KRO"%item.reward
+		claim.custom_minimum_size.y=52; Style.button(claim,Style.ORANGE,Color.WHITE,21)
+		claim.disabled=received or int(item.value)<int(item.target)
+		claim.pressed.connect(claim_reward.bind(str(item.id))); col.add_child(claim)
+	Style.touch_scroll_content(inset)
+	stack=root_stack
+func claim_login() -> void:
+	var day: String=Time.get_date_string_from_system()
+	var amount: int=Wallet.daily_reward(day)
+	reward_message="Отримано +%d KRO!"%amount if Wallet.claim_daily(day) else "Бонус недоступний"
+	show_rewards(0)
+func claim_reward(key: String) -> void:
+	reward_message="Нагорода отримана!" if Profile.claim_task(key,Time.get_date_string_from_system()) else "Нагорода ще недоступна"
+	show_rewards(reward_tab)
+func begin_tutorial() -> void:
+	tutorial_step=0; show_tutorial()
+func tutorial_advance(step: int) -> void:
+	tutorial_step=step; show_tutorial()
+func finish_tutorial() -> void:
+	Profile.finish_tutorial(); show_home()
+func show_tutorial() -> void:
+	clear()
+	stack.add_child(Style.heading("Навчання • %d/4"%mini(tutorial_step+1,4),32))
+	stack.add_child(Style.progress_bar(tutorial_step+1,4))
+	space()
+	var col:=card()
+	col.add_child(Style.art("bot",Vector2(100,90)))
+	var prompts: Array=["Виберіть літеру К з нижнього ряду.","Тепер натисніть порожню клітинку: домашня тварина, що муркоче.","Натисніть «Хід», щоб перевірити літеру.","Правильно! Ви завершили слово КІТ."]
+	note(col,prompts[tutorial_step])
+	var row:=HBoxContainer.new(); row.alignment=BoxContainer.ALIGNMENT_CENTER; col.add_child(row)
+	var question:=Style.heading("МУРКОТУН →",16); question.custom_minimum_size.x=125; row.add_child(question)
+	var target:=Button.new(); target.text="К" if tutorial_step>=2 else "?"
+	target.custom_minimum_size=Vector2(64,64); Style.button(target,Color("#c4f2db") if tutorial_step>=2 else Style.GOLD,Style.NAVY,30)
+	target.disabled=tutorial_step!=1; target.pressed.connect(tutorial_advance.bind(2)); row.add_child(target)
+	for letter in ["І","Т"]:
+		var tile_label:=Style.heading(letter,30); tile_label.custom_minimum_size=Vector2(48,64); row.add_child(tile_label)
+	var rack:=HBoxContainer.new(); rack.alignment=BoxContainer.ALIGNMENT_CENTER; col.add_child(rack)
+	for letter in ["К","А","М","С","Р"]:
+		var tile_button:=Button.new(); tile_button.text=letter; tile_button.custom_minimum_size=Vector2(60,58)
+		Style.button(tile_button,Style.GOLD if letter=="К" and tutorial_step==1 else Color.WHITE,Style.NAVY,28)
+		tile_button.disabled=tutorial_step!=0 or letter!="К"; tile_button.pressed.connect(tutorial_advance.bind(1)); rack.add_child(tile_button)
+	if tutorial_step==2: action("✓ Хід",Style.ORANGE,tutorial_advance.bind(3),68)
+	if tutorial_step==3:
+		note(col,"+1 за літеру та +3 за завершене слово = 4 бали. ×2 подвоює лише бал за літеру.")
+		note(col,"Відповіді перетинаються горизонтально й вертикально. У вас 5 літер і 60 секунд на хід; один бустер за хід.")
+		action("Почати грати",Style.ORANGE,finish_tutorial,68)
+	space()
+	action("Пропустити навчання",Color.WHITE,finish_tutorial,54)
