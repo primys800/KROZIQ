@@ -39,6 +39,9 @@ func run() -> void:
 	home.show_search(); await capture("07-search")
 	home.show_active(); await capture("08-active")
 	home.show_settings(); await capture("09-settings")
+	home.show_rewards(0); await capture("22-daily-rewards")
+	home.show_rewards(1); await capture("23-achievements")
+	home.begin_tutorial(); await capture("24-tutorial")
 	home.queue_free(); await process_frame
 	var wallet=get_root().get_node("Wallet")
 	var previous_stock: Dictionary=wallet.stock.duplicate()
@@ -85,5 +88,5 @@ func run() -> void:
 			sheet.blit_rect(samples[PRIMARY[i]],Rect2i(0,0,240,480),Vector2i((i%4)*240,(i/4)*480))
 		var encoded: String=Marshalls.raw_to_base64(sheet.save_jpg_to_buffer(0.72))
 		for offset in range(0,encoded.length(),1800): print("KROZIQ_PREVIEW:"+encoded.substr(offset,1800))
-	print("Rendered 21 visual previews")
+	print("Rendered 24 visual previews")
 	quit(1 if failed else 0)

@@ -9,6 +9,8 @@ func check(value: bool,reason: String) -> void:
 func _initialize() -> void:
 	var min_coverage:=112
 	var min_letters:=112
+	var signatures: Dictionary={}
+	check(Puzzles.BOARDS.size()>=500,"at least 500 boards")
 	for index in range(Puzzles.BOARDS.size()):
 		var entries: Array=Puzzles.BOARDS[index]
 		var letters: Dictionary={}
@@ -47,6 +49,10 @@ func _initialize() -> void:
 					crossings+=1
 				letters[key]=word[i]
 				directions[key]=int(directions.get(key,0))|direction
+		var answer_list: Array=answers.keys(); answer_list.sort()
+		var signature: String="|".join(PackedStringArray(answer_list))
+		check(not signatures.has(signature),"duplicate answer set")
+		signatures[signature]=true
 		for key in clues: check(not letters.has(key),"letter overlaps clue")
 		for key in end_cells: check(not letters.has(key),"word lacks end boundary")
 		check(entries.size()>=30 and horizontal>=10 and vertical>=10,"at least 30 balanced questions")
