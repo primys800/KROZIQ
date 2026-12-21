@@ -11,6 +11,8 @@ var open_shop_requested: bool=false
 
 func _ready() -> void:
 	add_child(adapter)
+	var timer:=Timer.new(); timer.wait_time=20.0; timer.autostart=true; add_child(timer)
+	timer.timeout.connect(sync_push)
 
 # APK builds can include a public, non-privileged endpoint. Never include a service key.
 func embedded_config() -> Dictionary:
@@ -86,7 +88,12 @@ var open_match_id: String=""
 func email_sign_in(email: String,password: String,register: bool=false) -> Dictionary:
 	return await adapter.email_sign_in(email,password,register)
 func sign_out() -> Dictionary:
+	push_paused=true
+	deactivate_push()
+	while push_busy: await get_tree().process_frame
+	await unregister_push()
 	var r: Dictionary=await adapter.sign_out()
+	push_paused=false
 	if r.ok:
 		clear_online_profile()
 		open_shop_requested=false
@@ -318,3 +325,60 @@ func rematch(id: String) -> Dictionary:
 
 func player_comparison(id: String) -> Dictionary:
 	return await adapter.call_rpc("kroziq_player_comparison",{"player_id":id})
+
+# Android push is opt-in; private delivery remains inactive until the server grants a binding.
+var push_busy: bool=false
+var push_paused: bool=false
+var push_last: String=""
+var push_last_at: float=0.0
+func push_bridge():
+	if not google_available(): return null
+	return Engine.get_singleton("JavaClassWrapper").wrap("com.godot.game.KroziqPush")
+func deactivate_push() -> void:
+	var bridge=push_bridge()
+	var context=google_context() if bridge!=null else null
+	if context!=null: bridge.deactivate(context)
+	push_last=""; push_last_at=0
+func push_preferences_changed(enabled: bool) -> void:
+	var bridge=push_bridge()
+	if bridge==null: return
+	if enabled:
+		var runtime=Engine.get_singleton("AndroidRuntime")
+		if runtime!=null: bridge.ask(runtime.getActivity())
+	else: deactivate_push()
+	sync_push.call_deferred()
+func unregister_push() -> void:
+	var bridge=push_bridge()
+	var context=google_context() if bridge!=null else null
+	if context==null or adapter.token.is_empty(): return
+	var d: Variant=JSON.parse_string(str(bridge.registration(context)))
+	if d is Dictionary and not str(d.get("installation","")).is_empty():
+		await adapter.call_rpc("kroziq_unregister_push",{"installation":d.installation,"proof":d.proof})
+func sync_push() -> void:
+	if push_busy or push_paused: return
+	var bridge=push_bridge()
+	var context=google_context() if bridge!=null else null
+	if context==null: return
+	if not Preferences.enabled("notifications") or not bool(bridge.allowed(context)):
+		var previously_registered: bool=not push_last.is_empty()
+		deactivate_push()
+		if previously_registered:
+			push_busy=true
+			await unregister_push()
+			push_busy=false
+		return
+	var scope: String=account_scope()
+	if scope.is_empty() or scope!=online_scope: return
+	bridge.prepare(context)
+	var d: Variant=JSON.parse_string(str(bridge.registration(context)))
+	if not d is Dictionary or str(d.get("fcm_token","")).is_empty(): return
+	var signature: String=(scope+"|"+str(d.fcm_token)).sha256_text()
+	if push_last==signature and Time.get_unix_time_from_system()-push_last_at<600: return
+	push_busy=true
+	var r: Dictionary=await adapter.call_rpc("kroziq_register_push",d)
+	if r.ok and r.data is Dictionary and account_scope()==scope and Preferences.enabled("notifications") and not push_paused:
+		if bool(bridge.activate(context,str(d.fcm_token),str(r.data.get("binding","")))):
+			push_last=signature; push_last_at=Time.get_unix_time_from_system()
+	elif r.ok:
+		await unregister_push()
+	push_busy=false

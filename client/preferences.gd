@@ -28,6 +28,7 @@ func set_enabled(id: String,value: bool) -> bool:
 		return false
 	if id=="music": apply_music()
 	if id=="sound" and not value: effects.stop()
+	if id=="notifications": Network.push_preferences_changed(value)
 	return true
 func apply_music() -> void:
 	if not is_instance_valid(music): return

@@ -83,6 +83,8 @@ jobs:
           actual=$("$JAVA_HOME/bin/keytool" -exportcert -keystore "$GODOT_ANDROID_KEYSTORE_DEBUG_PATH" -storepass:env GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD -alias "$GODOT_ANDROID_KEYSTORE_DEBUG_USER" | sha256sum | cut -d' ' -f1)
           test "$actual" = "1ac219e564fc5bfe62b7d3ae0d4dd16ffb737129264a8eb5332628e1139f6036" || { echo "Unexpected signing certificate; refusing to build an incompatible update."; exit 1; }
       - name: Install Godot and Android template
+        env:
+          KROZIQ_FIREBASE_CONFIG: ${{ secrets.KROZIQ_FIREBASE_CONFIG }}
         shell: bash
         run: |
           set -euo pipefail
@@ -116,6 +118,8 @@ jobs:
           test "$(grep -c 'certificate SHA-256 digest:' /tmp/kroziq-signing.txt)" -eq 1
           "$ANDROID_HOME/build-tools/34.0.0/aapt" dump xmltree build/KROZIQ-debug.apk AndroidManifest.xml > /tmp/kroziq-manifest.txt
           grep -F "KroziqOAuthCallback" /tmp/kroziq-manifest.txt
+          grep -F "KroziqMessagingService" /tmp/kroziq-manifest.txt
+          grep -F "android.permission.POST_NOTIFICATIONS" /tmp/kroziq-manifest.txt
           grep -F "com.kroziq.game" /tmp/kroziq-manifest.txt
           "$ANDROID_HOME/build-tools/34.0.0/aapt" dump badging build/KROZIQ-debug.apk | sed -n '1,12p'
       - uses: actions/upload-artifact@v4

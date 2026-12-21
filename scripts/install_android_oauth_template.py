@@ -31,3 +31,42 @@ target = build / "src/com/godot/game/KroziqOAuthCallback.java"
 target.parent.mkdir(parents=True, exist_ok=True)
 shutil.copyfile("android_native/KroziqOAuthCallback.java", target)
 (build / "gradlew").chmod(0o755)
+
+# Firebase app configuration is injected by CI, not committed to the public repository.
+import os
+import json
+import re
+from xml.sax.saxutils import escape
+raw = os.environ.get("KROZIQ_FIREBASE_CONFIG", "").strip()
+if not raw:
+    raise SystemExit("Set Actions secret KROZIQ_FIREBASE_CONFIG to the Android google-services.json contents.")
+cfg = json.loads(raw)
+project = cfg["project_info"]
+assert project["project_id"] == "kroziq" and project["project_number"] == "662437716131"
+clients = [c for c in cfg["client"] if c["client_info"]["android_client_info"]["package_name"] == "com.kroziq.game"]
+assert len(clients) == 1
+client = clients[0]
+app_id = client["client_info"]["mobilesdk_app_id"]
+api_key = client["api_key"][0]["current_key"]
+assert re.fullmatch(r"1:662437716131:android:[a-f0-9]+", app_id)
+assert re.fullmatch(r"AIza[A-Za-z0-9_-]{30,50}", api_key)
+resources = {"google_app_id":app_id,"gcm_defaultSenderId":project["project_number"],"project_id":project["project_id"],"google_api_key":api_key}
+values = build / "res/values/kroziq_firebase.xml"
+values.parent.mkdir(parents=True,exist_ok=True)
+values.write_text("<resources>\n"+"\n".join(f'<string name="{k}" translatable="false">{escape(v)}</string>' for k,v in resources.items())+"\n</resources>\n",encoding="utf-8")
+gradle = build / "build.gradle"
+data = gradle.read_text(encoding="utf-8")
+assert data.count("dependencies {")==1
+# Pin the token-based SDK compatible with this project's Android 34 template.
+gradle.write_text(data.replace("dependencies {", 'dependencies {\n    implementation "com.google.firebase:firebase-messaging:24.0.3"',1),encoding="utf-8")
+data = manifest.read_text(encoding="utf-8")
+data = data.replace("<application", '<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <application',1)
+service = """        <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" />
+        <meta-data android:name="firebase_analytics_collection_enabled" android:value="false" />
+        <service android:name="com.godot.game.KroziqMessagingService" android:exported="false">
+            <intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT" /></intent-filter>
+        </service>
+"""
+manifest.write_text(data.replace("</application>", service+"    </application>"),encoding="utf-8")
+for name in ("KroziqPush.java","KroziqMessagingService.java"):
+    shutil.copyfile(Path("android_native")/name,target.parent/name)
