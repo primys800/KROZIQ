@@ -69,6 +69,7 @@ var bell_button: Button
 var surrender_button: Button
 var surrender_overlay: Control
 var cancel_room_button: Button
+var copy_room_button: Button
 
 func _ready() -> void:
 	random_entry=Network.open_random_mode
@@ -105,12 +106,12 @@ func _ready() -> void:
 	var skin:=Style.panel(Color("#f2faff"),Color.WHITE,22)
 	for side in [SIDE_LEFT,SIDE_TOP,SIDE_RIGHT,SIDE_BOTTOM]: skin.set_content_margin(side,12)
 	lobby_panel.add_theme_stylebox_override("panel",skin); root.add_child(lobby_panel)
-	var lobby:=VBoxContainer.new(); lobby_panel.add_child(lobby)
+	var lobby:=VBoxContainer.new(); lobby.add_theme_constant_override("separation",8); lobby_panel.add_child(lobby)
 	lobby.add_child(Style.art("friends",Vector2(78,78)))
 	lobby.add_child(Style.label("Код кімнати",20))
 	var code_row:=HBoxContainer.new(); lobby.add_child(code_row)
 	room_label=Style.label("— — —",30); room_label.size_flags_horizontal=Control.SIZE_EXPAND_FILL; code_row.add_child(room_label)
-	var copy_button:=add_button("Копіювати",copy_code,code_row); copy_button.custom_minimum_size.x=130
+	copy_room_button=add_button("Копіювати",copy_code,code_row); copy_room_button.custom_minimum_size.x=130; copy_room_button.disabled=true
 	lobby.add_child(Style.label("Поділися кодом із другом",18))
 	var players:=HBoxContainer.new(); lobby.add_child(players)
 	var me:=VBoxContainer.new(); me.size_flags_horizontal=Control.SIZE_EXPAND_FILL; players.add_child(me)
@@ -129,15 +130,21 @@ func _ready() -> void:
 	cancel_search_button.hide()
 	cancel_room_button=add_button("Закрити кімнату",cancel_random,lobby)
 	cancel_room_button.hide()
-	online_shop_button=add_button("Онлайн-магазин",open_online_shop.bind(false),lobby)
+	online_shop_button=add_button("Магазин",open_online_shop.bind(false),lobby)
 	online_shop_button.disabled=true
-	room=LineEdit.new(); room.placeholder_text="Введіть код друга"; room.custom_minimum_size.y=50; Style.input_field(room); lobby.add_child(room)
-	add_button("Приєднатися",_join,lobby,Style.TEAL)
+	var join_gap:=Control.new(); join_gap.custom_minimum_size.y=10; lobby.add_child(join_gap)
+	var join_panel:=PanelContainer.new(); var join_skin:=Style.panel(Color("#ffffff"),Color("#a4d5e4"),16)
+	for side in [SIDE_LEFT,SIDE_TOP,SIDE_RIGHT,SIDE_BOTTOM]: join_skin.set_content_margin(side,9)
+	join_panel.add_theme_stylebox_override("panel",join_skin); lobby.add_child(join_panel)
+	var join_col:=VBoxContainer.new(); join_col.add_theme_constant_override("separation",6); join_panel.add_child(join_col)
+	join_col.add_child(Style.heading("Приєднатися за кодом",21))
+	room=LineEdit.new(); room.placeholder_text="Введіть код друга"; room.custom_minimum_size.y=50; Style.input_field(room); join_col.add_child(room)
+	add_button("Приєднатися",_join,join_col,Style.TEAL)
 	message=Style.label("Увійдіть, щоб грати онлайн." if embedded else "Для онлайн потрібен тестовий сервер.",18)
 	message.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; root.add_child(message)
 	play_panel=VBoxContainer.new(); play_panel.size_flags_vertical=Control.SIZE_EXPAND_FILL; root.add_child(play_panel)
 	title_line=Style.label("",23); play_panel.add_child(title_line)
-	clue_line=Style.label("Натисніть на запитання",16); clue_line.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; clue_line.custom_minimum_size.y=32; play_panel.add_child(clue_line)
+	clue_line=Style.label("Натисніть на запитання",21); clue_line.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; clue_line.custom_minimum_size.y=44; play_panel.add_child(clue_line)
 	board_view=BoardView.new(); board_view.size_flags_vertical=Control.SIZE_EXPAND_FILL; play_panel.add_child(board_view)
 	grid=GridContainer.new(); grid.add_theme_constant_override("h_separation",2); grid.add_theme_constant_override("v_separation",2); board_view.attach(grid)
 	booster_row=HBoxContainer.new(); booster_row.add_theme_constant_override("separation",4); play_panel.add_child(booster_row)
@@ -167,6 +174,7 @@ func copy_code() -> void:
 	message.text="Код скопійовано: "+room_code
 func update_lobby() -> void:
 	room_label.text=room_code if not room_code.is_empty() else "— — —"
+	copy_room_button.disabled=room_code.is_empty()
 	var status: String=str(snapshot.get("status",""))
 	var playing: bool=status=="playing" or status=="finished"
 	lobby_panel.visible=not playing
@@ -198,10 +206,11 @@ func _sign_in(allow_guest: bool=true) -> void:
 		match_id=""; snapshot={}; drafts={}; retry_id=""; title_line.text=""; _clear_children(grid); _clear_children(tray); confirm.disabled=true
 		room_code=""; update_lobby()
 		load_fields()
+		match_id=""; room_code=""; room.text=""; update_lobby()
 		await refresh_online_account()
 		await refresh_commerce_catalog()
 		await refresh_notifications()
-		await discover_fields()
+		await discover_fields(false)
 		if not Network.open_match_id.is_empty():
 			var requested: String=Network.open_match_id
 			Network.open_match_id=""
@@ -363,6 +372,8 @@ func _poll() -> void:
 	var changed: bool=s.get("turn_no")!=snapshot.get("turn_no") or s.get("status")!=snapshot.get("status")
 	if changed:
 		drafts.clear(); chosen=-1; retry_id=""; pending_hint=false; booster_request={}
+	if s.has("saved_drafts") and s.turn_player==s.you and retry_id.is_empty():
+		drafts=decode_saved_drafts(s.saved_drafts)
 	var booster_changed: bool=s.get("booster_used")!=snapshot.get("booster_used") or s.get("hints")!=snapshot.get("hints") or s.get("tiles")!=snapshot.get("tiles")
 	snapshot=s
 	fields.remember(match_id,room_code); fields.update_state(match_id,snapshot)
@@ -380,9 +391,9 @@ func _poll() -> void:
 	if s.status=="playing":
 		var remaining: int=maxi(0, _timestamp(str(s.deadline))-_timestamp(str(s.server_time)))
 		title_line.text += "  •  %02d:%02d:%02d"%[int(remaining/3600),int(remaining/60)%60,remaining%60] if s.get("mode")=="daily" else "  •  %02d с"%remaining
-	# Only the server deadline is authoritative. An empty request advances an expired turn.
+	# The server scores the draft it received before the deadline.
 	if s.status=="playing" and _timestamp(str(s.server_time))>=_timestamp(str(s.deadline)):
-		drafts.clear(); await _submit(true)
+		await _submit(true)
 	else: await poll_other_field()
 
 func _clear_children(n: Node) -> void:
@@ -408,15 +419,12 @@ func _render() -> void:
 			if clue_map.has(k):
 				c.disabled=false
 				var clue_text: String="\n".join(PackedStringArray(clue_map[k]))
-				c.text=clue_text; c.add_theme_font_size_override("font_size",8); c.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS; c.tooltip_text=clue_text
-				c.clip_text=true
-				if clue_map[k].size()==1:
-					for clue in snapshot.clues:
-						if clue.cell==k and not str(clue.get("image","")).is_empty():
-							var path: String="res://art/clues/"+str(clue.image)+".svg"
-							if ResourceLoader.exists(path):
-								c.icon=load(path); c.expand_icon=true; c.text="↓" if clue.direction=="down" else "→"; c.add_theme_constant_override("icon_max_width",30)
-							break
+				c.tooltip_text=clue_text
+				c.clip_contents=true
+				var clues_here: Array=[]
+				for clue in snapshot.clues:
+					if clue.cell==k: clues_here.append(clue)
+				add_readable_clues(c,clues_here)
 				c.add_theme_stylebox_override("normal",Style.cell_skin(Color("#f5fbff"),true))
 			elif snapshot.board.has(k):
 				c.text=snapshot.board[k].letter
@@ -480,15 +488,18 @@ func _click_cell(k: String) -> void:
 func _return_tile(i: int) -> void:
 	if busy or not retry_id.is_empty() or not booster_request.is_empty(): return
 	drafts.erase(i); chosen=-1; _render()
+	await sync_turn_draft()
 func _place(k: String, i: int) -> void:
 	if board_view.blocks_board_action(): return
 	if busy or not retry_id.is_empty() or not booster_request.is_empty() or snapshot.get("turn_player")!=snapshot.get("you") or not snapshot.cells.has(k) or snapshot.board.has(k) or i<0 or i>=snapshot.tiles.size(): return
 	pending_hint=false
 	Drafts.move(drafts,i,k); chosen=-1; _render()
+	await sync_turn_draft()
 func _clear() -> void:
 	if busy or not retry_id.is_empty() or not booster_request.is_empty(): return
 	pending_hint=false
 	drafts.clear(); chosen=-1; _render()
+	await sync_turn_draft()
 func _submit(expire: bool=false) -> void:
 	if busy or snapshot.is_empty() or snapshot.status!="playing": return
 	if not expire and (snapshot.turn_player!=snapshot.you or not booster_request.is_empty()): return
@@ -652,6 +663,7 @@ func use_online_booster(id: String,target: String) -> void:
 			Drafts.move(drafts,int(data.tile),str(data.cell)); chosen=-1; clue_line.text="Суперпідказка розмістила літеру"
 	fields.keep_drafts(match_id,drafts)
 	_render()
+	if id=="super": await sync_turn_draft()
 	await _poll()
 
 func open_online_shop(in_match: bool=false) -> void:
@@ -661,7 +673,7 @@ func open_online_shop(in_match: bool=false) -> void:
 	var dialog: Dictionary=Style.popup(self,450)
 	shop_overlay=dialog.overlay
 	shop_content=dialog.content
-	shop_content.add_child(Style.heading("Онлайн-магазин",25))
+	shop_content.add_child(Style.heading("Магазин",25))
 	shop_status=Style.heading("",18); shop_content.add_child(shop_status)
 	var scroll:=ScrollContainer.new(); scroll.custom_minimum_size=Vector2(0,360); scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED; shop_content.add_child(scroll)
 	var list:=VBoxContainer.new(); list.size_flags_horizontal=Control.SIZE_EXPAND_FILL; list.add_theme_constant_override("separation",5); scroll.add_child(list)
@@ -794,3 +806,48 @@ func open_login() -> void:
 	if busy: return
 	Network.hub_tab=0
 	get_tree().change_scene_to_file("res://OnlineHub.tscn")
+
+func add_readable_clues(cell: Button,entries: Array) -> void:
+	var face:=VBoxContainer.new(); face.mouse_filter=Control.MOUSE_FILTER_IGNORE; face.clip_contents=true
+	face.add_theme_constant_override("separation",0); cell.add_child(face)
+	face.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	face.offset_left=2; face.offset_right=-2; face.offset_top=1; face.offset_bottom=-2
+	for i in range(entries.size()):
+		var clue: Dictionary=entries[i]
+		if i>0:
+			var divider:=ColorRect.new(); divider.color=Color("#7fb8cf"); divider.custom_minimum_size.y=1; divider.mouse_filter=Control.MOUSE_FILTER_IGNORE; face.add_child(divider)
+		var row:=HBoxContainer.new(); row.size_flags_vertical=Control.SIZE_EXPAND_FILL; row.mouse_filter=Control.MOUSE_FILTER_IGNORE; row.clip_contents=true; row.add_theme_constant_override("separation",1); face.add_child(row)
+		var image_path: String="res://art/clues/"+str(clue.get("image",""))+".svg"
+		if not str(clue.get("image","")).is_empty() and ResourceLoader.exists(image_path):
+			var art:=TextureRect.new(); art.texture=load(image_path); art.expand_mode=TextureRect.EXPAND_IGNORE_SIZE; art.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED; art.size_flags_horizontal=Control.SIZE_EXPAND_FILL; art.mouse_filter=Control.MOUSE_FILTER_IGNORE; row.add_child(art)
+		else:
+			var label:=Style.heading(str(clue.get("text","")),10 if entries.size()>1 else 12,Color("#142c49")); label.name="ClueText"+str(i)
+			label.clip_text=true; label.size_flags_horizontal=Control.SIZE_EXPAND_FILL; label.size_flags_vertical=Control.SIZE_EXPAND_FILL
+			label.mouse_filter=Control.MOUSE_FILTER_IGNORE; label.vertical_alignment=VERTICAL_ALIGNMENT_CENTER; label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; label.max_lines_visible=2 if entries.size()>1 else 4
+			label.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS; row.add_child(label)
+		var arrow:=Style.heading("↓" if clue.get("direction")=="down" else "→",11,Color("#2760a6")); arrow.mouse_filter=Control.MOUSE_FILTER_IGNORE; arrow.vertical_alignment=VERTICAL_ALIGNMENT_CENTER; row.add_child(arrow)
+
+func decode_saved_drafts(placements: Array) -> Dictionary:
+	var result: Dictionary={}
+	for item in placements:
+		if item is Dictionary and item.has("tile") and item.has("cell"): result[int(item.tile)]=str(item.cell)
+	return result
+
+func sync_turn_draft() -> void:
+	if busy or snapshot.get("status")!="playing" or snapshot.get("turn_player")!=snapshot.get("you"): return
+	if not snapshot.has("saved_drafts"):
+		clue_line.text="Автозбереження потребує оновлення сервера."
+		return
+	var placements: Array=[]
+	for i in drafts: placements.append({"tile":i,"cell":drafts[i]})
+	busy=true
+	var r: Dictionary=await Network.save_turn_draft(match_id,int(snapshot.turn_no),placements)
+	busy=false
+	if r.ok:
+		snapshot.saved_drafts=placements
+		fields.keep_drafts(match_id,drafts)
+	else:
+		drafts=decode_saved_drafts(snapshot.get("saved_drafts",[]))
+		chosen=-1
+		_render()
+		clue_line.text="Не вдалося зберегти літери: "+str(r.error)

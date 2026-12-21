@@ -61,7 +61,7 @@ func run() -> void:
 		# Confirm both single and double textual clue labels fit more lines.
 		var q: Button=screen.clue_button("0:0",[{"text":"Велика солона водойма","arrow":"→","image":""},{"text":"Природна водойма","arrow":"↓","image":""}])
 		var label: Label=q.find_child("ClueText0",true,false)
-		check(label.max_lines_visible==2 and label.get_theme_font_size("font_size")==7,"double clue smaller and multiline")
+		check(label.max_lines_visible==2 and label.get_theme_font_size("font_size")==10,"double clue smaller and multiline")
 		q.free()
 		screen.queue_free()
 		await process_frame

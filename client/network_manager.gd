@@ -287,3 +287,13 @@ func get_profile_photo(url: String) -> Texture2D:
 				image.set_pixel(x,y,c)
 	online_photo=ImageTexture.create_from_image(image); online_photo_url=url
 	return online_photo
+
+func save_turn_draft(id: String,turn: int,placements: Array) -> Dictionary:
+	return await adapter.call_rpc("kroziq_save_draft",{"match_id":id,"expected_turn":turn,"placements":placements})
+
+func match_list() -> Dictionary:
+	var r: Dictionary=await adapter.call_rpc("kroziq_match_list",{})
+	if not r.ok and int(r.get("status",0))==404:
+		r=await my_matches()
+		if r.ok: r["history_unavailable"]=true
+	return r

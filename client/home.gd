@@ -20,6 +20,7 @@ var home_auth: Label
 var home_balance: Label
 var home_level: Label
 var home_photo: TextureRect
+var active_generation: int=0
 func _ready() -> void:
 	root_stack=Style.layout(self,true); stack=root_stack; show_home()
 	first_run.call_deferred()
@@ -27,6 +28,7 @@ func _ready() -> void:
 	inbox_timer=Timer.new(); inbox_timer.wait_time=20; inbox_timer.timeout.connect(refresh_home_inbox); add_child(inbox_timer); inbox_timer.start()
 	if Network.has_saved_session(): refresh_home_inbox.call_deferred()
 func clear() -> void:
+	active_generation+=1
 	stack=root_stack
 	settings_scroll=null; setting_switches.clear(); setting_status=null; field_label=null; bell_button=null
 	home_name=null; home_auth=null; home_balance=null; home_level=null; home_photo=null
@@ -307,17 +309,66 @@ func show_auth() -> void:
 	space(); version()
 func show_active(index: int=0) -> void:
 	section("Активні ігри")
-	tabs(["Мої ходи","Очікування","Завершені"],index,show_active)
-	var col:=card()
-	if index==2:
-		col.add_child(Style.art("history",Vector2(100,100)))
-		note(col,"Завершених тренувальних матчів: %d"%Profile.totals.games)
-		action("Історія матчів",Style.ORANGE,open_profile,62,true,"history")
-	else:
-		col.add_child(Style.art("friends",Vector2(100,100)))
-		note(col,"У тестовому онлайн-режимі можна відкрити кілька приватних кімнат та перемикатися між ними. Сповіщення про хід надходять із сервера після підключення.")
-		action("Відкрити активні поля",Style.ORANGE,open_online,68,true,"field")
-	space(); version()
+	tabs(["Усі","Мої ходи","Очікування","Завершені"],index,show_active)
+	var scroll:=ScrollContainer.new(); Style.setup_scroll(scroll); stack.add_child(scroll)
+	var list:=VBoxContainer.new(); list.size_flags_horizontal=Control.SIZE_EXPAND_FILL; list.add_theme_constant_override("separation",10); scroll.add_child(list)
+	var loading:=Style.label("Завантаження матчів…",20); list.add_child(loading)
+	action("Оновити список",Color.WHITE,show_active.bind(index),52)
+	action("Новий матч",Style.ORANGE,show_modes,62,true,"play")
+	version()
+	load_active_matches.call_deferred(index,list,active_generation)
+
+func load_active_matches(index: int,list: VBoxContainer,generation: int) -> void:
+	var session: Dictionary=await Network.resume_session()
+	if not is_instance_valid(list) or generation!=active_generation: return
+	if not session.ok:
+		list.get_child(0).text="Увійдіть до онлайн-акаунта, щоб переглянути свої матчі."
+		var login:=Button.new(); login.text="Увійти"; login.custom_minimum_size.y=55; Style.button(login,Style.TEAL,Color.WHITE,22); list.add_child(login); login.pressed.connect(open_profile)
+		return
+	var r: Dictionary=await Network.match_list()
+	if not is_instance_valid(list) or generation!=active_generation: return
+	for c in list.get_children(): list.remove_child(c); c.queue_free()
+	if not r.ok:
+		list.add_child(Style.label("Не вдалося завантажити матчі. Оновіть список.",18))
+		return
+	var rows: Array=filter_active_matches(r.data,index)
+	for entry in rows: add_match_card(list,entry)
+	if rows.is_empty():
+		var empty:=Style.label("Поки немає матчів у цьому розділі.",20); empty.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; list.add_child(empty)
+	if bool(r.get("history_unavailable",false)):
+		var hint:=Style.label("Історія завершених матчів потребує оновлення сервера.",16); hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; list.add_child(hint)
+
+func filter_active_matches(entries: Array,index: int) -> Array:
+	var rows: Array=[]
+	for entry in entries:
+		if not entry is Dictionary: continue
+		var state: String=str(entry.get("status",""))
+		var mine: bool=state=="playing" and entry.get("turn_player")==entry.get("you")
+		if index==0 or (index==1 and mine) or (index==2 and (state=="waiting" or (state=="playing" and not mine))) or (index==3 and state=="finished"): rows.append(entry)
+	return rows
+
+func add_match_card(list: VBoxContainer,entry: Dictionary) -> void:
+	var state: String=str(entry.get("status",""))
+	var mine: bool=state=="playing" and entry.get("turn_player")==entry.get("you")
+	var panel:=PanelContainer.new()
+	var skin:=Style.panel(Color("#f5fbff"),Style.TEAL if mine else Color("#b9d9ed"),18)
+	for side in [SIDE_LEFT,SIDE_TOP,SIDE_RIGHT,SIDE_BOTTOM]: skin.set_content_margin(side,10)
+	panel.add_theme_stylebox_override("panel",skin); list.add_child(panel)
+	var col:=VBoxContainer.new(); col.add_theme_constant_override("separation",5); panel.add_child(col)
+	var row:=HBoxContainer.new(); col.add_child(row)
+	row.add_child(Style.art("history" if state=="finished" else "friends",Vector2(48,48)))
+	var detail:=VBoxContainer.new(); detail.size_flags_horizontal=Control.SIZE_EXPAND_FILL; row.add_child(detail)
+	var label:=Style.heading(str(entry.get("opponent","Матч"))+" • "+str(entry.get("code","")),20); label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; detail.add_child(label)
+	var status_text: String="Ваш хід" if mine else ("Хід суперника" if state=="playing" else ("Очікуємо суперника" if state=="waiting" else str({"win":"Перемога","loss":"Поразка","draw":"Нічия"}.get(entry.get("outcome"),"Завершено"))))
+	detail.add_child(Style.label(status_text+" • "+("24 год" if entry.get("mode")=="daily" else "60 с"),16,Style.TEAL if mine else Style.NAVY))
+	if entry.has("own_score"): detail.add_child(Style.label("%d : %d"%[int(entry.own_score),int(entry.rival_score)],19))
+	var button:=Button.new(); button.text="Відкрити матч" if state!="finished" else "Переглянути результат"; button.custom_minimum_size.y=52; Style.button(button,Style.ORANGE if mine else Style.TEAL,Color.WHITE,20); col.add_child(button)
+	button.pressed.connect(open_list_match.bind(str(entry.get("id","")),str(entry.get("code",""))))
+
+func open_list_match(id: String,code: String) -> void:
+	if id.is_empty(): return
+	Network.open_match_id=id; Network.open_match_code=code
+	open_online()
 
 func first_run() -> void:
 	if get_tree().current_scene==self and not Profile.tutorial_done: begin_tutorial()

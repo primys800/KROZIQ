@@ -579,14 +579,14 @@ func clue_button(k: String,entries: Array) -> Button:
 			art.expand_mode=TextureRect.EXPAND_IGNORE_SIZE; art.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			art.size_flags_horizontal=Control.SIZE_EXPAND_FILL; art.mouse_filter=Control.MOUSE_FILTER_IGNORE; part.add_child(art)
 		else:
-			var label:=Style.heading(str(cl.text).to_upper(),7 if entries.size()>1 else 9,Color("#142c49"))
+			var label:=Style.heading(str(cl.text).to_upper(),10 if entries.size()>1 else 12,Color("#142c49"))
 			label.name="ClueText"+str(i)
 			label.clip_text=true
 			label.size_flags_horizontal=Control.SIZE_EXPAND_FILL; label.size_flags_vertical=Control.SIZE_EXPAND_FILL
 			label.mouse_filter=Control.MOUSE_FILTER_IGNORE; label.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
 			label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; label.max_lines_visible=2 if entries.size()>1 else 4
 			label.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS; part.add_child(label)
-		var arrow:=Style.heading(str(cl.arrow),9,Color("#2760a6")); arrow.mouse_filter=Control.MOUSE_FILTER_IGNORE; arrow.vertical_alignment=VERTICAL_ALIGNMENT_CENTER; part.add_child(arrow)
+		var arrow:=Style.heading(str(cl.arrow),11,Color("#2760a6")); arrow.mouse_filter=Control.MOUSE_FILTER_IGNORE; arrow.vertical_alignment=VERTICAL_ALIGNMENT_CENTER; part.add_child(arrow)
 	q.tooltip_text="\n".join(parts)
 	q.pressed.connect(show_clue.bind(k))
 	return q
