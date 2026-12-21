@@ -86,7 +86,8 @@ func _ready() -> void:
 	connection.add_child(Style.label("Налаштування тестового сервера",21))
 	url=LineEdit.new(); url.placeholder_text="HTTPS URL проєкту Supabase"; url.custom_minimum_size.y=48; Style.input_field(url); connection.add_child(url)
 	key=LineEdit.new(); key.placeholder_text="Публічний publishable / anon key"; key.custom_minimum_size.y=48; Style.input_field(key); connection.add_child(key)
-	var login:=add_button("Підключитися як гість",_sign_in,connection,Style.TEAL)
+	var login:=add_button("Підключитися як гість",_sign_in.bind(true),connection,Style.TEAL)
+	add_button("Увійти через email",open_login,connection)
 	config_button=add_button("Налаштування сервера",toggle_connection)
 	field_bar=HBoxContainer.new(); root.add_child(field_bar)
 	field_bar.add_child(Style.art("field",Vector2(32,32)))
@@ -147,8 +148,9 @@ func _ready() -> void:
 	var saved: Dictionary=Network.saved_config()
 	if not saved.is_empty():
 		url.text=saved.url; key.text=saved.key
-		connection_panel.hide()
-		_sign_in.call_deferred()
+		if Network.has_saved_session():
+			connection_panel.hide()
+			_sign_in.call_deferred(false)
 func add_button(value: String,callback: Callable,parent: Container=null,color: Color=Color.WHITE) -> Button:
 	var b:=Button.new(); b.text=value; b.custom_minimum_size.y=48
 	Style.button(b,color,Color.WHITE if color==Style.ORANGE or color==Style.TEAL else Style.NAVY,20)
@@ -177,15 +179,16 @@ func update_lobby() -> void:
 	random_button.disabled=searching
 	online_shop_button.disabled=not connected or account_snapshot.is_empty()
 
-func _sign_in() -> void:
+func _sign_in(allow_guest: bool=true) -> void:
 	if busy: return
 	busy=true
 	connected=false; account_snapshot={}; commerce_catalog={}; account_line.hide(); field_bar.hide()
 	pending_hint=false; booster_request={}; purchase_request={}; online_shop_button.disabled=true
 	Network.configure(url.text,key.text)
-	var r: Dictionary=await Network.sign_in()
+	var r: Dictionary=await Network.sign_in(allow_guest)
 	busy=false
-	message.text="Гостьова сесія активна" if r.ok else r.error
+	message.text="Онлайн-сесія активна" if r.ok else r.error
+	if not r.ok: connection_panel.show()
 	if r.ok:
 		connected=true; field_scope=Network.account_scope(); fields.entries.clear()
 		connection_panel.hide()
@@ -331,6 +334,8 @@ func poll_other_field() -> void:
 			await Network.submit(id,int(state.turn_no),_uuid(),[])
 			r=await Network.state(id)
 		if r.ok: fields.update_state(id,r.data)
+	elif r.error=="ACCESS_DENIED":
+		fields.entries.erase(id); _save_match()
 	busy=false
 	refresh_field_selector()
 
@@ -344,7 +349,10 @@ func _poll() -> void:
 	busy=true
 	var r: Dictionary=await Network.state(match_id)
 	busy=false
-	if not r.ok: message.text=integrity_error(r.error); return
+	if not r.ok:
+		if r.error=="ACCESS_DENIED": forget_field(match_id)
+		else: message.text=integrity_error(r.error)
+		return
 	var s: Dictionary=r.data
 	var changed: bool=s.get("turn_no")!=snapshot.get("turn_no") or s.get("status")!=snapshot.get("status")
 	if changed:
@@ -766,3 +774,17 @@ func refresh_commerce_catalog() -> void:
 	var r: Dictionary=await Network.commerce_catalog()
 	busy=false
 	if r.ok: commerce_catalog=r.data
+
+func forget_field(id: String) -> void:
+	fields.entries.erase(id)
+	if id==match_id:
+		match_id=""; room_code=""; room.text=""; snapshot={}; drafts={}; chosen=-1
+		retry_id=""; pending_hint=false; booster_request={}
+		title_line.text=""; _clear_children(grid); _clear_children(tray); confirm.disabled=true
+		update_lobby()
+		message.text="Кімната закрита або більше недоступна."
+	_save_match()
+func open_login() -> void:
+	if busy: return
+	Network.hub_tab=0
+	get_tree().change_scene_to_file("res://OnlineHub.tscn")

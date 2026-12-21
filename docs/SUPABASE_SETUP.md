@@ -1,4 +1,4 @@
-# KROZIQ – тестовий сервер 0.1.43
+# KROZIQ – тестовий сервер 0.1.44
 
 1. Власник створює окремий проєкт у Supabase Free, не підключаючи платні функції.
 2. У SQL Editor нового проєкту виконати `server/001_core.sql`, потім `server/002_online_accounts.sql`, кожен один раз. Для імпорту 500 полів запустити `python3 scripts/export_puzzles_sql.py` та застосувати згенерований `server/003_puzzles.generated.sql` через PostgreSQL psql із власним підключенням (або взяти seed-файл з артефакту PostgreSQL workflow). Після seed застосувати `server/003_boosters_matchmaking.sql` `server/004_social.sql` `server/005_ranking.sql` `server/006_notifications.sql` `server/007_match_integrity.sql` та `server/008_monetization.sql`. Не застосовувати повторно міграції до заповненої бази. Не передавати пароль БД чи рядок підключення.
@@ -54,3 +54,9 @@ Google і Facebook OAuth ще не реалізовано; потрібні ок
 - Перед активацією: створити товари в Play Console, підключити Android Billing plugin та тестові ліцензії; перевіряти покупку на сервері за пакетом, SKU, станом, кількістю й прив'язкою до акаунта; обробити pending, consume/acknowledgement, відновлення після збою та повернення коштів. Після підтвердженого зарахування завершувати покупку. Зберігати секрети лише на сервері.
 - AdMob: тестові ad unit ID, rewarded SDK, consent/UMP за необхідності, серверна перевірка SSV підпису, ad unit, transaction ID, винагороди та nonce. Узгодити термін nonce із фактичним часом доставки callback. Лише перевірений callback викликає grant_verified_ad.
 - SDK, зовнішній верифікатор, обробка refund, consent та реальні покупки НЕ реалізовані. SQL-тести використовують імітацію довіреного верифікатора; не є тестом платіжної системи.
+
+## Пакет встановлення (0.1.44)
+- Для НОВОГО Supabase проєкту: артефакт `KROZIQ-clean-server-install` із PostgreSQL workflow або `python3 scripts/build_server_bundle.py`. Отриманий SQL містить усі 8 міграцій і 500 полів в одній транзакції. Не застосовувати до існуючої бази. CI перевіряє окрему чисту базу.
+- Після виходу з акаунта застосунок не створює нового гостя автоматично. Виберіть email-вхід або гостьовий вхід явно. HTTP redirect вимкнено, паралельні refresh-запити об'єднуються.
+- Перший запуск лише для закритого тестування: увімкнути auth, виконати SQL, ввести публічний URL та ключ на двох пристроях. Не вмикати commerce flags.
+- Фоновий worker, окремий приватний банк, FCM, Google/Facebook, Billing/AdMob, захищене сховище токенів та production rate limits залишаються обов'язковими до публікації.

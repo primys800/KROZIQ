@@ -9,8 +9,8 @@ func configure(url: String, public_key: String) -> void:
 	adapter.configure(url, public_key)
 	inbox={}; inbox_scope=""
 
-func sign_in() -> Dictionary:
-	return await adapter.sign_in()
+func sign_in(allow_guest: bool=true) -> Dictionary:
+	return await adapter.sign_in(allow_guest)
 
 func create_room(mode: String="quick") -> Dictionary:
 	return await adapter.call_rpc("kroziq_create_mode", {"mode":mode})
@@ -62,7 +62,8 @@ func email_sign_in(email: String,password: String,register: bool=false) -> Dicti
 	return await adapter.email_sign_in(email,password,register)
 func sign_out() -> Dictionary:
 	var r: Dictionary=await adapter.sign_out()
-	if r.ok: inbox={}; inbox_scope=""
+	if r.ok:
+		inbox={}; inbox_scope=""; open_match_id=""; open_match_code=""
 	return r
 func has_saved_session() -> bool:
 	return adapter.session_saved()

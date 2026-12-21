@@ -5,10 +5,15 @@ var key: String = ""
 var token: String = ""
 var refresh_token: String = ""
 var expires_at: float = 0.0
+var refresh_busy: bool=false
+signal refresh_finished(result: Dictionary)
 
 func configure(url: String, public_key: String) -> void:
-	base_url = url.strip_edges().trim_suffix("/")
-	key = public_key.strip_edges()
+	var next_url: String=url.strip_edges().trim_suffix("/")
+	var next_key: String=public_key.strip_edges()
+	if next_url==base_url and next_key==key and not token.is_empty(): return
+	base_url = next_url
+	key = next_key
 	token = ""
 	refresh_token = ""
 	expires_at = 0.0
@@ -31,18 +36,30 @@ func valid_config() -> bool:
 	var claims: Variant = JSON.parse_string(Marshalls.base64_to_utf8(encoded))
 	return claims is Dictionary and claims.get("role","")=="anon"
 
-func sign_in() -> Dictionary:
+func sign_in(allow_guest: bool=true) -> Dictionary:
 	if not valid_config(): return {"ok":false,"error":"Вкажіть HTTPS URL і публічний publishable або anon ключ"}
+	if not token.is_empty() and Time.get_unix_time_from_system()+60<expires_at: return {"ok":true}
 	if not refresh_token.is_empty(): return await refresh_session()
+	if not allow_guest: return {"ok":false,"error":"Увійдіть до акаунта або явно виберіть гостьовий вхід"}
 	var r: Dictionary = await post("/auth/v1/signup", {}, false)
 	if not r.ok: return r
 	return accept_session(r)
 
 func refresh_session() -> Dictionary:
+	if refresh_busy:
+		var shared: Dictionary=await refresh_finished
+		return shared
 	if refresh_token.is_empty(): return {"ok":false,"error":"Немає збереженої сесії"}
+	refresh_busy=true
+	var original_url: String=base_url
+	var original_refresh: String=refresh_token
 	var r: Dictionary = await post("/auth/v1/token?grant_type=refresh_token", {"refresh_token":refresh_token}, false)
-	if not r.ok: return r
-	return accept_session(r)
+	if original_url!=base_url or original_refresh!=refresh_token:
+		r={"ok":false,"error":"Сесія змінилася"}
+	elif r.ok: r=accept_session(r)
+	refresh_busy=false
+	refresh_finished.emit(r)
+	return r
 
 func accept_session(r: Dictionary) -> Dictionary:
 	if not r.data is Dictionary: return {"ok":false,"error":"Некоректна відповідь авторизації"}
@@ -64,10 +81,15 @@ func call_rpc(name: String, body: Dictionary) -> Dictionary:
 	if token.is_empty() or Time.get_unix_time_from_system()+60>=expires_at:
 		var refreshed: Dictionary = await refresh_session()
 		if not refreshed.ok: return refreshed
+	var sent_token: String=token
+	var sent_url: String=base_url
 	var r: Dictionary = await post("/rest/v1/rpc/"+name,body,true)
+	if sent_url!=base_url: return {"ok":false,"error":"Сервер змінився"}
 	if int(r.get("status",0))==401:
-		var refreshed: Dictionary=await refresh_session()
-		if not refreshed.ok: return refreshed
+		if sent_token==token:
+			var refreshed: Dictionary=await refresh_session()
+			if not refreshed.ok: return refreshed
+		elif token.is_empty(): return {"ok":false,"error":"Сесія завершена"}
 		r=await post("/rest/v1/rpc/"+name,body,true)
 	return r
 
@@ -79,6 +101,8 @@ func post(path: String, body: Dictionary, authenticated: bool) -> Dictionary:
 	var req := HTTPRequest.new()
 	add_child(req)
 	req.timeout = 12
+	req.max_redirects=0
+	req.body_size_limit=4194304
 	var headers := PackedStringArray(["apikey: " + key,"Content-Type: application/json"])
 	if authenticated:
 		headers.append("Authorization: Bearer " + token)

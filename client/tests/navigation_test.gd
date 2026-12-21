@@ -5,6 +5,12 @@ func run() -> void:
 	var commerce=load("res://commerce_catalog.gd")
 	if commerce.PRODUCTS.size()!=4 or commerce.can_checkout({"play_enabled":true}) or commerce.can_reward({"ads_enabled":true}):
 		push_error("Unintegrated commerce must remain disabled"); quit(1); return
+	var adapter=load("res://supabase_adapter.gd").new()
+	adapter.base_url="https://test.invalid"; adapter.key="sb_publishable_test"
+	var signed: Dictionary=await adapter.sign_in(false)
+	if signed.ok or not adapter.token.is_empty():
+		push_error("Auto-resume created a guest"); adapter.free(); quit(1); return
+	adapter.free()
 	var home=load("res://Home.tscn").instantiate()
 	get_root().add_child(home)
 	await process_frame

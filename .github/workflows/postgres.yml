@@ -1,9 +1,9 @@
 name: PostgreSQL duel integration
 on:
   push:
-    paths: ['server/**', 'scripts/export_puzzles_sql.py', 'client/puzzles.gd', 'tests/postgres_*.sql', '.github/workflows/postgres.yml']
+    paths: ['server/**', 'scripts/export_puzzles_sql.py', 'scripts/build_server_bundle.py', 'client/puzzles.gd', 'tests/postgres_*.sql', '.github/workflows/postgres.yml']
   pull_request:
-    paths: ['server/**', 'scripts/export_puzzles_sql.py', 'client/puzzles.gd', 'tests/postgres_*.sql', '.github/workflows/postgres.yml']
+    paths: ['server/**', 'scripts/export_puzzles_sql.py', 'scripts/build_server_bundle.py', 'client/puzzles.gd', 'tests/postgres_*.sql', '.github/workflows/postgres.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -39,3 +39,13 @@ jobs:
         with:
           name: KROZIQ-server-puzzle-seed
           path: /tmp/kroziq_puzzles.sql
+      - name: Validate clean deployment bundle in a second database
+        run: |
+          python3 scripts/build_server_bundle.py /tmp/KROZIQ-server-install.sql
+          createdb -h localhost -U postgres kroziq_install
+          sed '/^create role /d' tests/postgres_bootstrap.sql | psql -h localhost -U postgres -d kroziq_install -v ON_ERROR_STOP=1
+          psql -h localhost -U postgres -d kroziq_install -v ON_ERROR_STOP=1 -f /tmp/KROZIQ-server-install.sql -f tests/postgres_online.sql -f tests/postgres_integrity.sql -f tests/postgres_commerce.sql
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KROZIQ-clean-server-install
+          path: /tmp/KROZIQ-server-install.sql
