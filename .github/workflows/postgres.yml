@@ -1,9 +1,9 @@
 name: PostgreSQL duel integration
 on:
   push:
-    paths: ['server/**', 'tests/postgres_*.sql', '.github/workflows/postgres.yml']
+    paths: ['server/**', 'scripts/export_puzzles_sql.py', 'client/puzzles.gd', 'tests/postgres_*.sql', '.github/workflows/postgres.yml']
   pull_request:
-    paths: ['server/**', 'tests/postgres_*.sql', '.github/workflows/postgres.yml']
+    paths: ['server/**', 'scripts/export_puzzles_sql.py', 'client/puzzles.gd', 'tests/postgres_*.sql', '.github/workflows/postgres.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -31,3 +31,11 @@ jobs:
       - name: Apply auth mock, schema and integration checks
         run: |
           psql -h localhost -U postgres -d kroziq -v ON_ERROR_STOP=1 -f tests/postgres_bootstrap.sql -f server/001_core.sql -f tests/postgres_duel.sql
+      - name: Validate production-sized puzzle bank and online economy
+        run: |
+          python3 scripts/export_puzzles_sql.py /tmp/kroziq_puzzles.sql
+          psql -h localhost -U postgres -d kroziq -v ON_ERROR_STOP=1 -f server/002_online_accounts.sql -f /tmp/kroziq_puzzles.sql -f tests/postgres_online.sql
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KROZIQ-server-puzzle-seed
+          path: /tmp/kroziq_puzzles.sql
