@@ -1,0 +1,38 @@
+begin;
+do $$
+declare a uuid:='00000000-0000-4000-8000-000000000001'; b uuid:='00000000-0000-4000-8000-000000000002'; r jsonb; mid uuid; m public.kroziq_matches; d timestamptz; session_end timestamptz; p uuid;
+begin
+ perform set_config('request.jwt.claim.sub',a::text,true);
+ r:=public.kroziq_create_mode('daily'); mid:=(r->>'id')::uuid;
+ perform set_config('request.jwt.claim.sub',b::text,true); perform public.kroziq_join(r->>'code');
+ select * into m from public.kroziq_matches where id=mid;
+ session_end:=m.session_deadline;
+ if m.deadline is not null or m.turn_player<>a then raise exception 'turn began automatically'; end if;
+ begin perform public.kroziq_start_turn(mid,m.turn_no); raise exception 'opponent started'; exception when raise_exception then if sqlerrm<>'NOT_YOUR_TURN' then raise; end if; end;
+ perform set_config('request.jwt.claim.sub',a::text,true);
+ if jsonb_array_length(public.kroziq_state(mid)->'tiles')<>0 then raise exception 'unstarted hand revealed'; end if;
+ begin perform public.kroziq_submit(mid,m.turn_no,gen_random_uuid(),'[]'); raise exception 'submit before start'; exception when raise_exception then if sqlerrm<>'TURN_NOT_STARTED' then raise; end if; end;
+ begin perform public.kroziq_save_draft(mid,m.turn_no,'[]'); raise exception 'draft before start'; exception when raise_exception then if sqlerrm<>'TURN_NOT_STARTED' then raise; end if; end;
+ begin perform public.kroziq_booster(mid,m.turn_no,gen_random_uuid(),'time'); raise exception 'booster before start'; exception when raise_exception then if sqlerrm<>'TURN_NOT_STARTED' then raise; end if; end;
+ r:=public.kroziq_start_turn(mid,m.turn_no); d:=(r->>'deadline')::timestamptz;
+ if d-clock_timestamp()>interval '60 seconds' or d-clock_timestamp()<interval '59 seconds' then raise exception 'bad turn duration'; end if;
+ if (public.kroziq_start_turn(mid,m.turn_no)->>'deadline')::timestamptz<>d then raise exception 'clock reset'; end if;
+ if jsonb_array_length(public.kroziq_state(mid)->'tiles')=0 then raise exception 'hand not released'; end if;
+ perform public.kroziq_submit(mid,m.turn_no,gen_random_uuid(),'[]');
+ select * into m from public.kroziq_matches where id=mid;
+ if m.deadline is not null or m.turn_player<>b or m.session_deadline<>session_end then raise exception 'next turn started automatically'; end if;
+ perform set_config('request.jwt.claim.sub',b::text,true);
+ perform public.kroziq_start_turn(mid,m.turn_no);
+ update public.kroziq_matches set deadline=clock_timestamp()-interval '1 second' where id=mid returning * into m;
+ perform kroziq_private.expire_locked(m);
+ select * into m from public.kroziq_matches where id=mid;
+ if m.deadline is not null or m.turn_player<>a or m.status<>'playing' then raise exception 'timeout started next turn'; end if;
+ update public.kroziq_matches set session_deadline=clock_timestamp()-interval '1 second' where id=mid;
+ if not kroziq_private.expire_one() then raise exception 'pending match not expired'; end if;
+ select * into m from public.kroziq_matches where id=mid;
+ if m.status<>'finished' or m.finish_reason<>'session_expired' or m.forfeited_by is not null then raise exception 'bad session finish'; end if;
+ r:=public.kroziq_match_result(mid);
+ if not (r->'own'?'photo') or not (r->'rival'?'photo') then raise exception 'result avatars missing'; end if;
+ raise notice 'PASS: manual start, no pre-start mutations, idempotent clock, timeout, 24h expiry, result avatars';
+end $$;
+rollback;
