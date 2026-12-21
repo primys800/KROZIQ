@@ -32,8 +32,8 @@ func run() -> void:
 		screen.place(target,0)
 		check(screen.drafts.is_empty(),"gesture cannot place tile")
 		var before: Vector2=viewport.content.position
-		viewport.move_touch(0,center-Vector2(50,20))
-		viewport.move_touch(1,center+Vector2(130,-20))
+		viewport.move_touch(0,center-Vector2(10,20))
+		viewport.move_touch(1,center+Vector2(170,-20))
 		check(viewport.content.position!=before,"two finger pan moves board")
 		viewport.end_touch(1)
 		check(viewport.blocks_board_action(),"gesture remains active until both fingers released")
