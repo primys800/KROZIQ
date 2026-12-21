@@ -5,12 +5,9 @@ const MIN_ZOOM: float=1.0
 const MAX_ZOOM: float=2.5
 var content: GridContainer
 var zoom: float=1.0
-var pan_mode: bool=false
 var interaction_blocked: Callable
 var touches: Dictionary={}
 var gesturing: bool=false
-var mouse_panning: bool=false
-var last_mouse: Vector2=Vector2.ZERO
 var suppress_until: int=0
 
 func _ready() -> void:
@@ -50,7 +47,6 @@ func set_zoom(value: float,anchor: Vector2=Vector2(-1,-1)) -> void:
 	content.position=anchor-board_point*zoom
 	if is_equal_approx(zoom,MIN_ZOOM):
 		content.position=Vector2.ZERO
-		pan_mode=false
 	clamp_position()
 	zoom_changed.emit(zoom)
 
@@ -60,15 +56,11 @@ func pan_by(delta: Vector2) -> void:
 	clamp_position()
 
 func reset_view() -> void:
-	pan_mode=false
 	set_zoom(1.0)
 	if is_instance_valid(content): content.position=Vector2.ZERO
 
-func set_pan_mode(value: bool) -> void:
-	pan_mode=value and zoom>MIN_ZOOM
-
 func blocks_board_action() -> bool:
-	return pan_mode or gesturing or Time.get_ticks_msec()<suppress_until
+	return gesturing or Time.get_ticks_msec()<suppress_until
 
 func local_point(point: Vector2) -> Vector2:
 	return get_global_transform_with_canvas().affine_inverse()*point
@@ -76,7 +68,7 @@ func local_point(point: Vector2) -> Vector2:
 func begin_touch(index: int,point: Vector2) -> bool:
 	if not Rect2(Vector2.ZERO,size).has_point(point): return false
 	touches[index]=point
-	if touches.size()>=2 or pan_mode:
+	if touches.size()>=2:
 		gesturing=true
 		if get_viewport().gui_is_dragging(): get_viewport().gui_cancel_drag()
 		return true
@@ -103,14 +95,14 @@ func move_touch(index: int,point: Vector2) -> bool:
 		gesturing=true
 		return true
 	touches[index]=point
-	if gesturing or pan_mode:
+	if gesturing:
 		pan_by(point-previous)
 		return true
 	return false
 
 func end_touch(index: int) -> bool:
 	if not touches.has(index): return false
-	var handled: bool=gesturing or pan_mode
+	var handled: bool=gesturing
 	touches.erase(index)
 	if touches.is_empty():
 		gesturing=false
@@ -120,7 +112,7 @@ func end_touch(index: int) -> bool:
 func _input(event: InputEvent) -> void:
 	if not is_visible_in_tree() or (interaction_blocked.is_valid() and interaction_blocked.call()):
 		touches.clear()
-		gesturing=false; mouse_panning=false
+		gesturing=false
 		return
 	if event is InputEventScreenTouch:
 		if event.pressed and not event.canceled: begin_touch(event.index,local_point(event.position))
@@ -129,18 +121,3 @@ func _input(event: InputEvent) -> void:
 		# Board callbacks are gated during and immediately after gestures.
 	elif event is InputEventScreenDrag:
 		if move_touch(event.index,local_point(event.position)): get_viewport().set_input_as_handled()
-	elif event is InputEventMouseButton and event.device!=-1:
-		var point: Vector2=local_point(event.position)
-		if event.pressed and Rect2(Vector2.ZERO,size).has_point(point):
-			if event.button_index==MOUSE_BUTTON_WHEEL_UP or event.button_index==MOUSE_BUTTON_WHEEL_DOWN:
-				set_zoom(zoom+(0.25 if event.button_index==MOUSE_BUTTON_WHEEL_UP else -0.25),point)
-				get_viewport().set_input_as_handled()
-			elif event.button_index==MOUSE_BUTTON_LEFT and pan_mode:
-				mouse_panning=true; last_mouse=point; get_viewport().set_input_as_handled()
-		elif not event.pressed and mouse_panning:
-			mouse_panning=false; suppress_until=Time.get_ticks_msec()+180
-			get_viewport().set_input_as_handled()
-	elif event is InputEventMouseMotion and mouse_panning and event.device!=-1:
-		var point: Vector2=local_point(event.position)
-		pan_by(point-last_mouse); last_mouse=point
-		get_viewport().set_input_as_handled()
