@@ -24,7 +24,10 @@ begin
  perform set_config('request.jwt.claim.sub',b::text,true);
  perform public.kroziq_join(room->>'code');
  s:=public.kroziq_state(daily);
- if s->>'mode'<>'daily' or (s->>'deadline')::timestamptz-clock_timestamp()<interval '23 hours 59 minutes' then raise exception 'daily deadline'; end if;
+ if s->>'mode'<>'daily' then raise exception 'daily mode'; end if;
+  if s?'session_deadline' then
+   if (s->>'deadline')::timestamptz-clock_timestamp()>interval '60 seconds' or (s->>'session_deadline')::timestamptz-clock_timestamp()<interval '23 hours 59 minutes' then raise exception 'session deadline'; end if;
+  elsif (s->>'deadline')::timestamptz-clock_timestamp()<interval '23 hours 59 minutes' then raise exception 'daily deadline'; end if;
  if jsonb_array_length(s->'tiles')<>0 or s?'solution' then raise exception 'private hand/solution leaked'; end if;
  perform set_config('request.jwt.claim.sub',a::text,true);
  room:=public.kroziq_create(); mid:=(room->>'id')::uuid;

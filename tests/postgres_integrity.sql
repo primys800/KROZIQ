@@ -44,7 +44,11 @@ begin
  update public.kroziq_matches set deadline=clock_timestamp()-interval '1 second' where id=m.id;
  perform kroziq_private.expire_one();
  select * into m from public.kroziq_matches where id=m.id;
- if m.status<>'finished' or m.forfeited_by<>a or m.finish_reason<>'timeout' then raise exception 'second timeout'; end if;
+ if to_jsonb(m)?'session_deadline' then
+   if m.status<>'playing' or m.missed1<>2 then raise exception 'second timeout must pass'; end if;
+ else
+   if m.status<>'finished' or m.forfeited_by<>a or m.finish_reason<>'timeout' then raise exception 'second timeout'; end if;
+ end if;
  raise notice 'PASS: reserved fields, cancellation, request conflict, surrender despite lead, no duplicate settlement, authoritative timeout';
 end $$;
 rollback;
