@@ -1,11 +1,23 @@
-<!doctype html><html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><title>KROZIQ — повернення до гри</title><style>body{font:17px system-ui,sans-serif;background:#e5f5fb;color:#17354c;margin:0;padding:24px}main{max-width:480px;margin:40px auto;background:white;padding:24px;border-radius:20px}a{display:block;text-align:center;padding:16px;border-radius:12px;background:#1877f2;color:white;font-weight:bold;text-decoration:none;margin:16px 0}a[hidden]{display:none}p{line-height:1.5}</style></head><body><main><h1>KROZIQ</h1><h2>Повернення до гри</h2><p id="status">Перевіряємо відповідь авторизації…</p><a id="open" hidden>Відкрити KROZIQ</a><a id="fallback" hidden>Відкрити іншим способом</a><p>Не копіюйте адресу авторизації та не надсилайте її іншим людям.</p></main><script>
+<!doctype html><html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><title>KROZIQ — повернення до гри</title><style>body{font:17px system-ui,sans-serif;background:#e5f5fb;color:#17354c;margin:0;padding:24px}main{max-width:480px;margin:40px auto;background:white;padding:24px;border-radius:20px}a{display:block;text-align:center;padding:16px;border-radius:12px;background:#1877f2;color:white;font-weight:bold;text-decoration:none;margin:16px 0}a[hidden]{display:none}p{line-height:1.5}</style></head><body><main><h1>KROZIQ</h1><h2>Повернення до гри</h2><p id="status">Перевіряємо відповідь авторизації…</p><a id="open" hidden>Відкрити KROZIQ</a><a id="fallback" hidden>Відкрити іншим способом</a><p><small>Версія сторінки: 2</small></p><p>Не копіюйте адресу авторизації та не надсилайте її іншим людям.</p></main><script>
 "use strict";
-const url=new URL(location.href),q=url.searchParams,code=q.get("code"),error=q.has("error")||q.has("error_code")||new URLSearchParams(url.hash.slice(1)).has("error");
+function parseCallback(q,h){
+ if([q,h].some(p=>["access_token","refresh_token","id_token","provider_token","provider_refresh_token"].some(k=>p.has(k))))return {kind:"tokens"};
+ if([q,h].some(p=>["error","error_code","error_description"].some(k=>p.has(k))))return {kind:"error"};
+ const codes=[...q.getAll("code"),...h.getAll("code")];
+ if(!codes.length)return {kind:"missing"};
+ if(codes.length!==1||!/^[A-Za-z0-9_-]{16,256}$/.test(codes[0]))return {kind:"invalid"};
+ return {kind:"code",code:codes[0]};
+}
+const url=new URL(location.href),result=parseCallback(url.searchParams,new URLSearchParams(url.hash.slice(1)));
 const statusEl=document.getElementById("status"),open=document.getElementById("open"),fallback=document.getElementById("fallback");
 history.replaceState(null,"",url.pathname);
 let query="";
-if(error){query="error=cancelled";statusEl.textContent="Вхід не завершено. Поверніться до гри та спробуйте ще раз.";}
-else if(q.getAll("code").length===1&&code&&/^[A-Za-z0-9_-]{16,256}$/.test(code)&&!url.hash){query="code="+encodeURIComponent(code);statusEl.textContent="Facebook підтвердив вхід. Натисніть кнопку, щоб завершити авторизацію у грі.";}
-else{statusEl.textContent="Дійсного коду авторизації немає. Почніть новий вхід із KROZIQ.";}
+switch(result.kind){
+case "code": query="code="+encodeURIComponent(result.code);statusEl.textContent="Facebook підтвердив вхід. Натисніть кнопку, щоб завершити авторизацію у грі.";break;
+case "error": query="error=cancelled";statusEl.textContent="Сервер повідомив про помилку авторизації (FB-01). Поверніться до гри та почніть новий вхід.";break;
+case "tokens": statusEl.textContent="Сервер повернув токени замість PKCE-коду (FB-02). Дані не передано. Почніть новий вхід із гри.";break;
+case "missing": statusEl.textContent="Адреса повернення не містить коду (FB-03). Не оновлюйте цю сторінку: почніть новий вхід із гри.";break;
+default: statusEl.textContent="Некоректний або повторений код (FB-04). Почніть новий вхід із гри.";
+}
 if(query){open.href="intent://auth/callback?"+query+"#Intent;scheme=com.kroziq.game;package=com.kroziq.game;end";fallback.href="com.kroziq.game://auth/callback?"+query;open.hidden=false;fallback.hidden=false;}
 </script></body></html>
