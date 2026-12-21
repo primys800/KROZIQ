@@ -7,6 +7,7 @@ func _ready() -> void:
 
 func configure(url: String, public_key: String) -> void:
 	adapter.configure(url, public_key)
+	inbox={}; inbox_scope=""
 
 func sign_in() -> Dictionary:
 	return await adapter.sign_in()
@@ -60,7 +61,9 @@ var open_match_id: String=""
 func email_sign_in(email: String,password: String,register: bool=false) -> Dictionary:
 	return await adapter.email_sign_in(email,password,register)
 func sign_out() -> Dictionary:
-	return await adapter.sign_out()
+	var r: Dictionary=await adapter.sign_out()
+	if r.ok: inbox={}; inbox_scope=""
+	return r
 func has_saved_session() -> bool:
 	return adapter.session_saved()
 func resume_session() -> Dictionary:
@@ -76,3 +79,30 @@ func social_rpc(name: String,body: Dictionary={}) -> Dictionary:
 var ranking_period: int=0
 func leaderboard(period: String) -> Dictionary:
 	return await adapter.call_rpc("kroziq_leaderboard",{"period":period})
+
+var inbox: Dictionary={}
+var inbox_scope: String=""
+var inbox_latest: Dictionary={}
+var inbox_busy: bool=false
+var open_match_code: String=""
+func notifications() -> Dictionary:
+	if inbox_busy: return {"ok":false,"error":"Оновлення вже виконується"}
+	inbox_busy=true
+	var r: Dictionary=await adapter.call_rpc("kroziq_notifications",{})
+	inbox_busy=false
+	if not r.ok: return r
+	var scope: String=account_scope()
+	if scope.is_empty(): return {"ok":false,"error":"Немає акаунта"}
+	if inbox_scope!=scope: inbox={}
+	var latest: int=int(r.data.get("latest",0))
+	var previous: int=int(inbox_latest.get(scope,0))
+	if latest>previous and int(r.data.get("unread",0))>0 and Preferences.enabled("notifications"):
+		Preferences.play_effect("turn"); Preferences.pulse(60)
+	inbox_scope=scope; inbox=r.data
+	inbox_latest[scope]=maxi(previous,latest)
+	return r
+func unread_count() -> int:
+	return int(inbox.get("unread",0)) if not inbox_scope.is_empty() and inbox_scope==account_scope() else 0
+func read_notifications(id: int=0,through: int=0) -> Dictionary:
+	var params: Dictionary={"notification_id":id} if id>0 else {"through_id":through}
+	return await adapter.call_rpc("kroziq_read_notifications",params)

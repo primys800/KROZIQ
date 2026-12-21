@@ -62,13 +62,16 @@ var cancel_search_button: Button
 var random_button: Button
 var online_shop_button: Button
 var random_entry: bool=false
+var bell_button: Button
 
 func _ready() -> void:
 	random_entry=Network.open_random_mode
 	Network.open_random_mode=false
 	root=Style.layout(self,true)
 	header_brand=Style.brand(Vector2(280,82)); root.add_child(header_brand)
-	add_button("← Головне меню",_go_home)
+	var nav:=HBoxContainer.new(); root.add_child(nav)
+	var back:=add_button("← Головне меню",_go_home,nav); back.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	bell_button=add_button("",open_inbox,nav); bell_button.custom_minimum_size.x=56; Style.icon_button(bell_button,"bell",28); bell_button.disabled=true
 	header_title=Style.heading("Пошук суперника" if random_entry else "Приватна кімната",28); root.add_child(header_title)
 	connection_panel=PanelContainer.new()
 	connection_panel.add_theme_stylebox_override("panel",Style.panel(Color.WHITE,Color("#b9d9ed"),18))
@@ -179,12 +182,15 @@ func _sign_in() -> void:
 		room_code=""; update_lobby()
 		load_fields()
 		await refresh_online_account()
+		await refresh_notifications()
 		await discover_fields()
 		if not Network.open_match_id.is_empty():
 			var requested: String=Network.open_match_id
 			Network.open_match_id=""
-			if fields.entries.has(requested):
-				match_id=requested; room_code=str(fields.entries[requested].code); room.text=room_code
+			if not fields.entries.has(requested):
+				fields.remember(requested,Network.open_match_code)
+			match_id=requested; room_code=str(fields.entries[requested].code); room.text=room_code
+			Network.open_match_code=""
 		field_bar.show()
 		online_shop_button.disabled=account_snapshot.is_empty()
 		refresh_field_selector()
@@ -321,6 +327,7 @@ func _poll() -> void:
 	if Time.get_ticks_msec()-last_discovery>=15000:
 		await discover_fields(false)
 		await refresh_online_account()
+		await refresh_notifications()
 	if match_id.is_empty(): await poll_other_field(); return
 	busy=true
 	var r: Dictionary=await Network.state(match_id)
@@ -671,3 +678,19 @@ func close_online_shop() -> void:
 	if busy or not purchase_request.is_empty(): return
 	if is_instance_valid(shop_overlay): shop_overlay.hide(); shop_overlay.queue_free(); shop_overlay=null
 	if snapshot.has("tiles"): _render()
+
+func refresh_notifications() -> void:
+	if busy or not connected: return
+	busy=true
+	var r: Dictionary=await Network.notifications()
+	busy=false
+	if not r.ok: return
+	var count: int=Network.unread_count()
+	bell_button.disabled=false
+	bell_button.text=("%d"%mini(count,99)+("+" if count>99 else "")) if count>0 else ""
+	bell_button.tooltip_text="Сповіщення • %d непрочитаних"%count
+func open_inbox() -> void:
+	if busy or not connected or not purchase_request.is_empty() or not booster_request.is_empty() or not retry_id.is_empty(): return
+	remember_current(); _save_match()
+	Network.hub_tab=4
+	get_tree().change_scene_to_file("res://OnlineHub.tscn")

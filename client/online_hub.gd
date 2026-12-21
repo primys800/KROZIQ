@@ -1,5 +1,6 @@
 extends Control
 const Style=preload("res://ui_style.gd")
+const NoticeText=preload("res://notification_text.gd")
 var root: VBoxContainer
 var body: VBoxContainer
 var scroll: ScrollContainer
@@ -18,6 +19,10 @@ var result_list: VBoxContainer
 var auth_generation: int=0
 var rank_period: int=0
 var rank_summary: Label
+var bell_button: Button
+var inbox_timer: Timer
+var inbox_summary: Label
+var inbox_snapshot: Dictionary={}
 const PERIODS=["all","week","month","friends"]
 const LEAGUES={"bronze":"Бронзова","silver":"Срібна","gold":"Золота","platinum":"Платинова","diamond":"Діамантова"}
 const LEAGUE_COLORS={"bronze":"#a56a43","silver":"#657d91","gold":"#c99513","platinum":"#27848b","diamond":"#486ad0"}
@@ -32,10 +37,15 @@ func _ready() -> void:
 	make_button(nav,"Друзі",show_tab.bind(1))
 	make_button(nav,"Запити",show_tab.bind(2))
 	make_button(nav,"Рейтинг",show_tab.bind(3))
+	bell_button=make_button(nav,"",show_tab.bind(4),Color.WHITE,48)
+	Style.icon_button(bell_button,"bell",26)
+	bell_button.size_flags_horizontal=Control.SIZE_SHRINK_END
 	status=Style.label("",16); status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; root.add_child(status)
 	scroll=ScrollContainer.new(); Style.setup_scroll(scroll); root.add_child(scroll)
 	body=VBoxContainer.new(); body.size_flags_horizontal=Control.SIZE_EXPAND_FILL; body.add_theme_constant_override("separation",9); scroll.add_child(body)
 	show_tab(tab)
+	update_bell()
+	inbox_timer=Timer.new(); inbox_timer.wait_time=15; inbox_timer.timeout.connect(refresh_inbox); add_child(inbox_timer); inbox_timer.start()
 	if Network.has_saved_session(): restore_session.call_deferred()
 
 func make_button(parent: Container,caption: String,callback: Callable,color: Color=Color.WHITE,width: int=0) -> Button:
@@ -72,6 +82,7 @@ func show_tab(index: int) -> void:
 		1: show_friends()
 		2: show_invites()
 		3: show_ranking()
+		4: show_inbox()
 
 func show_login() -> void:
 	body.add_child(Style.heading("Онлайн-акаунт",28))
@@ -117,6 +128,7 @@ func load_account() -> void:
 	if not r.ok: status.text=r.error; return
 	account=r.data
 	show_tab(tab)
+	if tab!=4: await refresh_inbox()
 
 func show_profile() -> void:
 	body.add_child(Style.heading("Онлайн-профіль",28))
@@ -157,7 +169,7 @@ func logout() -> void:
 	var r: Dictionary=await Network.sign_out()
 	busy=false
 	if not r.ok: status.text=r.error; return
-	account={}; show_tab(0); status.text="Ви вийшли з акаунта"
+	account={}; inbox_snapshot={}; update_bell(); show_tab(0); status.text="Ви вийшли з акаунта"
 
 func show_friends() -> void:
 	body.add_child(Style.heading("Друзі",28))
@@ -320,3 +332,69 @@ func render_ranking(data: Dictionary) -> void:
 		var points: int=int(entry.points)
 		var score: String=("%+d"%points) if rank_period in [1,2] else str(points)
 		row.add_child(Style.heading(score,23,Style.TEAL if points>=0 else Color("#b24d46")))
+
+func update_bell() -> void:
+	if not is_instance_valid(bell_button): return
+	var count: int=Network.unread_count()
+	bell_button.text=("%d"%mini(count,99)+("+" if count>99 else "")) if count>0 else ""
+	bell_button.tooltip_text="Сповіщення • %d непрочитаних"%count
+func show_inbox() -> void:
+	body.add_child(Style.heading("Сповіщення",29))
+	inbox_summary=note(body,"Завантаження…",16)
+	var actions:=HBoxContainer.new(); body.add_child(actions)
+	make_button(actions,"Оновити",refresh_inbox,Style.TEAL)
+	make_button(actions,"Прочитати всі",mark_all)
+	result_list=VBoxContainer.new(); result_list.add_theme_constant_override("separation",7); body.add_child(result_list)
+	note(body,"Події зберігаються на сервері. Сповіщення Android при закритій грі ще не підключені.",15)
+	refresh_inbox.call_deferred()
+func refresh_inbox() -> void:
+	if busy or account.is_empty(): return
+	busy=true
+	var r: Dictionary=await Network.notifications()
+	busy=false
+	if not r.ok:
+		if tab==4 and is_instance_valid(inbox_summary): inbox_summary.text=r.error
+		return
+	inbox_snapshot=r.data
+	update_bell()
+	if tab==4 and is_instance_valid(inbox_summary): render_inbox(r.data)
+func render_inbox(data: Dictionary) -> void:
+	clear_results()
+	inbox_summary.text="Непрочитаних: %d"%int(data.get("unread",0))
+	var rows: Array=data.get("rows",[])
+	if rows.is_empty(): note(result_list,"Нових повідомлень немає.")
+	for entry in rows:
+		var panel:=PanelContainer.new()
+		var unread: bool=entry.get("read_at")==null
+		panel.add_theme_stylebox_override("panel",Style.panel(Color("#e6f8f2") if unread else Color.WHITE,Color("#9bd5c7") if unread else Color("#c5dce7"),16))
+		result_list.add_child(panel)
+		var col:=VBoxContainer.new(); panel.add_child(col)
+		var heading:=HBoxContainer.new(); col.add_child(heading)
+		heading.add_child(Style.art("bell",Vector2(28,28)))
+		var title:=Style.heading(("• " if unread else "")+NoticeText.caption(entry),20); title.size_flags_horizontal=Control.SIZE_EXPAND_FILL; heading.add_child(title)
+		note(col,NoticeText.detail(entry),17)
+		note(col,str(entry.get("created_at","")).substr(0,16).replace("T"," ")+" UTC",13)
+		var kind: String=str(entry.get("kind",""))
+		make_button(col,"Відкрити" if kind in ["turn","result","invite","friend"] else "Прочитано",open_notice.bind(entry),Style.TEAL if unread else Color.WHITE)
+func mark_all() -> void:
+	if busy or int(inbox_snapshot.get("latest",0))<=0: return
+	busy=true
+	var r: Dictionary=await Network.read_notifications(0,int(inbox_snapshot.latest))
+	busy=false
+	if not r.ok: status.text=r.error; return
+	await refresh_inbox()
+func open_notice(entry: Dictionary) -> void:
+	if busy: return
+	busy=true
+	var r: Dictionary=await Network.read_notifications(int(entry.id))
+	busy=false
+	if not r.ok: status.text=r.error; return
+	await refresh_inbox()
+	var payload: Dictionary=entry.get("payload",{})
+	match str(entry.get("kind","")):
+		"turn","result":
+			Network.open_match_id=str(payload.get("match_id",""))
+			Network.open_match_code=str(payload.get("code",""))
+			open_matches()
+		"invite": show_tab(2)
+		"friend": show_tab(1)

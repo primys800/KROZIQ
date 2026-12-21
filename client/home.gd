@@ -12,13 +12,18 @@ var field_label: Label
 var empty_fields_label: Label
 var field_timer: Timer
 var fields_overlay: Control
+var bell_button: Button
+var inbox_timer: Timer
+var inbox_busy: bool=false
 func _ready() -> void:
 	root_stack=Style.layout(self,true); stack=root_stack; show_home()
 	first_run.call_deferred()
 	field_timer=Timer.new(); field_timer.wait_time=1.0; field_timer.timeout.connect(refresh_field_label); add_child(field_timer); field_timer.start()
+	inbox_timer=Timer.new(); inbox_timer.wait_time=20; inbox_timer.timeout.connect(refresh_home_inbox); add_child(inbox_timer); inbox_timer.start()
+	if Network.has_saved_session(): refresh_home_inbox.call_deferred()
 func clear() -> void:
 	stack=root_stack
-	settings_scroll=null; setting_switches.clear(); setting_status=null; field_label=null
+	settings_scroll=null; setting_switches.clear(); setting_status=null; field_label=null; bell_button=null
 	for c in stack.get_children(): stack.remove_child(c); c.queue_free()
 func action(value: String,color: Color,callback: Callable,height: int=62,enabled: bool=true,icon: String="") -> void:
 	var b: Button
@@ -72,7 +77,11 @@ func show_home() -> void:
 	balance_panel.add_theme_stylebox_override("panel",balance_skin); details.add_child(balance_panel)
 	var balance:=HBoxContainer.new(); balance_panel.add_child(balance)
 	balance.add_child(Style.art("coin",Vector2(27,27))); balance.add_child(Style.heading(str(Wallet.coins)+" KRO",22))
-	var pencil:=Button.new(); pencil.text="✎"; pencil.custom_minimum_size=Vector2(50,48); pencil.size_flags_vertical=Control.SIZE_SHRINK_BEGIN; Style.button(pencil); pencil.pressed.connect(open_profile); header.add_child(pencil)
+	var profile_actions:=VBoxContainer.new(); profile_actions.size_flags_vertical=Control.SIZE_SHRINK_BEGIN; header.add_child(profile_actions)
+	var pencil:=Button.new(); pencil.text="✎"; pencil.custom_minimum_size=Vector2(50,48); Style.button(pencil); pencil.pressed.connect(open_profile); profile_actions.add_child(pencil)
+	bell_button=Button.new(); bell_button.custom_minimum_size=Vector2(50,48); Style.button(bell_button,Color.WHITE,Style.NAVY,15); Style.icon_button(bell_button,"bell",24)
+	bell_button.pressed.connect(open_hub.bind(4)); profile_actions.add_child(bell_button)
+	update_home_bell()
 	add_field_status()
 	space()
 	action("Грати",Style.ORANGE,show_modes,94,true,"play")
@@ -163,7 +172,7 @@ func show_settings() -> void:
 		setting_switches[id]=toggle
 		toggle.toggled.connect(change_preference.bind(id,toggle))
 		var line:=HSeparator.new(); line.modulate=Color("#b5d6e8"); col.add_child(line)
-	setting_status=Style.label("Сповіщення в грі працюють локально. Push-сповіщення — після підключення онлайну.",16); setting_status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; col.add_child(setting_status)
+	setting_status=Style.label("Звуки та вібрація нових онлайн-подій під час відкритої гри. Push при закритій грі ще не підключено.",16); setting_status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; col.add_child(setting_status)
 	var language:=card()
 	var lang:=HBoxContainer.new(); language.add_child(lang)
 	lang.add_child(Style.art("globe",Vector2(44,44)))
@@ -187,7 +196,7 @@ func change_preference(value: bool,id: String,toggle: CheckButton) -> void:
 		return
 	if id=="sound" and value: Preferences.play_effect("tap")
 	if id=="vibration" and value: Preferences.pulse()
-	if is_instance_valid(setting_status): setting_status.text="Налаштування збережено. Push-сповіщення — після підключення онлайну."
+	if is_instance_valid(setting_status): setting_status.text="Налаштування збережено. Push при закритій грі ще не підключено."
 func show_rules() -> void:
 	clear()
 	action("←  Налаштування",Color.WHITE,show_settings,50)
@@ -424,3 +433,16 @@ func open_hub(index: int=0) -> void:
 func open_ranking(index: int=0) -> void:
 	Network.ranking_period=index
 	open_hub(3)
+
+func update_home_bell() -> void:
+	if not is_instance_valid(bell_button): return
+	var count: int=Network.unread_count()
+	bell_button.text=("%d"%mini(count,99)+("+" if count>99 else "")) if count>0 else ""
+	bell_button.tooltip_text="Сповіщення • %d непрочитаних"%count
+func refresh_home_inbox() -> void:
+	if inbox_busy or not Network.has_saved_session() or not is_instance_valid(bell_button): return
+	inbox_busy=true
+	var session: Dictionary=await Network.resume_session()
+	if session.ok: await Network.notifications()
+	inbox_busy=false
+	update_home_bell()
