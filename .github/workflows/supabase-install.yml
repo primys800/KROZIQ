@@ -46,9 +46,50 @@ jobs:
           [[ "$POOLER_HOST" =~ ^aws-[0-9]+-[a-z0-9-]+\.pooler\.supabase\.com$ ]] || { echo "Use the exact Supabase Session pooler hostname"; exit 1; }
           [[ -n "$PGPASSWORD" ]] || { echo "Missing KROZIQ_DB_PASSWORD repository secret"; exit 1; }
           export PGHOST="$POOLER_HOST" PGPORT=5432 PGDATABASE=postgres PGUSER="postgres.$PROJECT_REF"
-          export PGSSLMODE=verify-full PGSSLROOTCERT=/etc/ssl/certs/ca-certificates.crt PGCONNECT_TIMEOUT=15
+          umask 077
+          cat /etc/ssl/certs/ca-certificates.crt > /tmp/kroziq-ca.crt
+          printf '\n' >> /tmp/kroziq-ca.crt
+          cat >> /tmp/kroziq-ca.crt <<'SUPABASE_CA'
+          -----BEGIN CERTIFICATE-----
+          MIIDxDCCAqygAwIBAgIUbLxMod62P2ktCiAkxnKJwtE9VPYwDQYJKoZIhvcNAQEL
+          BQAwazELMAkGA1UEBhMCVVMxEDAOBgNVBAgMB0RlbHdhcmUxEzARBgNVBAcMCk5l
+          dyBDYXN0bGUxFTATBgNVBAoMDFN1cGFiYXNlIEluYzEeMBwGA1UEAwwVU3VwYWJh
+          c2UgUm9vdCAyMDIxIENBMB4XDTIxMDQyODEwNTY1M1oXDTMxMDQyNjEwNTY1M1ow
+          azELMAkGA1UEBhMCVVMxEDAOBgNVBAgMB0RlbHdhcmUxEzARBgNVBAcMCk5ldyBD
+          YXN0bGUxFTATBgNVBAoMDFN1cGFiYXNlIEluYzEeMBwGA1UEAwwVU3VwYWJhc2Ug
+          Um9vdCAyMDIxIENBMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAqQXW
+          QyHOB+qR2GJobCq/CBmQ40G0oDmCC3mzVnn8sv4XNeWtE5XcEL0uVih7Jo4Dkx1Q
+          DmGHBH1zDfgs2qXiLb6xpw/CKQPypZW1JssOTMIfQppNQ87K75Ya0p25Y3ePS2t2
+          GtvHxNjUV6kjOZjEn2yWEcBdpOVCUYBVFBNMB4YBHkNRDa/+S4uywAoaTWnCJLUi
+          cvTlHmMw6xSQQn1UfRQHk50DMCEJ7Cy1RxrZJrkXXRP3LqQL2ijJ6F4yMfh+Gyb4
+          O4XajoVj/+R4GwywKYrrS8PrSNtwxr5StlQO8zIQUSMiq26wM8mgELFlS/32Uclt
+          NaQ1xBRizkzpZct9DwIDAQABo2AwXjALBgNVHQ8EBAMCAQYwHQYDVR0OBBYEFKjX
+          uXY32CztkhImng4yJNUtaUYsMB8GA1UdIwQYMBaAFKjXuXY32CztkhImng4yJNUt
+          aUYsMA8GA1UdEwEB/wQFMAMBAf8wDQYJKoZIhvcNAQELBQADggEBAB8spzNn+4VU
+          tVxbdMaX+39Z50sc7uATmus16jmmHjhIHz+l/9GlJ5KqAMOx26mPZgfzG7oneL2b
+          VW+WgYUkTT3XEPFWnTp2RJwQao8/tYPXWEJDc0WVQHrpmnWOFKU/d3MqBgBm5y+6
+          jB81TU/RG2rVerPDWP+1MMcNNy0491CTL5XQZ7JfDJJ9CCmXSdtTl4uUQnSuv/Qx
+          Cea13BX2ZgJc7Au30vihLhub52De4P/4gonKsNHYdbWjg7OWKwNv/zitGDVDB9Y2
+          CMTyZKG3XEu5Ghl1LEnI3QmEKsqaCLv12BnVjbkSeZsMnevJPs1Ye6TjjJwdik5P
+          o/bKiIz+Fq8=
+          -----END CERTIFICATE-----
+          SUPABASE_CA
+          export PGSSLMODE=verify-full PGSSLROOTCERT=/tmp/kroziq-ca.crt PGCONNECT_TIMEOUT=15
           if ! psql -X -w -v ON_ERROR_STOP=1 -qAt -c "select case when to_regclass('public.kroziq_matches') is null then 'EMPTY' else 'ALREADY_INSTALLED' end" > /tmp/preflight.txt 2>/tmp/connect-error.txt; then
             echo "Database connection failed. Verify Session pooler, password and TLS trust. No SQL was applied."
+            if grep -Eqi 'password authentication failed|authentication failed|wrong password|SASL authentication' /tmp/connect-error.txt; then
+              echo "Diagnostic: authentication failed; check database password."
+            elif grep -Eqi 'Tenant or user not found|tenant not found|role .* does not exist' /tmp/connect-error.txt; then
+              echo "Diagnostic: project or pooler user not found; check exact project reference and hostname."
+            elif grep -Eqi 'certificate|SSL|TLS' /tmp/connect-error.txt; then
+              echo "Diagnostic: TLS or certificate verification failed."
+            elif grep -Eqi 'could not translate host|Name or service not known|temporary failure in name resolution' /tmp/connect-error.txt; then
+              echo "Diagnostic: DNS resolution failed."
+            elif grep -Eqi 'timeout|timed out|connection refused|network is unreachable|no route to host' /tmp/connect-error.txt; then
+              echo "Diagnostic: network connection failed."
+            else
+              echo "Diagnostic: other connection error; no SQL applied."
+            fi
             exit 1
           fi
           [[ "$(cat /tmp/preflight.txt)" == "EMPTY" ]] || { echo "KROZIQ already exists; refusing to reinstall."; exit 1; }
