@@ -132,3 +132,58 @@ func cancel_room(id: String) -> Dictionary:
 
 func commerce_catalog() -> Dictionary:
 	return await adapter.call_rpc("kroziq_commerce_catalog",{})
+
+const OAuthPKCE=preload("res://oauth_pkce.gd")
+var google_requested: bool=false
+
+func google_available() -> bool:
+	return OS.has_feature("android") and Engine.has_singleton("AndroidRuntime") and Engine.has_singleton("JavaClassWrapper") and not embedded_config().is_empty()
+
+func google_bridge():
+	if not google_available(): return null
+	return Engine.get_singleton("JavaClassWrapper").wrap("com.godot.game.KroziqOAuthCallback")
+
+func google_context():
+	var runtime=Engine.get_singleton("AndroidRuntime")
+	return runtime.getApplicationContext() if runtime!=null else null
+
+func google_pending() -> bool:
+	var bridge=google_bridge()
+	var context=google_context() if bridge!=null else null
+	return bool(bridge.pending(context)) if context!=null else false
+
+func cancel_google() -> void:
+	var bridge=google_bridge()
+	var context=google_context() if bridge!=null else null
+	if context!=null: bridge.cancel(context)
+
+func begin_google() -> Dictionary:
+	if has_saved_session(): return {"ok":false,"error":"Спочатку вийдіть із поточного онлайн-акаунта. Гостьовий прогрес не переноситься."}
+	var cfg: Dictionary=embedded_config()
+	var bridge=google_bridge()
+	var context=google_context() if bridge!=null else null
+	if context==null or cfg.is_empty(): return {"ok":false,"error":"Google-вхід недоступний у цій збірці"}
+	if google_pending(): return {"ok":false,"error":"Завершіть або скасуйте попередній вхід Google"}
+	var verifier: String=OAuthPKCE.new_verifier()
+	var browser_url: String=OAuthPKCE.authorize_url(cfg.url,verifier)
+	if browser_url.is_empty() or not bool(bridge.begin(context,verifier)): return {"ok":false,"error":"Не вдалося почати захищену авторизацію"}
+	if OS.shell_open(browser_url)!=OK:
+		cancel_google()
+		return {"ok":false,"error":"Не вдалося відкрити браузер"}
+	return {"ok":true}
+
+func take_google_result() -> String:
+	var bridge=google_bridge()
+	var context=google_context() if bridge!=null else null
+	return str(bridge.take(context)) if context!=null else ""
+
+func finish_google(payload: String) -> Dictionary:
+	if payload=="cancelled": return {"ok":false,"error":"Авторизацію Google скасовано"}
+	var parts: PackedStringArray=payload.split("\n")
+	var cfg: Dictionary=embedded_config()
+	if parts.size()!=2 or parts[0].length()!=64 or parts[1].is_empty() or cfg.is_empty() or has_saved_session():
+		return {"ok":false,"error":"Недійсний або завершений запит Google"}
+	configure(cfg.url,cfg.key)
+	var r: Dictionary=await adapter.post("/auth/v1/token?grant_type=pkce",{"auth_code":parts[1],"code_verifier":parts[0]},false)
+	if not r.ok: return r
+	return adapter.accept_session(r)

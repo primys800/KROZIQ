@@ -74,3 +74,8 @@ Google і Facebook OAuth ще не реалізовано; потрібні ок
 2. У приватному репозиторії GitHub Settings > Secrets and variables > Actions > New repository secret створити `KROZIQ_DB_PASSWORD` зі збереженим паролем БД. Не вставляти пароль у workflow, input, код, issue або чат. Використовувати лише довірений приватний репозиторій і workflow.
 3. Actions > Install KROZIQ on Supabase (manual) > Run workflow, main, заповнити project_ref, pooler_host, confirmation=INSTALL. Запуск — явна згода власника. Workflow перевіряє TLS, відмовляється встановлювати поверх наявної таблиці, застосовує SQL однією транзакцією. Після завершення видалити тимчасовий repository secret; за потреби змінити пароль БД. 
 4. Окремо налаштувати Anonymous Sign-ins і Cron, перевірити API. Перший реальний запуск workflow потребує перевірки; без секрету та дозволу власника немає доступу до Supabase.
+
+## 0.1.46 — Google OAuth Android (closed test)
+- Supabase Authentication > URL Configuration > Redirect URLs: add exactly `com.kroziq.game://auth/callback`. Keep the existing Google Cloud HTTPS callback unchanged. Google provider must be enabled and Google test user allowed.
+- Browser PKCE S256; native callback receives authorization code; pending verifier expires after 10 minutes. No client secret in APK. Sign out of existing online account before Google sign-in. Guest progress is not transferred.
+- Verify return to app, code exchange, session persistence, cancellation and cold start on Android. Use verified Android App Links and Android Keystore before public release. Facebook remains pending.

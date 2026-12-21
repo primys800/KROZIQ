@@ -7,6 +7,9 @@ on:
       - 'client/icon.webp'
       - 'client/export_presets.cfg'
       - 'client/ui_style.gd'
+      - 'client/oauth_pkce.gd'
+      - 'android_native/**'
+      - 'scripts/install_android_oauth_template.py'
 permissions:
   contents: read
 concurrency:
@@ -17,7 +20,7 @@ jobs:
     permissions:
       contents: write
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - name: Configure public Supabase endpoint
@@ -66,7 +69,8 @@ jobs:
           curl -fsSL --retry 2 "$base/Godot_v4.4.1-stable_export_templates.tpz" -o /tmp/templates.tpz
           dest="$HOME/.local/share/godot/export_templates/4.4.1.stable"
           mkdir -p "$dest"
-          unzip -j /tmp/templates.tpz templates/android_debug.apk templates/android_release.apk -d "$dest"
+          unzip -j /tmp/templates.tpz templates/android_debug.apk templates/android_release.apk templates/android_source.zip -d "$dest"
+          python3 scripts/install_android_oauth_template.py "$dest/android_source.zip"
           mkdir -p "$HOME/.config/godot"
           printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/java_sdk_path = "%s"\nexport/android/android_sdk_path = "%s"\nexport/android/debug_keystore = "%s"\n' "$JAVA_HOME" "$ANDROID_HOME" "$HOME/.android/debug.keystore" > "$HOME/.config/godot/editor_settings-4.4.tres"
       - name: Compile and export debug APK
@@ -84,6 +88,9 @@ jobs:
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script|^ERROR:' /tmp/export.log; then exit 1; fi
           test -s build/KROZIQ-debug.apk
           "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify build/KROZIQ-debug.apk
+          "$ANDROID_HOME/build-tools/34.0.0/aapt" dump xmltree build/KROZIQ-debug.apk AndroidManifest.xml > /tmp/kroziq-manifest.txt
+          grep -F "KroziqOAuthCallback" /tmp/kroziq-manifest.txt
+          grep -F "com.kroziq.game" /tmp/kroziq-manifest.txt
           "$ANDROID_HOME/build-tools/34.0.0/aapt" dump badging build/KROZIQ-debug.apk | sed -n '1,12p'
       - uses: actions/upload-artifact@v4
         with:

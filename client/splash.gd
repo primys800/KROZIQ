@@ -6,6 +6,10 @@ var status: Label
 var requested:=false
 var leaving:=false
 func _ready() -> void:
+	if Network.google_pending():
+		Network.hub_tab=0
+		get_tree().call_deferred("change_scene_to_file","res://OnlineHub.tscn")
+		return
 	var stack:=Style.layout(self,true)
 	var upper:=Control.new(); upper.size_flags_vertical=Control.SIZE_EXPAND_FILL; stack.add_child(upper)
 	var mark:=Style.art("logo",Vector2(290,220)); stack.add_child(mark)

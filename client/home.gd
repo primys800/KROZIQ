@@ -287,10 +287,10 @@ func show_auth() -> void:
 	stack.add_child(Style.brand(Vector2(340,100)))
 	var col:=card()
 	note(col,"Збереження прогресу між пристроями потребує онлайн-акаунта.")
-	action("Продовжити з Google",Color.WHITE,Callable(),66,false,"google")
+	action("Продовжити з Google",Color.WHITE,open_google,66,Network.google_available(),"google")
 	action("Продовжити з Facebook",Style.BLUE,Callable(),66,false,"facebook")
 	action("Увійти за e-mail",Color.WHITE,open_hub.bind(0),66,true,"mail")
-	note(stack,"Google і Facebook потребують налаштування провайдерів")
+	note(stack,"Facebook ще недоступний. Google-вхід потребує налаштованого сервера.")
 	action("Грати як гість",Style.ORANGE,show_home,72,true,"play")
 	space(); version()
 func show_active(index: int=0) -> void:
@@ -446,3 +446,7 @@ func refresh_home_inbox() -> void:
 	if session.ok: await Network.notifications()
 	inbox_busy=false
 	update_home_bell()
+
+func open_google() -> void:
+	Network.google_requested=true
+	open_hub(0)

@@ -46,7 +46,11 @@ func _ready() -> void:
 	show_tab(tab)
 	update_bell()
 	inbox_timer=Timer.new(); inbox_timer.wait_time=15; inbox_timer.timeout.connect(refresh_inbox); add_child(inbox_timer); inbox_timer.start()
+	var requested: bool=Network.google_requested
+	Network.google_requested=false
 	if Network.has_saved_session(): restore_session.call_deferred()
+	elif requested and not Network.google_pending(): google_action.call_deferred()
+	var oauth_timer:=Timer.new(); oauth_timer.wait_time=0.5; oauth_timer.timeout.connect(check_google); add_child(oauth_timer); oauth_timer.start()
 
 func make_button(parent: Container,caption: String,callback: Callable,color: Color=Color.WHITE,width: int=0) -> Button:
 	var b:=Button.new()
@@ -86,7 +90,7 @@ func show_tab(index: int) -> void:
 
 func show_login() -> void:
 	body.add_child(Style.heading("Онлайн-акаунт",28))
-	note(body,"Вхід на інших пристроях через email. Локальний прогрес і гостьовий онлайн-акаунт не об'єднуються автоматично.",16)
+	note(body,"Вхід на інших пристроях через Google або email. Локальний прогрес і гостьовий онлайн-акаунт не об'єднуються автоматично.",16)
 	var cfg: Dictionary=Network.saved_config()
 	url_field=input_field(body,"HTTPS URL Supabase",str(cfg.get("url","")))
 	key_field=input_field(body,"Публічний publishable / anon ключ",str(cfg.get("key","")))
@@ -97,7 +101,10 @@ func show_login() -> void:
 	make_button(body,"Увійти",email_action.bind(false),Style.ORANGE)
 	make_button(body,"Зареєструватися",email_action.bind(true),Style.TEAL)
 	make_button(body,"Відновити збережену сесію",restore_session)
-	note(body,"Google / Facebook — ще не налаштовано. Для гостьової гри відкрийте приватну кімнату.",15)
+	if Network.google_available():
+		make_button(body,"Продовжити з Google",google_action,Style.TEAL)
+		make_button(body,"Скасувати вхід Google",cancel_google_action)
+	note(body,"Facebook — ще недоступний. Для гостьової гри відкрийте приватну кімнату.",15)
 
 func restore_session() -> void:
 	if busy: return
@@ -109,6 +116,7 @@ func restore_session() -> void:
 
 func email_action(register: bool) -> void:
 	if busy or not is_instance_valid(email_field): return
+	Network.cancel_google()
 	var email: String=email_field.text
 	var password: String=password_field.text
 	Network.configure(url_field.text,key_field.text)
@@ -401,3 +409,23 @@ func open_notice(entry: Dictionary) -> void:
 			open_matches()
 		"invite": show_tab(2)
 		"friend": show_tab(1)
+
+func google_action() -> void:
+	if busy: return
+	var r: Dictionary=Network.begin_google()
+	status.text="Завершіть вхід у браузері та поверніться в KROZIQ." if r.ok else r.error
+
+func cancel_google_action() -> void:
+	if busy: return
+	Network.cancel_google()
+	status.text="Вхід Google скасовано."
+
+func check_google() -> void:
+	if busy or not account.is_empty(): return
+	var result: String=Network.take_google_result()
+	if result.is_empty(): return
+	busy=true; status.text="Перевірка Google-авторизації…"
+	var r: Dictionary=await Network.finish_google(result)
+	busy=false
+	if not r.ok: status.text=r.error; return
+	await load_account()
