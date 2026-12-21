@@ -30,6 +30,11 @@ var timer: Timer
 var connection_panel: PanelContainer
 var lobby_panel: PanelContainer
 var play_panel: VBoxContainer
+var result_panel: VBoxContainer
+var result_content: VBoxContainer
+var result_loaded_id: String=""
+var result_status: Label
+var rematch_button: Button
 var room_label: Label
 var opponent_label: Label
 var config_button: Button
@@ -164,6 +169,7 @@ func _ready() -> void:
 	confirm=add_button("✓ Хід",_submit,actions,Style.ORANGE); confirm.size_flags_horizontal=Control.SIZE_EXPAND_FILL; confirm.disabled=true
 	surrender_button=add_button("⚑",confirm_surrender,actions); surrender_button.custom_minimum_size.x=54; surrender_button.tooltip_text="Здатися"
 	play_panel.hide()
+	result_panel=VBoxContainer.new(); result_panel.size_flags_vertical=Control.SIZE_EXPAND_FILL; root.add_child(result_panel); result_panel.hide()
 	timer=Timer.new(); timer.wait_time=2.5; timer.timeout.connect(_poll); add_child(timer); timer.start()
 	var saved: Dictionary=Network.saved_config()
 	if not saved.is_empty():
@@ -189,7 +195,9 @@ func update_lobby() -> void:
 	var playing: bool=status=="playing" or status=="finished"
 	lobby_panel.visible=not playing
 	config_button.visible=not playing and Network.embedded_config().is_empty()
-	play_panel.visible=playing
+	play_panel.visible=playing and status!="finished"
+	result_panel.visible=status=="finished"
+	if status!="finished": result_loaded_id=""
 	header_brand.visible=not playing; header_title.visible=not playing
 	lobby_nav.visible=not playing; field_bar.visible=connected and not playing; account_line.visible=connected and not playing
 	message.visible=not playing
@@ -391,6 +399,10 @@ func _poll() -> void:
 	fields.remember(match_id,room_code); fields.update_state(match_id,snapshot)
 	refresh_field_selector()
 	update_lobby()
+	if s.status=="finished":
+		message.hide()
+		if result_loaded_id!=match_id: await load_match_result()
+		return
 	message.text="Кімната: "+room_code
 	message.visible=s.status!="playing"
 	if s.status=="finished":
@@ -894,3 +906,67 @@ func load_header_photo(url: String,scope: String) -> void:
 	if photo!=null and scope==Network.account_scope() and is_instance_valid(match_header):
 		match_header.self_photo.texture=photo
 	else: header_photo_match=""
+
+func result_value(data: Dictionary,key: String,suffix: String="") -> String:
+	var value: Variant=data.get(key)
+	if value==null: return "—"
+	if key=="average": return "%.1f"%float(value)
+	if key=="delta": return "%+d"%int(value)
+	return str(int(value))+suffix
+
+func result_metric(parent: Container,left: String,caption: String,right: String) -> void:
+	var panel:=PanelContainer.new(); panel.add_theme_stylebox_override("panel",Style.panel(Color("#f4fbff"),Color("#b9dce9"),12)); parent.add_child(panel)
+	var row:=HBoxContainer.new(); panel.add_child(row)
+	var a:=Style.heading(left,22); a.custom_minimum_size.x=90; row.add_child(a)
+	var label:=Style.label(caption,16); label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; label.size_flags_horizontal=Control.SIZE_EXPAND_FILL; row.add_child(label)
+	var b:=Style.heading(right,22); b.custom_minimum_size.x=90; row.add_child(b)
+
+func load_match_result() -> void:
+	if busy or match_id.is_empty(): return
+	var id: String=match_id
+	busy=true
+	var r: Dictionary=await Network.match_result(id)
+	busy=false
+	if id!=match_id or snapshot.get("status")!="finished": return
+	_clear_children(result_panel)
+	result_loaded_id=id
+	add_button("← Головне меню",_go_home,result_panel)
+	if not r.ok:
+		var error:=Style.label("Результат недоступний: "+str(r.error),18); error.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; result_panel.add_child(error)
+		add_button("Оновити",load_match_result,result_panel,Style.TEAL); return
+	var data: Dictionary=r.data
+	var own: Dictionary=data.get("own",{}); var rival: Dictionary=data.get("rival",{})
+	var headline: String=str({"win":"Перемога!","loss":"Спробувати ще раз?","draw":"Нічия!"}.get(data.get("outcome"),"Матч завершено"))
+	result_panel.add_child(Style.heading(headline,30))
+	var scroll:=ScrollContainer.new(); Style.setup_scroll(scroll); result_panel.add_child(scroll)
+	result_content=VBoxContainer.new(); result_content.size_flags_horizontal=Control.SIZE_EXPAND_FILL; result_content.add_theme_constant_override("separation",8); scroll.add_child(result_content)
+	var players:=HBoxContainer.new(); result_content.add_child(players)
+	for i in range(2):
+		var player: Dictionary=own if i==0 else rival
+		var col:=VBoxContainer.new(); col.size_flags_horizontal=Control.SIZE_EXPAND_FILL; players.add_child(col)
+		col.add_child(Style.art("avatar"+str(clampi(int(player.get("avatar",0)),0,3)),Vector2(80,80)))
+		var name_label:=Style.heading(str(player.get("nickname","Гравець")),18); name_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; col.add_child(name_label)
+		col.add_child(Style.heading(str(int(player.get("score",0))),36,Style.NAVY))
+		if i==0: players.add_child(Style.heading("VS",25,Style.TEAL))
+	result_metric(result_content,result_value(own,"rating"),"Рейтинг Elo",result_value(rival,"rating"))
+	result_metric(result_content,result_value(own,"delta"),"Зміна рейтингу",result_value(rival,"delta"))
+	result_metric(result_content,result_value(own,"average"),"Літер за хід",result_value(rival,"average"))
+	result_metric(result_content,result_value(own,"full_percent","%"),"Ходи з усіма літерами",result_value(rival,"full_percent","%"))
+	result_metric(result_content,result_value(own,"words"),"Розгадані слова",result_value(rival,"words"))
+	result_metric(result_content,result_value(own,"letters"),"Правильні літери",result_value(rival,"letters"))
+	result_metric(result_content,result_value(own,"best"),"Найбільше очок за хід",result_value(rival,"best"))
+	if not data.get("detailed",false):
+		var note:=Style.label("Для старих матчів детальні показники не зберігалися.",15); note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; result_content.add_child(note)
+	result_status=Style.label("",17); result_status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; result_panel.add_child(result_status)
+	rematch_button=add_button("Реванш",request_rematch,result_panel,Style.ORANGE); rematch_button.custom_minimum_size.y=60
+
+func request_rematch() -> void:
+	if busy or match_id.is_empty(): return
+	busy=true; rematch_button.disabled=true
+	var r: Dictionary=await Network.rematch(match_id)
+	busy=false
+	if not r.ok:
+		result_status.text=integrity_error(str(r.error)); rematch_button.disabled=false; return
+	var state: String=str(r.data.get("status","pending"))
+	result_status.text=str({"pending":"Запрошення на реванш надіслано. Очікуємо суперника.","accepted":"Реванш прийнято. Новий матч у списку ігор.","declined":"Суперник відхилив реванш.","cancelled":"Запрошення скасовано."}.get(state,state))
+	rematch_button.text="Реванш запропоновано"

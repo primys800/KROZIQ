@@ -25,6 +25,10 @@ func run() -> void:
 	header.set_players("Гравець А","Гравець Б",12,8,0); header.set_resources(200,"5/5"); header.set_clock(38,true,true)
 	if header.self_score.text!="12" or header.rival_score.text!="8" or header.turn_label.text!="Ваш хід • 38 с":
 		push_error("Online header"); game.free(); quit(1); return
+	clue.setup("Вказівний займенник середнього роду",true)
+	var words: String=" ".join(clue.fit(Vector2(50,24)).lines)
+	if not words.contains("ЦЕ") or words.contains("В. З.") or game.result_value({"delta":-16},"delta")!="-16" or game.result_value({},"words")!="—":
+		push_error("Readable clue or result formatting"); game.free(); quit(1); return
 	game.free()
-	print("Match list, fixed clue fonts and online header checked")
+	print("Match list, meaningful clues, header and result formatting checked")
 	quit(0)

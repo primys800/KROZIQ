@@ -208,6 +208,12 @@ func show_profile() -> void:
 	add_league(rating_card,str(account.get("league","bronze")),int(account.get("rating",1000)))
 	note(rating_card,"Рейтингових матчів: %d"%int(account.get("rated_games",0)),16)
 	note(rating_card,"Зайнято полів: %d  •  Вільно: %d"%[int(account.get("occupied_fields",0)),int(account.get("available_fields",0))],16)
+	var stats:=profile_card(body)
+	add_game_statistics(stats,account)
+	var history:=profile_card(body)
+	history.add_child(Style.heading("Останні онлайн-ігри",22))
+	var history_status:=note(history,"Завантаження…",16)
+	load_profile_history.call_deferred(str(account.get("user_id","")),history,history_status)
 	var edit:=profile_card(body)
 	edit.add_child(Style.heading("Ігровий профіль",22))
 	note(edit,"Нікнейм, який бачать інші гравці",15)
@@ -332,7 +338,7 @@ func load_invites() -> void:
 	if r.data.is_empty(): note(result_list,"Немає нових запрошень")
 	for entry in r.data:
 		var col:=player_card(entry)
-		note(col,"24 години на матч • 60 секунд на хід",16)
+		note(col,("Реванш • " if bool(entry.get("rematch",false)) else "")+"24 години на матч • 60 секунд на хід",16)
 		var id: String=str(entry.id)
 		if bool(entry.incoming):
 			var row:=HBoxContainer.new(); col.add_child(row)
@@ -416,6 +422,14 @@ func render_ranking(data: Dictionary) -> void:
 		var points: int=int(entry.points)
 		var score: String=("%+d"%points) if rank_period in [1,2] else str(points)
 		row.add_child(Style.heading(score,23,Style.TEAL if points>=0 else Color("#b24d46")))
+		var profile_button:=make_button(row,"›",open_rank_profile.bind(str(entry.user_id)),Color.WHITE,48)
+		profile_button.size_flags_horizontal=Control.SIZE_SHRINK_END
+		profile_button.tooltip_text="Переглянути профіль "+str(entry.nickname)
+		panel.mouse_filter=Control.MOUSE_FILTER_STOP
+		row.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		for child in row.get_children():
+			if child!=profile_button: ignore_profile_input(child)
+		panel.gui_input.connect(rank_row_input.bind(str(entry.user_id)))
 
 func update_bell() -> void:
 	if not is_instance_valid(bell_button): return
@@ -514,3 +528,57 @@ func guest_action() -> void:
 	busy=false
 	if not r.ok: status.text=r.error; return
 	await load_account()
+
+func ignore_profile_input(node: Node) -> void:
+	if node is Control: node.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	for c in node.get_children(): ignore_profile_input(c)
+
+func rank_row_input(event: InputEvent,id: String) -> void:
+	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed:
+		open_rank_profile(id)
+
+func add_game_statistics(parent: Container,data: Dictionary) -> void:
+	parent.add_child(Style.heading("Статистика онлайн-ігор",23))
+	var games: int=int(data.get("games",0)); var wins: int=int(data.get("wins",0)); var draws: int=int(data.get("draws",0))
+	var row:=HBoxContainer.new(); parent.add_child(row)
+	profile_metric(row,"Матчі",str(games)); profile_metric(row,"Перемоги",str(wins),Style.TEAL)
+	var second:=HBoxContainer.new(); parent.add_child(second)
+	profile_metric(second,"Поразки",str(maxi(0,games-wins-draws))); profile_metric(second,"Нічиї",str(draws))
+	note(parent,"Частка перемог: %.1f%%"%(100.0*wins/maxi(1,games)),18)
+
+func add_history(parent: Container,entries: Array) -> void:
+	if entries.is_empty(): note(parent,"Завершених онлайн-ігор ще немає.",16)
+	for item in entries:
+		var card:=profile_card(parent,Color.WHITE)
+		var outcome: String=str({"win":"Перемога","loss":"Поразка","draw":"Нічия"}.get(item.get("outcome"),"Завершено"))
+		card.add_child(Style.heading(str(item.get("opponent","Гравець")),18))
+		card.add_child(Style.heading("%d : %d"%[int(item.get("own_score",0)),int(item.get("rival_score",0))],23))
+		note(card,outcome+" • "+("Рейтинг" if item.get("rated",false) else "Товариський матч"),15)
+		note(card,str(item.get("created_at","")).left(10),14)
+
+func load_profile_history(id: String,parent: Container,loading: Label) -> void:
+	if id.is_empty() or not is_instance_valid(parent): return
+	var r: Dictionary=await Network.player_profile(id)
+	if not is_instance_valid(parent) or not is_instance_valid(loading): return
+	if not r.ok: loading.text="Історія недоступна. Потрібне оновлення сервера."; return
+	loading.hide(); loading.queue_free()
+	add_history(parent,r.data.get("history",[]))
+
+func open_rank_profile(id: String) -> void:
+	if busy or id.is_empty(): return
+	busy=true
+	var r: Dictionary=await Network.player_profile(id)
+	busy=false
+	if not r.ok: status.text="Профіль недоступний: "+str(r.error); return
+	clear_body(); status.text=""
+	make_button(body,"← До рейтингу",show_tab.bind(3))
+	var data: Dictionary=r.data
+	var card:=profile_card(body)
+	card.add_child(Style.art("avatar"+str(clampi(int(data.get("avatar",0)),0,3)),Vector2(92,92)))
+	note(card,str(data.get("nickname","Гравець")),25)
+	note(card,"Рівень %d"%int(data.get("level",1)),17)
+	add_league(card,str(data.get("league","bronze")),int(data.get("rating",1000)))
+	add_game_statistics(profile_card(body),data)
+	var recent:=profile_card(body); recent.add_child(Style.heading("Останні 10 ігор",22))
+	add_history(recent,data.get("history",[]))
+	scroll.scroll_vertical=0

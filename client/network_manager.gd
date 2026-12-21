@@ -297,3 +297,12 @@ func match_list() -> Dictionary:
 		r=await my_matches()
 		if r.ok: r["history_unavailable"]=true
 	return r
+
+func player_profile(id: String) -> Dictionary:
+	return await adapter.call_rpc("kroziq_player_profile",{"player_id":id})
+
+func match_result(id: String) -> Dictionary:
+	return await adapter.call_rpc("kroziq_match_result",{"match_id":id})
+
+func rematch(id: String) -> Dictionary:
+	return await adapter.call_rpc("kroziq_rematch",{"match_id":id})
