@@ -61,7 +61,7 @@ assert data.count("dependencies {")==1
 gradle.write_text(data.replace("dependencies {", 'dependencies {\n    implementation "com.google.firebase:firebase-messaging:24.0.3"\n    implementation "com.google.android.gms:play-services-ads:24.0.0"\n    implementation "com.google.android.ump:user-messaging-platform:3.1.0"',1),encoding="utf-8")
 data = manifest.read_text(encoding="utf-8")
 data = data.replace("<application", '<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <application',1)
-service = """        <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="ca-app-pub-3940256099942544~3347511713" />
+service = """        <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="ca-app-pub-5571607488818557~8535876118" />
         <meta-data android:name="com.google.android.gms.ads.DELAY_APP_MEASUREMENT_INIT" android:value="true" />
         <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" />
         <meta-data android:name="firebase_analytics_collection_enabled" android:value="false" />

@@ -101,6 +101,7 @@ func show_tab(index: int,preserve_scroll: bool=false) -> void:
 			Style.button(purchase,Style.ORANGE,Color.WHITE,20,18); Style.icon_button(purchase,"coin",26); purchase.pressed.connect(buy_selected.bind(id)); controls.add_child(purchase); price_buttons[id]=purchase
 			purchase.disabled=not shop_can_buy()
 			set_quantity(id,qty)
+			add_ad_offer(col,id)
 
 		add_pack_heading()
 		add_pack_cards()
@@ -294,7 +295,7 @@ func add_field_offers() -> void:
 	status.add_child(fields_label)
 	var explanation:=Style.label("5 стандартних полів. Поразка −1. Відновлення +1 кожні 30 хвилин до 5. Перемога й нічия без витрат." + (" Активні матчі та кімнати резервують поля. Безліміт на 6 год: до 20 одночасних матчів або більше за наявності більшого запасу; поразки без списання." if is_online_shop() else ""),17)
 	explanation.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; status.add_child(explanation)
-	var future_ad:=Style.label("У майбутньому +1 поле можна буде отримати за добровільний перегляд реклами. Наразі недоступно.",16)
+	var future_ad:=Style.label("Добровільна реклама: до 2 додаткових полів за добу." if is_online_shop() else "Рекламні винагороди доступні лише в онлайн-магазині.",16)
 	future_ad.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; status.add_child(future_ad)
 	for id in ["field","unlimited_fields"]:
 		var col:=product_card()
@@ -308,6 +309,7 @@ func add_field_offers() -> void:
 		b.text="%d KRO"%(Wallet.FIELD_PRICE if id=="field" else Wallet.FIELD_UNLIMITED_PRICE)
 		b.custom_minimum_size.y=58; Style.button(b,Style.ORANGE,Color.WHITE,23)
 		Style.icon_button(b,"coin",30); b.pressed.connect(buy_fields.bind(id)); col.add_child(b); field_offer_buttons[id]=b; b.disabled=not shop_can_buy()
+		if id=="field": add_ad_offer(col,id)
 func update_fields_label() -> void:
 	if is_instance_valid(fields_label): fields_label.text=shop_field_status()
 func buy_fields(id: String) -> void:
@@ -338,5 +340,7 @@ func shop_field_status() -> String:
 	return Wallet.field_status()
 func shop_products() -> Array:
 	return Commerce.PRODUCTS
+func add_ad_offer(_col: VBoxContainer,_id: String) -> void:
+	pass
 func shop_can_buy() -> bool:
 	return true

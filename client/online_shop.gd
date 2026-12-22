@@ -8,6 +8,9 @@ var catalog: Dictionary={}
 var scope: String=""
 var busy: bool=false
 var pending: Dictionary={}
+const AD_PENDING_PATH="user://online_ad_pending.cfg"
+var ad_pending: Dictionary={}
+var ad_buttons: Dictionary={}
 var status_text: String="Підключення до онлайн-магазину…"
 var back_scene: String="res://Home.tscn"
 
@@ -38,8 +41,9 @@ func shop_can_buy() -> bool:
 
 func show_tab(index: int,preserve_scroll: bool=false) -> void:
 	if busy: return
+	ad_buttons.clear()
 	super.show_tab(index,preserve_scroll)
-	if index==0 or index==3: add_test_ad_card()
+	if index==0 or index==3: add_ad_status_card()
 	info.text=status_text
 	if account_data.is_empty() or not pending.is_empty():
 		var panel:=product_card()
@@ -82,8 +86,12 @@ func load_account() -> void:
 		busy=false; account_data={}; status_text="Акаунт змінився. Оновіть баланс."; show_tab(tab,true); return
 	if offers.ok and offers.data is Dictionary: catalog=offers.data
 	load_pending()
+	load_ad_pending()
+	if not ad_pending.is_empty() or bool(catalog.get("ads_enabled",false)): await refresh_ad_status()
+	if not is_inside_tree(): return
 	busy=false
-	status_text="Онлайн-магазин • баланс синхронізовано" if pending.is_empty() else "Є незавершений запит. Повторіть ту саму покупку."
+	if not ad_pending.is_empty(): status_text="Очікуємо підтвердження реклами від сервера."
+	else: status_text="Онлайн-магазин • баланс синхронізовано" if pending.is_empty() else "Є незавершений запит. Повторіть ту саму покупку."
 	show_tab(tab,true)
 
 func load_pending() -> void:
@@ -170,43 +178,138 @@ func purchase_item(id: String,n: int) -> void:
 	Preferences.play_effect("correct"); Preferences.pulse(40)
 	show_notice("Покупка вдала!","Списано: %d KRO\nОнлайн-баланс: %d KRO"%[int(receipt.get("price",cost)),int(account_data.get("coins",0))],true,false,"gift" if id=="pack" else id)
 
-# Test ads never grant an online booster or mutate the training wallet.
+# A local SDK completion never credits inventory. The server confirms a specific nonce.
 func test_ad_bridge():
 	if not OS.has_feature("android") or not Engine.has_singleton("AndroidRuntime") or not Engine.has_singleton("JavaClassWrapper"): return null
 	return Engine.get_singleton("JavaClassWrapper").wrap("com.godot.game.KroziqAds")
 
-func add_test_ad_card() -> void:
-	var bridge=test_ad_bridge()
-	if bridge==null: return
+func add_ad_offer(col: VBoxContainer,id: String) -> void:
+	if test_ad_bridge()==null: return
+	var live: bool=bool(catalog.get("ads_enabled",false))
+	var b:=Button.new(); b.name="RewardAd_"+id
+	b.text="▶ Реклама • +1" if live else "▶ Тест реклами • без нагороди"
+	b.custom_minimum_size.y=50
+	Style.button(b,Style.TEAL,Color.WHITE,16); col.add_child(b)
+	b.disabled=not shop_can_buy() or not ad_pending.is_empty()
+	b.pressed.connect(show_reward_ad.bind(id)); ad_buttons[id]=b
+
+func add_ad_status_card() -> void:
+	if test_ad_bridge()==null: return
 	var col:=product_card()
 	content.move_child(col.get_parent(),0)
-	col.add_child(Style.heading("AdMob • тестування",21))
-	var label:=Style.label("Тестова реклама Google. Ігрові винагороди та реальні платежі поки не активовані.",16)
+	var label:=Style.label("Реклама за бустери — без добового ліміту. Поля — до 2 на добу." if bool(catalog.get("ads_enabled",false)) else "Тестовий режим AdMob • винагороди вимкнено.",16)
 	label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; col.add_child(label)
-	var b:=Button.new(); b.name="TestRewardedAd"; b.text="Переглянути тестову рекламу"; b.custom_minimum_size.y=52
-	Style.button(b,Style.TEAL,Color.WHITE,18); col.add_child(b); b.pressed.connect(show_test_ad)
+	if not ad_pending.is_empty():
+		var check:=Button.new(); check.text="Перевірити винагороду"; check.custom_minimum_size.y=50
+		Style.button(check,Style.TEAL,Color.WHITE,18); col.add_child(check); check.pressed.connect(check_ad_reward)
 	var privacy:=Button.new(); privacy.text="Налаштування приватності"; privacy.custom_minimum_size.y=46
 	Style.button(privacy,Color.WHITE,Style.NAVY,16); col.add_child(privacy); privacy.pressed.connect(ad_privacy)
 
 func ad_privacy() -> void:
 	var bridge=test_ad_bridge()
-	if bridge!=null: bridge.privacy(Engine.get_singleton("AndroidRuntime").getActivity())
+	if bridge!=null and not busy: bridge.privacy(Engine.get_singleton("AndroidRuntime").getActivity())
 
-func show_test_ad() -> void:
-	if busy or is_instance_valid(notice): return
+func load_ad_pending() -> void:
+	ad_pending={}
+	var cfg:=ConfigFile.new()
+	if cfg.load(AD_PENDING_PATH)!=OK: return
+	var saved: Variant=cfg.get_value(scope,"session",{})
+	if saved is Dictionary and saved.has("session_id"): ad_pending=saved
+
+func save_ad_pending(value: Dictionary) -> bool:
+	var cfg:=ConfigFile.new()
+	cfg.load(AD_PENDING_PATH)
+	if value.is_empty():
+		if cfg.has_section(scope): cfg.erase_section(scope)
+	else: cfg.set_value(scope,"session",value)
+	if cfg.save(AD_PENDING_PATH)!=OK: return false
+	ad_pending=value
+	return true
+
+func refresh_ad_status() -> String:
+	if scope.is_empty() or scope!=Network.account_scope(): return "unknown"
+	var sid: Variant=ad_pending.get("session_id",null)
+	var r: Dictionary=await Network.social_rpc("ad_status",{"session_id":sid})
+	if not is_inside_tree() or scope!=Network.account_scope(): return "unknown"
+	if not r.ok or not r.data is Dictionary: return "unknown"
+	var state: String=str(r.data.get("state","unknown"))
+	if state=="pending":
+		save_ad_pending(r.data)
+	elif state in ["credited","cancelled","expired","none"]:
+		if state=="credited":
+			var current: Dictionary=await Network.account()
+			if not is_inside_tree() or scope!=Network.account_scope(): return "unknown"
+			if not current.ok: return "unknown"
+			account_data=current.data
+			Network.remember_online_account(account_data)
+		if not save_ad_pending({}): return "unknown"
+	return state
+
+func check_ad_reward() -> void:
+	if busy or scope!=Network.account_scope(): return
+	busy=true; info.text="Перевіряємо винагороду…"
+	var state: String=await refresh_ad_status()
+	if not is_inside_tree(): return
+	busy=false
+	status_text="Винагороду зараховано." if state=="credited" else ("Очікуємо підтвердження від Google." if state in ["pending","unknown"] else "Немає незавершеної винагороди.")
+	show_tab(tab,true)
+
+func cancel_unshown_ad() -> void:
+	if ad_pending.is_empty() or scope!=Network.account_scope(): return
+	var r: Dictionary=await Network.social_rpc("cancel_ad",{"session_id":ad_pending.session_id})
+	if not is_inside_tree() or scope!=Network.account_scope(): return
+	if r.ok: await refresh_ad_status()
+
+func show_reward_ad(id: String) -> void:
+	if not shop_can_buy() or not ad_pending.is_empty() or is_instance_valid(notice) or scope!=Network.account_scope(): return
 	var bridge=test_ad_bridge()
 	if bridge==null: return
-	busy=true; info.text="Завантаження тестової реклами…"
-	if not bool(bridge.showTest(Engine.get_singleton("AndroidRuntime").getActivity())):
-		busy=false; info.text="Реклама недоступна"; return
-	# Do not use wall-clock timeout to interrupt a fullscreen ad. The SDK reports its terminal state.
+	busy=true; info.text="Завантаження реклами…"
+	var live: bool=bool(catalog.get("ads_enabled",false))
+	var started: bool=false
+	if live:
+		var r: Dictionary=await Network.social_rpc("ad_session",{"item":id})
+		if not is_inside_tree(): return
+		if scope!=Network.account_scope(): busy=false; return
+		if not r.ok or not r.data is Dictionary:
+			await refresh_ad_status()
+			if not is_inside_tree(): return
+			busy=false; status_text="Ліміт полів на добу вичерпано." if str(r.get("error",""))=="AD_FIELD_LIMIT" else "Реклама недоступна. Перевірте стан винагороди."
+			show_tab(tab,true); return
+		if not save_ad_pending(r.data):
+			# A nonce is never shown if its receipt could not be persisted.
+			await Network.social_rpc("cancel_ad",{"session_id":r.data.session_id})
+			if not is_inside_tree(): return
+			busy=false; status_text="Не вдалося зберегти запит реклами."; show_tab(tab,true); return
+		started=bool(bridge.showRewarded(Engine.get_singleton("AndroidRuntime").getActivity(),str(ad_pending.session_id)))
+	else:
+		started=bool(bridge.showTest(Engine.get_singleton("AndroidRuntime").getActivity()))
+	if not started:
+		if live: await cancel_unshown_ad()
+		if not is_inside_tree(): return
+		busy=false; status_text="Реклама недоступна."; show_tab(tab,true); return
 	while is_inside_tree() and str(bridge.status()) in ["consent","loading","showing"]:
 		await get_tree().create_timer(0.5).timeout
 	if not is_inside_tree(): return
-	var state: String=str(bridge.status())
-	busy=false
-	status_text="Тестовий перегляд завершено. Нагороду не нараховано." if state=="test_completed" else ("Перегляд скасовано." if state=="cancelled" else "Реклама недоступна: "+state)
-	show_tab(tab,true)
+	var native_state: String=str(bridge.status())
+	if scope!=Network.account_scope(): busy=false; return
+	if not live:
+		status_text="Тестовий перегляд завершено. Нагороду не нараховано." if native_state=="test_completed" else "Тестовий перегляд не завершено."
+	elif native_state=="awaiting_server":
+		info.text="Google підтверджує винагороду…"
+		var state: String="pending"
+		for attempt in range(6):
+			state=await refresh_ad_status()
+			if not is_inside_tree(): return
+			if state not in ["pending","unknown"]: break
+			await get_tree().create_timer(2.0).timeout
+			if not is_inside_tree(): return
+		status_text="Винагороду зараховано!" if state=="credited" else "Винагорода очікує підтвердження. Перевірте пізніше."
+	else:
+		await cancel_unshown_ad()
+		if not is_inside_tree(): return
+		status_text="Додайте телефон до тестових пристроїв AdMob." if native_state=="not_test_device" else "Перегляд не завершено."
+	busy=false; show_tab(tab,true)
 
 func go_home() -> void:
 	if busy: return
