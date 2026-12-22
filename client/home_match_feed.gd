@@ -39,3 +39,13 @@ static func remaining(deadline: Variant,server_now: int) -> String:
 	if sec<=0: return "0:00"
 	if sec>=3600: return "%d год %02d хв"%[int(sec/3600.0),int(sec/60.0)%60]
 	return "%02d:%02d"%[int(sec/60.0),sec%60]
+
+# The compact home badge shows available slots, not occupied slots or local lives.
+# Extra fields expand the denominator; unlimited mode still respects server capacity.
+static func compact_fields(data: Dictionary) -> String:
+	if data.is_empty() or not data.has("available_fields"): return "—"
+	var available: int=maxi(0,int(data.get("available_fields",0)))
+	var capacity: int=5+maxi(0,int(data.get("extra_fields",0)))
+	var unlimited: bool=timestamp(data.get("unlimited_until"))>timestamp(data.get("server_time")) and timestamp(data.get("server_time"))>0
+	if unlimited: return "∞ · %d"%available
+	return "%d/%d"%[available,capacity]
