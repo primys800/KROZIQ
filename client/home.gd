@@ -4,6 +4,8 @@ const Feed=preload("res://home_match_feed.gd")
 const Identity=preload("res://auth_identity.gd")
 var home_list: VBoxContainer
 var home_scroll: ScrollContainer
+var home_new_game: Control
+var home_nav: HBoxContainer
 var home_feed_notice: Label
 var home_feed_rows: Array=[]
 var home_feed_busy: bool=false
@@ -53,7 +55,7 @@ func clear() -> void:
 	stack=root_stack
 	settings_scroll=null; setting_switches.clear(); setting_status=null; field_label=null; bell_button=null
 	home_name=null; home_auth=null; home_balance=null; home_level=null; home_photo=null; home_fields=null
-	home_list=null; home_scroll=null; home_feed_notice=null; search_feedback=null; home_clocks.clear(); home_pictures.clear(); home_feed_buttons.clear()
+	home_list=null; home_scroll=null; home_new_game=null; home_nav=null; home_feed_notice=null; search_feedback=null; home_clocks.clear(); home_pictures.clear(); home_feed_buttons.clear()
 	for c in stack.get_children(): stack.remove_child(c); c.queue_free()
 func action(value: String,color: Color,callback: Callable,height: int=62,enabled: bool=true,icon: String="") -> void:
 	var b: Button
@@ -131,7 +133,8 @@ func show_home() -> void:
 	elif not Network.has_saved_session():
 		var login:=Button.new(); login.text="Увійти до акаунта"; login.custom_minimum_size.y=54; Style.button(login,Style.TEAL,Color.WHITE,20); login.pressed.connect(open_profile); home_list.add_child(login)
 	action("+ Нова гра",Style.ORANGE,show_modes,76,true,"play")
-	var nav:=HBoxContainer.new(); nav.add_theme_constant_override("separation",4); stack.add_child(nav)
+	home_new_game=stack.get_child(stack.get_child_count()-1)
+	var nav:=HBoxContainer.new(); nav.add_theme_constant_override("separation",4); stack.add_child(nav); home_nav=nav
 	home_small_button(nav,"Магазин","shop",open_shop,true)
 	home_small_button(nav,"Статистика","stats",open_profile,true)
 	home_small_button(nav,"Друзі","friends",open_hub.bind(1),true)
@@ -662,6 +665,7 @@ func refresh_home_matches() -> void:
 
 func render_home_matches(rows: Array) -> void:
 	if not is_instance_valid(home_list): return
+	var old_scroll: int=home_scroll.scroll_vertical
 	for c in home_list.get_children(): home_list.remove_child(c); c.queue_free()
 	home_feed_buttons.clear(); home_clocks.clear(); home_pictures.clear()
 	var grouped: Dictionary=Feed.groups(rows)
@@ -675,6 +679,12 @@ func render_home_matches(rows: Array) -> void:
 		var empty:=Style.label("Поки немає активних матчів. Почни нову гру!",19); empty.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; home_list.add_child(empty)
 	Style.touch_scroll_content(home_list)
 	update_home_clocks()
+	if old_scroll>0: restore_home_scroll.call_deferred(home_scroll,old_scroll,active_generation)
+
+func restore_home_scroll(target: ScrollContainer,value: int,generation: int) -> void:
+	await get_tree().process_frame
+	if generation==active_generation and is_instance_valid(target) and target==home_scroll:
+		target.scroll_vertical=value
 
 func add_home_match(entry: Dictionary,group: String) -> void:
 	var id: String=str(entry.id); var code: String=str(entry.get("code",""))
