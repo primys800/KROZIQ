@@ -444,3 +444,6 @@ func rewards() -> Dictionary:
 	return await adapter.call_rpc("kroziq_rewards",{})
 func claim_online_reward(id: String,period: String) -> Dictionary:
 	return await adapter.call_rpc("kroziq_claim_reward",{"task_id":id,"claim_period":period})
+
+func home_matches() -> Dictionary:
+	return await adapter.call_rpc("kroziq_home_matches",{})

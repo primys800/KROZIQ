@@ -1,5 +1,22 @@
 extends Control
 const Style=preload("res://ui_style.gd")
+const Feed=preload("res://home_match_feed.gd")
+const Identity=preload("res://auth_identity.gd")
+var home_list: VBoxContainer
+var home_scroll: ScrollContainer
+var home_feed_notice: Label
+var home_feed_rows: Array=[]
+var home_feed_busy: bool=false
+var home_action_busy: bool=false
+var home_feed_scope: String=""
+var home_feed_stamp: int=0
+var home_feed_ticks: int=0
+var home_clocks: Array=[]
+var home_pictures: Dictionary={}
+var home_photo_cache: Dictionary={}
+var home_photo_inflight: Dictionary={}
+var home_feed_buttons: Dictionary={}
+var search_feedback: Label
 var stack: VBoxContainer
 var root_stack: VBoxContainer
 var settings_scroll: ScrollContainer
@@ -35,6 +52,7 @@ func clear() -> void:
 	stack=root_stack
 	settings_scroll=null; setting_switches.clear(); setting_status=null; field_label=null; bell_button=null
 	home_name=null; home_auth=null; home_balance=null; home_level=null; home_photo=null
+	home_list=null; home_scroll=null; home_feed_notice=null; search_feedback=null; home_clocks.clear(); home_pictures.clear(); home_feed_buttons.clear()
 	for c in stack.get_children(): stack.remove_child(c); c.queue_free()
 func action(value: String,color: Color,callback: Callable,height: int=62,enabled: bool=true,icon: String="") -> void:
 	var b: Button
@@ -75,12 +93,11 @@ func tile(parent: HBoxContainer,value: String,icon: String,callback: Callable,en
 	parent.add_child(b)
 func show_home() -> void:
 	clear()
-	space()
-	stack.add_child(Style.brand(Vector2(420,125)))
+	stack.add_child(Style.brand(Vector2(310,80)))
 	var identity:=card()
 	var header:=HBoxContainer.new(); identity.add_child(header)
 	header.add_theme_constant_override("separation",10)
-	home_photo=Style.art("avatar0",Vector2(104,104)); home_photo.size_flags_vertical=Control.SIZE_SHRINK_CENTER; header.add_child(home_photo)
+	home_photo=Style.art("avatar0",Vector2(76,76)); home_photo.size_flags_vertical=Control.SIZE_SHRINK_CENTER; header.add_child(home_photo)
 	var details:=VBoxContainer.new(); details.size_flags_horizontal=Control.SIZE_EXPAND_FILL; details.alignment=BoxContainer.ALIGNMENT_CENTER; header.add_child(details)
 	home_name=Style.heading("Увійти до акаунта",25); home_name.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS; home_name.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT; details.add_child(home_name)
 	home_auth=Style.label("",15,Color("#16776b")); home_auth.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT; home_auth.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; details.add_child(home_auth)
@@ -98,20 +115,28 @@ func show_home() -> void:
 	update_home_bell()
 	add_field_status()
 	apply_online_profile()
-	if Network.has_saved_session(): refresh_home_inbox.call_deferred()
-	space()
-	action("Грати",Style.ORANGE,show_modes,94,true,"play")
-	var row1:=HBoxContainer.new(); stack.add_child(row1)
-	tile(row1,"Рейтинг","trophy",open_ranking.bind(0))
-	tile(row1,"Друзі","friends",open_hub.bind(1))
-	var row2:=HBoxContainer.new(); stack.add_child(row2)
-	tile(row2,"Статистика","stats",open_profile)
-	tile(row2,"Налаштування","settings",show_settings)
-	var row3:=HBoxContainer.new(); stack.add_child(row3)
-	tile(row3,"Активні ігри","history",show_active)
-	tile(row3,"Магазин","shop",open_shop)
-	action("Завдання та нагороди",Style.TEAL,open_online_rewards,58,true,"gift")
-	space(); version()
+	var shortcuts:=HBoxContainer.new(); stack.add_child(shortcuts)
+	home_small_button(shortcuts,"Нагороди","gift",open_online_rewards)
+	home_small_button(shortcuts,"Історія","history",show_active.bind(3))
+	var line:=HBoxContainer.new(); stack.add_child(line)
+	var heading:=Style.heading("Мої матчі",25); heading.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT; heading.size_flags_horizontal=Control.SIZE_EXPAND_FILL; line.add_child(heading)
+	var reload:=Button.new(); reload.text="↻"; reload.custom_minimum_size=Vector2(52,45); Style.button(reload,Color.WHITE,Style.NAVY,25); reload.tooltip_text="Оновити матчі"; reload.pressed.connect(refresh_home_matches); line.add_child(reload)
+	home_feed_notice=Style.label("Завантаження матчів…" if Network.has_saved_session() else "Увійдіть до акаунта для онлайн-ігор.",16); home_feed_notice.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; stack.add_child(home_feed_notice)
+	home_scroll=ScrollContainer.new(); Style.setup_scroll(home_scroll); home_scroll.custom_minimum_size.y=150; stack.add_child(home_scroll)
+	home_list=VBoxContainer.new(); home_list.size_flags_horizontal=Control.SIZE_EXPAND_FILL; home_list.add_theme_constant_override("separation",8); home_scroll.add_child(home_list)
+	if not home_feed_scope.is_empty() and home_feed_scope==Network.account_scope():
+		render_home_matches(home_feed_rows)
+	elif not Network.has_saved_session():
+		var login:=Button.new(); login.text="Увійти до акаунта"; login.custom_minimum_size.y=54; Style.button(login,Style.TEAL,Color.WHITE,20); login.pressed.connect(open_profile); home_list.add_child(login)
+	action("+ Нова гра",Style.ORANGE,show_modes,76,true,"play")
+	var nav:=HBoxContainer.new(); nav.add_theme_constant_override("separation",4); stack.add_child(nav)
+	home_small_button(nav,"Магазин","shop",open_shop,true)
+	home_small_button(nav,"Статистика","stats",open_profile,true)
+	home_small_button(nav,"Друзі","friends",open_hub.bind(1),true)
+	home_small_button(nav,"Рейтинг","trophy",open_ranking.bind(0),true)
+	home_small_button(nav,"Налашт.","settings",show_settings,true)
+	version()
+	if Network.has_saved_session() and not inbox_busy: refresh_home_inbox.call_deferred()
 func mode_card(title: String,desc: String,icon: String,callback: Callable,enabled: bool=true) -> void:
 	var b:=Button.new()
 	b.custom_minimum_size.y=116
@@ -303,7 +328,9 @@ func show_search() -> void:
 	stack.add_child(Style.art("radar",Vector2(240,240)))
 	var col:=card()
 	note(col,"Знайди реального суперника в тому самому режимі. Якщо нікого немає, кімната чекатиме на гравця.")
-	action("До онлайн-пошуку",Style.ORANGE,open_random,70,true,"random")
+	search_feedback=Style.label("",17); search_feedback.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; stack.add_child(search_feedback)
+	action("Почати пошук",Style.ORANGE,start_home_search,70,true,"random")
+	action("Інші параметри пошуку",Color.WHITE,open_random,54)
 	space(); version()
 
 func open_random() -> void:
@@ -490,6 +517,7 @@ func add_field_status() -> void:
 func refresh_field_label() -> void:
 	if is_instance_valid(field_label): field_label.text=Network.profile_field_status(Network.profile_snapshot().get("account",{}))
 	if is_instance_valid(empty_fields_label): empty_fields_label.text=Wallet.field_status()
+	update_home_clocks()
 func open_fields_shop() -> void:
 	open_shop(3)
 func show_empty_fields() -> void:
@@ -532,6 +560,7 @@ func refresh_home_inbox() -> void:
 		if is_instance_valid(home_auth): home_auth.text="Не вдалося перевірити акаунт"
 	inbox_busy=false
 	update_home_bell()
+	if is_instance_valid(home_list): await refresh_home_matches()
 
 func open_google() -> void:
 	Network.google_requested=true
@@ -569,3 +598,175 @@ func apply_online_profile() -> void:
 func apply_home_photo(url: String,target: TextureRect,scope: String) -> void:
 	var photo: Texture2D=await Network.get_profile_photo(url)
 	if photo!=null and is_instance_valid(target) and target==home_photo and scope==Network.account_scope(): target.texture=photo
+
+func home_small_button(parent: HBoxContainer,caption: String,icon_id: String,callback: Callable,compact: bool=false) -> void:
+	var b:=Button.new(); b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	b.custom_minimum_size.y=72 if compact else 50
+	Style.button(b,Color("#ecf8ff"),Style.NAVY,15 if compact else 18,14)
+	b.text=caption; Style.icon_button(b,icon_id,27 if compact else 29)
+	if compact:
+		b.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER; b.vertical_icon_alignment=VERTICAL_ALIGNMENT_TOP
+	b.pressed.connect(callback); parent.add_child(b)
+
+func refresh_home_matches() -> void:
+	if home_feed_busy or home_action_busy or not is_instance_valid(home_list): return
+	if not Network.has_saved_session(): return
+	home_feed_busy=true
+	var generation: int=active_generation
+	var session: Dictionary=await Network.resume_session()
+	if not is_inside_tree(): return
+	if generation!=active_generation or not is_instance_valid(home_list):
+		home_feed_busy=false; return
+	var scope: String=Network.account_scope()
+	if not session.ok or scope.is_empty():
+		home_feed_busy=false; home_feed_notice.text="Не вдалося підключитися. Оновіть список."; return
+	if home_feed_scope!=scope:
+		home_feed_rows=[]; home_photo_cache.clear(); home_photo_inflight.clear()
+		home_feed_scope=scope; render_home_matches([])
+	var result: Dictionary=await Network.home_matches()
+	if not is_inside_tree(): return
+	if generation!=active_generation or scope!=Network.account_scope() or not is_instance_valid(home_list):
+		home_feed_busy=false; return
+	# Older deployed servers still show active matches, but lack search metadata.
+	if not result.ok and int(result.get("status",0))==404:
+		var legacy: Dictionary=await Network.match_list()
+		if not is_inside_tree(): return
+		if generation!=active_generation or scope!=Network.account_scope() or not is_instance_valid(home_list):
+			home_feed_busy=false; return
+		if legacy.ok:
+			result={"ok":true,"data":{"rows":legacy.data,"server_time":Network.profile_snapshot().get("account",{}).get("server_time","")}}
+	home_feed_busy=false
+	if not result.ok or not result.data is Dictionary:
+		home_feed_notice.text="Не вдалося оновити матчі. Натисніть ↻."; return
+	var rows: Array=result.data.get("rows",[])
+	home_feed_stamp=Feed.timestamp(result.data.get("server_time")); home_feed_ticks=Time.get_ticks_msec()
+	var changed: bool=rows!=home_feed_rows or home_list.get_child_count()==0
+	home_feed_rows=rows
+	if changed: render_home_matches(rows)
+	home_feed_notice.text="Оновлюється автоматично"
+	update_home_clocks()
+
+func render_home_matches(rows: Array) -> void:
+	if not is_instance_valid(home_list): return
+	for c in home_list.get_children(): home_list.remove_child(c); c.queue_free()
+	home_feed_buttons.clear(); home_clocks.clear(); home_pictures.clear()
+	var grouped: Dictionary=Feed.groups(rows)
+	for key in ["mine","search","waiting"]:
+		var entries: Array=grouped[key]
+		if entries.is_empty(): continue
+		var title: String={"mine":"ТВІЙ ХІД","search":"ШУКАЄМО СУПЕРНИКА","waiting":"ЧЕКАЄМО НА СУПЕРНИКА"}[key]
+		var label:=Style.heading("%s • %d"%[title,entries.size()],19,Color.WHITE); home_list.add_child(label)
+		for entry in entries: add_home_match(entry,key)
+	if home_feed_buttons.is_empty():
+		var empty:=Style.label("Поки немає активних матчів. Почни нову гру!",19); empty.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; home_list.add_child(empty)
+	Style.touch_scroll_content(home_list)
+	update_home_clocks()
+
+func add_home_match(entry: Dictionary,group: String) -> void:
+	var id: String=str(entry.id); var code: String=str(entry.get("code",""))
+	var search: bool=group=="search"; var mine: bool=group=="mine"
+	var outer:=HBoxContainer.new(); outer.add_theme_constant_override("separation",5); home_list.add_child(outer)
+	var b:=Button.new(); b.name="MatchCard"; b.custom_minimum_size.y=82; b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	Style.button(b,Color("#fff4d5") if mine else Color("#dceafa") if search else Color("#f3faff"),Style.NAVY,18,18)
+	b.pressed.connect(open_list_match.bind(id,code)); outer.add_child(b); home_feed_buttons[id]=b
+	var margin:=MarginContainer.new(); b.add_child(margin); margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	for side in ["left","right","top","bottom"]: margin.add_theme_constant_override("margin_"+side,8)
+	var row:=HBoxContainer.new(); row.add_theme_constant_override("separation",9); margin.add_child(row)
+	var icon_id: String="random" if search else ("friends" if entry.get("status")=="waiting" else "avatar"+str(clampi(int(entry.get("opponent_avatar",0)),0,3)))
+	var picture:=Style.art(icon_id,Vector2(58,58)); picture.size_flags_vertical=Control.SIZE_SHRINK_CENTER; row.add_child(picture)
+	var detail:=VBoxContainer.new(); detail.size_flags_horizontal=Control.SIZE_EXPAND_FILL; detail.alignment=BoxContainer.ALIGNMENT_CENTER; row.add_child(detail)
+	var title:=Style.heading("Шукаємо суперника…" if search else str(entry.get("opponent","Суперник")),21)
+	title.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS; title.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT; detail.add_child(title)
+	var subtitle: String="Випадкова гра" if search else ("Кімната "+code if entry.get("status")=="waiting" else "Ти %d : %d суперник"%[int(entry.get("own_score",0)),int(entry.get("rival_score",0))])
+	var score:=Style.label(subtitle,16); score.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT; score.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS; detail.add_child(score)
+	if entry.get("status")=="playing":
+		var clock_col:=VBoxContainer.new(); clock_col.alignment=BoxContainer.ALIGNMENT_CENTER; row.add_child(clock_col)
+		var caption:=Style.label("До кінця",13); clock_col.add_child(caption)
+		var clock:=Style.heading("—",18,Style.TEAL if mine else Style.NAVY); clock.custom_minimum_size.x=95; clock_col.add_child(clock)
+		home_clocks.append({"label":clock,"deadline":entry.get("session_deadline")})
+	ignore_child_input(margin)
+	if search:
+		var cancel:=Button.new(); cancel.text="✕"; cancel.tooltip_text="Скасувати пошук"; cancel.custom_minimum_size=Vector2(54,66); cancel.size_flags_vertical=Control.SIZE_SHRINK_CENTER
+		Style.button(cancel,Color.WHITE,Color("#c94040"),25); cancel.pressed.connect(cancel_home_search.bind(id)); outer.add_child(cancel)
+	else:
+		var url: String=str(entry.get("opponent_photo",""))
+		if Identity.allowed_photo(url):
+			home_pictures[id]={"target":picture,"url":url}
+			if home_photo_cache.has(url): picture.texture=home_photo_cache[url]
+			elif not home_photo_inflight.has(url): load_opponent_photo.call_deferred(url,home_feed_scope)
+
+func update_home_clocks() -> void:
+	if home_feed_stamp<=0: return
+	var now: int=home_feed_stamp+int(maxi(0,Time.get_ticks_msec()-home_feed_ticks)/1000.0)
+	for item in home_clocks:
+		if is_instance_valid(item.label): item.label.text=Feed.remaining(item.deadline,now)
+
+func load_opponent_photo(url: String,scope: String) -> void:
+	if scope.is_empty() or scope!=Network.account_scope() or not Identity.allowed_photo(url) or home_photo_inflight.has(url): return
+	if home_photo_inflight.size()>=8: return
+	home_photo_inflight[url]=true
+	var req:=HTTPRequest.new(); req.timeout=8; req.max_redirects=0; req.body_size_limit=1048576; add_child(req)
+	if req.request(url)!=OK:
+		home_photo_inflight.erase(url); req.queue_free(); return
+	var r: Array=await req.request_completed
+	req.queue_free()
+	if not is_inside_tree(): return
+	if scope!=home_feed_scope or scope!=Network.account_scope(): return
+	home_photo_inflight.erase(url)
+	if int(r[0])!=HTTPRequest.RESULT_SUCCESS or int(r[1])!=200: return
+	var image:=Image.new(); var bytes: PackedByteArray=r[3]
+	var err: Error=image.load_jpg_from_buffer(bytes)
+	if err!=OK: err=image.load_png_from_buffer(bytes)
+	if err!=OK: err=image.load_webp_from_buffer(bytes)
+	if err!=OK or image.is_empty() or image.get_width()>2048 or image.get_height()>2048: return
+	var side: int=mini(image.get_width(),image.get_height())
+	image=image.get_region(Rect2i(int((image.get_width()-side)*0.5),int((image.get_height()-side)*0.5),side,side))
+	image.resize(96,96,Image.INTERPOLATE_LANCZOS); image.convert(Image.FORMAT_RGBA8)
+	for y in range(96):
+		for x in range(96):
+			var dist: float=Vector2(x-47.5,y-47.5).length()
+			if dist>46.0:
+				var color: Color=image.get_pixel(x,y); color.a*=clampf(48.0-dist,0,1); image.set_pixel(x,y,color)
+	var texture:=ImageTexture.create_from_image(image)
+	if home_photo_cache.size()>=64: home_photo_cache.clear()
+	home_photo_cache[url]=texture
+	for id in home_pictures:
+		var item: Dictionary=home_pictures[id]
+		if item.url==url and is_instance_valid(item.target): item.target.texture=texture
+
+func start_home_search() -> void:
+	if home_action_busy: return
+	if not Network.has_saved_session(): open_random(); return
+	home_action_busy=true
+	var generation: int=active_generation
+	if is_instance_valid(search_feedback): search_feedback.text="Підключення…"
+	var session: Dictionary=await Network.resume_session()
+	if not is_inside_tree(): return
+	if generation!=active_generation:
+		home_action_busy=false; return
+	if not session.ok:
+		home_action_busy=false
+		if is_instance_valid(search_feedback): search_feedback.text="Перевірте інтернет або увійдіть знову."
+		return
+	var scope: String=Network.account_scope()
+	var result: Dictionary=await Network.find_match("quick")
+	if not is_inside_tree(): return
+	home_action_busy=false
+	if generation!=active_generation or scope!=Network.account_scope(): return
+	if not result.ok:
+		if is_instance_valid(search_feedback): search_feedback.text="Не вдалося почати пошук. Перевірте вільні поля та інтернет."
+		return
+	show_home()
+
+func cancel_home_search(id: String) -> void:
+	if home_action_busy or home_feed_scope.is_empty() or home_feed_scope!=Network.account_scope(): return
+	home_action_busy=true
+	var generation: int=active_generation
+	if is_instance_valid(home_feed_notice): home_feed_notice.text="Скасовуємо пошук…"
+	var result: Dictionary=await Network.cancel_search(id)
+	if not is_inside_tree(): return
+	home_action_busy=false
+	if generation!=active_generation or not is_instance_valid(home_list): return
+	if not result.ok:
+		home_feed_notice.text="Пошук міг уже завершитися. Оновлюємо матчі."
+	await refresh_home_matches()
