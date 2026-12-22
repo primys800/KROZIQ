@@ -119,6 +119,7 @@ jobs:
           "$ANDROID_HOME/build-tools/34.0.0/aapt" dump xmltree build/KROZIQ-debug.apk AndroidManifest.xml > /tmp/kroziq-manifest.txt
           grep -F "KroziqOAuthCallback" /tmp/kroziq-manifest.txt
           grep -F "KroziqMessagingService" /tmp/kroziq-manifest.txt
+          grep -F "KroziqNotificationClick" /tmp/kroziq-manifest.txt
           grep -F "android.permission.POST_NOTIFICATIONS" /tmp/kroziq-manifest.txt
           grep -F "com.kroziq.game" /tmp/kroziq-manifest.txt
           "$ANDROID_HOME/build-tools/34.0.0/aapt" dump badging build/KROZIQ-debug.apk | sed -n '1,12p'

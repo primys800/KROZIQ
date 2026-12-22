@@ -63,10 +63,11 @@ data = manifest.read_text(encoding="utf-8")
 data = data.replace("<application", '<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <application',1)
 service = """        <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" />
         <meta-data android:name="firebase_analytics_collection_enabled" android:value="false" />
+        <activity android:name="com.godot.game.KroziqNotificationClick" android:exported="false" android:noHistory="true" android:excludeFromRecents="true" android:theme="@android:style/Theme.NoDisplay" />
         <service android:name="com.godot.game.KroziqMessagingService" android:exported="false">
             <intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT" /></intent-filter>
         </service>
 """
 manifest.write_text(data.replace("</application>", service+"    </application>"),encoding="utf-8")
-for name in ("KroziqPush.java","KroziqMessagingService.java"):
+for name in ("KroziqPush.java","KroziqMessagingService.java","KroziqNotificationClick.java"):
     shutil.copyfile(Path("android_native")/name,target.parent/name)

@@ -10,6 +10,8 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.os.Build;
+import android.net.Uri;
+import android.service.notification.StatusBarNotification;
 import com.google.firebase.messaging.FirebaseMessaging;
 import java.security.SecureRandom;
 import java.util.UUID;
@@ -56,7 +58,7 @@ public final class KroziqPush {
     }
     public static synchronized void tokenChanged(Context c,String token) {
         SharedPreferences p=prefs(c);
-        if(!token.equals(p.getString("token",""))) p.edit().putString("token",token).remove("binding").commit();
+        if(!token.equals(p.getString("token",""))) p.edit().putString("token",token).remove("binding").remove("click_id").remove("click_binding").remove("click_at").commit();
     }
     public static synchronized String registration(Context c) {
         SharedPreferences p=prefs(c);
@@ -66,10 +68,12 @@ public final class KroziqPush {
     public static synchronized boolean activate(Context c,String token,String binding) {
         SharedPreferences p=prefs(c);
         if(!allowed(c) || !token.equals(p.getString("token","")) || !binding.matches("[a-fA-F0-9-]{36}")) return false;
-        return p.edit().putString("binding",binding).commit();
+        SharedPreferences.Editor edit=p.edit();
+        if(!binding.equals(p.getString("binding",""))) edit.remove("click_id").remove("click_binding").remove("click_at");
+        return edit.putString("binding",binding).commit();
     }
     public static synchronized void deactivate(Context c) {
-        prefs(c).edit().remove("binding").commit();
+        prefs(c).edit().remove("binding").remove("click_id").remove("click_binding").remove("click_at").commit();
         manager(c).cancelAll();
     }
     public static boolean allowed(Context c) {
@@ -85,11 +89,47 @@ public final class KroziqPush {
             && !prefs(c).getString("token","").isEmpty();
     }
     public static synchronized boolean tokenError(Context c) { return tokenFailed; }
+    private static boolean validId(String id) {
+        if(id==null || !id.matches("[0-9]{1,19}")) return false;
+        try { return Long.parseLong(id)>0; } catch(NumberFormatException e) { return false; }
+    }
+    public static synchronized boolean recordClick(Context c,String id,String binding) {
+        SharedPreferences p=prefs(c);
+        if(!validId(id) || binding==null || binding.isEmpty() || !binding.equals(p.getString("binding","")) || !allowed(c)) return false;
+        return p.edit().putString("click_id",id).putString("click_binding",binding).putLong("click_at",System.currentTimeMillis()).commit();
+    }
+    public static synchronized String peekClick(Context c) {
+        SharedPreferences p=prefs(c);
+        String id=p.getString("click_id",""), binding=p.getString("click_binding","");
+        long age=System.currentTimeMillis()-p.getLong("click_at",0L);
+        if(!validId(id) || binding.isEmpty() || !binding.equals(p.getString("binding","")) || age<0 || age>86400000L || !allowed(c)) {
+            if(p.contains("click_id")) p.edit().remove("click_id").remove("click_binding").remove("click_at").commit();
+            return "";
+        }
+        try { return new JSONObject().put("id",id).put("binding",binding).toString(); }
+        catch(Exception e) { return ""; }
+    }
+    public static synchronized void acknowledgeClick(Context c,String id,String binding) {
+        SharedPreferences p=prefs(c);
+        if(id.equals(p.getString("click_id","")) && binding.equals(p.getString("click_binding","")))
+            p.edit().remove("click_id").remove("click_binding").remove("click_at").commit();
+    }
+    public static void dismiss(Context c,String id,String through) {
+        if(validId(id)) manager(c).cancel("kroziq:"+id,0);
+        if(validId(through) && Build.VERSION.SDK_INT>=23) {
+            long max=Long.parseLong(through);
+            for(StatusBarNotification n:manager(c).getActiveNotifications()) {
+                String tag=n.getTag();
+                if(tag!=null && tag.startsWith("kroziq:") && validId(tag.substring(7)) && Long.parseLong(tag.substring(7))<=max)
+                    manager(c).cancel(tag,n.getId());
+            }
+        }
+    }
     public static synchronized void deliver(Context c,java.util.Map<String,String> data) {
         String bound=prefs(c).getString("binding","");
         if(bound.isEmpty() || !bound.equals(data.get("binding")) || !allowed(c)) return;
         String id=data.get("notification_id");
-        if(id==null || !id.matches("[0-9]{1,19}")) return;
+        if(!validId(id)) return;
         String text;
         switch(String.valueOf(data.get("kind"))) {
             case "turn": text="Ваш хід. Відкрийте гру, щоб продовжити."; break;
@@ -100,9 +140,9 @@ public final class KroziqPush {
             default: return;
         }
         channel(c);
-        Intent launch=c.getPackageManager().getLaunchIntentForPackage(c.getPackageName());
-        if(launch==null) return;
-        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        Intent launch=new Intent(c,KroziqNotificationClick.class);
+        launch.setData(Uri.parse("kroziq-push://notice/"+id));
+        launch.putExtra("notification_id",id).putExtra("binding",bound);
         PendingIntent click=PendingIntent.getActivity(c,0,launch,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
         Notification.Builder b=Build.VERSION.SDK_INT>=26?new Notification.Builder(c,CHANNEL):new Notification.Builder(c);
         b.setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("KROZIQ").setContentText(text).setContentIntent(click).setAutoCancel(true).setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_PRIVATE);

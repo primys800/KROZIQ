@@ -449,7 +449,7 @@ func render_ranking(data: Dictionary) -> void:
 	clear_results()
 	var own: Variant=data.get("you")
 	rank_summary.text="Ваше місце: %d"%int(own.position) if own is Dictionary else "Зіграйте рейтинговий матч для участі"
-	var rows: Array=unread_rows(data.get("rows",[]))
+	var rows: Array=data.get("rows",[])
 	if rows.is_empty(): note(result_list,"У цьому розділі ще немає рейтингових матчів.")
 	for entry in rows:
 		var panel:=PanelContainer.new()
@@ -504,7 +504,7 @@ func refresh_inbox() -> void:
 func render_inbox(data: Dictionary) -> void:
 	clear_results()
 	inbox_summary.text="Непрочитаних: %d"%int(data.get("unread",0))
-	var rows: Array=data.get("rows",[])
+	var rows: Array=unread_rows(data.get("rows",[]))
 	if rows.is_empty(): note(result_list,"Нових повідомлень немає.")
 	for entry in rows:
 		var panel:=PanelContainer.new()

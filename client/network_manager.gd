@@ -3,6 +3,7 @@ extends Node
 var adapter = preload("res://supabase_adapter.gd").new()
 const Identity=preload("res://auth_identity.gd")
 const PushStatus=preload("res://push_status.gd")
+const PushRoute=preload("res://push_route.gd")
 signal push_status_changed
 var online_account: Dictionary={}
 var online_identity: Dictionary={}
@@ -18,6 +19,8 @@ func _ready() -> void:
 	add_child(adapter)
 	var timer:=Timer.new(); timer.wait_time=20.0; timer.autostart=true; add_child(timer)
 	timer.timeout.connect(sync_push)
+	var click_timer:=Timer.new(); click_timer.wait_time=1.0; click_timer.autostart=true; add_child(click_timer)
+	click_timer.timeout.connect(route_push_click)
 
 # APK builds can include a public, non-privileged endpoint. Never include a service key.
 func embedded_config() -> Dictionary:
@@ -154,8 +157,11 @@ func read_notifications(id: int=0,through: int=0) -> Dictionary:
 	var params: Dictionary={"notification_id":id} if id>0 else {"through_id":through}
 	var scope: String=account_scope()
 	var r: Dictionary=await adapter.call_rpc("kroziq_read_notifications",params)
-	if r.ok and not scope.is_empty() and scope==account_scope() and inbox_scope==scope:
-		inbox=inbox_after_read(inbox,id,through,int(r.data.get("changed",0)))
+	if r.ok and not scope.is_empty() and scope==account_scope():
+		if inbox_scope==scope: inbox=inbox_after_read(inbox,id,through,int(r.data.get("changed",0)))
+		var bridge=push_bridge()
+		var context=google_context() if bridge!=null else null
+		if context!=null: bridge.dismiss(context,str(id),str(through))
 	return r
 
 func surrender(id: String) -> Dictionary:
@@ -348,6 +354,9 @@ var push_last: String=""
 var push_last_at: float=0.0
 var push_removed_scope: String=""
 var push_state: String="idle"
+var push_click_busy: bool=false
+var push_click_retry_at: int=0
+var push_click_resolved: Dictionary={}
 
 func set_push_state(value: String) -> void:
 	if push_state==value: return
@@ -365,7 +374,7 @@ func deactivate_push() -> void:
 	var bridge=push_bridge()
 	var context=google_context() if bridge!=null else null
 	if context!=null: bridge.deactivate(context)
-	push_last=""; push_last_at=0
+	push_last=""; push_last_at=0; push_click_resolved={}
 	set_push_state("idle")
 
 func push_preferences_changed(enabled: bool) -> void:
@@ -442,8 +451,66 @@ func sync_push() -> void:
 		set_push_state("server_error")
 	push_busy=false
 
+func push_click_safe() -> bool:
+	var scene=get_tree().current_scene
+	if not is_instance_valid(scene): return false
+	match scene.scene_file_path:
+		"res://Home.tscn": return not scene.inbox_busy
+		"res://OnlineHub.tscn": return not scene.busy
+		"res://Main.tscn": return scene.can_switch_next()
+	return false
+
+func route_push_click() -> void:
+	if push_click_busy or push_paused or not Preferences.enabled("notifications") or not push_click_safe(): return
+	if Time.get_ticks_msec()<push_click_retry_at: return
+	var bridge=push_bridge()
+	var context=google_context() if bridge!=null else null
+	if context==null: return
+	var raw: String=str(bridge.peekClick(context))
+	if raw.is_empty(): push_click_resolved={}; return
+	var click: Variant=JSON.parse_string(raw)
+	if not click is Dictionary: return
+	var id: String=str(click.get("id","")); var binding: String=str(click.get("binding",""))
+	if not id.is_valid_int() or int(id)<=0 or binding.is_empty(): return
+	if not has_saved_session() and account_scope().is_empty():
+		bridge.acknowledgeClick(context,id,binding); return
+	push_click_busy=true
+	var session: Dictionary=await resume_session()
+	var scope: String=account_scope()
+	if not session.ok or scope.is_empty() or push_paused:
+		push_click_busy=false; push_click_retry_at=Time.get_ticks_msec()+5000; return
+	if push_click_resolved.get("raw","")!=raw or push_click_resolved.get("scope","")!=scope:
+		var r: Dictionary=await adapter.call_rpc("kroziq_open_push",{"notification_id":int(id),"device_binding":binding})
+		if not r.ok or scope!=account_scope() or push_paused:
+			push_click_busy=false; push_click_retry_at=Time.get_ticks_msec()+5000; return
+		var entry: Dictionary=r.data if r.data is Dictionary else {}
+		push_click_resolved={"raw":raw,"scope":scope,"destination":PushRoute.destination(entry) if bool(entry.get("found",false)) else {}}
+		if inbox_scope==scope and bool(entry.get("found",false)):
+			inbox=inbox_after_read(inbox,int(id),0,int(entry.get("changed",0)))
+	if str(bridge.peekClick(context))!=raw or scope!=account_scope() or push_paused:
+		push_click_busy=false; push_click_resolved={}; return
+	if not push_click_safe():
+		push_click_busy=false; return
+	var destination: Dictionary=push_click_resolved.destination
+	bridge.acknowledgeClick(context,id,binding); bridge.dismiss(context,id,"0")
+	push_click_resolved={}; push_click_busy=false
+	if destination.is_empty(): return
+	var scene=get_tree().current_scene
+	if scene.scene_file_path=="res://Main.tscn":
+		scene.remember_current(); scene._save_match()
+	match str(destination.screen):
+		"match":
+			open_match_id=str(destination.id); open_match_code=str(destination.code)
+			open_random_mode=false
+			get_tree().change_scene_to_file("res://Main.tscn")
+		"hub":
+			hub_tab=int(destination.tab)
+			get_tree().change_scene_to_file("res://OnlineHub.tscn")
+		"home": get_tree().change_scene_to_file("res://Home.tscn")
+
 func _notification(what: int) -> void:
-	if what==NOTIFICATION_APPLICATION_RESUMED: sync_push.call_deferred()
+	if what==NOTIFICATION_APPLICATION_RESUMED:
+		sync_push.call_deferred(); route_push_click.call_deferred()
 
 func rewards() -> Dictionary:
 	return await adapter.call_rpc("kroziq_rewards",{})
