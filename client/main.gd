@@ -242,9 +242,6 @@ func _sign_in(allow_guest: bool=true) -> void:
 		online_shop_button.disabled=account_snapshot.is_empty()
 		refresh_field_selector()
 		if not match_id.is_empty(): await _poll()
-		if Network.open_shop_requested:
-			Network.open_shop_requested=false
-			open_online_shop(false)
 
 func _create() -> void:
 	if busy: return
@@ -734,8 +731,12 @@ func use_online_booster(id: String,target: String) -> void:
 
 func open_online_shop(in_match: bool=false) -> void:
 	if busy or not connected or account_snapshot.is_empty() or is_instance_valid(shop_overlay): return
-	if in_match and not can_play_turn(): return
-	shop_match_only=in_match
+	if not in_match:
+		remember_current(); _save_match()
+		Network.online_shop_tab=0; Network.online_shop_return="res://Main.tscn"
+		get_tree().change_scene_to_file("res://OnlineShop.tscn"); return
+	if not can_play_turn(): return
+	shop_match_only=true
 	var dialog: Dictionary=Style.popup(self,450)
 	shop_overlay=dialog.overlay
 	shop_content=dialog.content

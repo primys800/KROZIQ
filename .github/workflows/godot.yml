@@ -32,6 +32,12 @@ jobs:
           engine=/tmp/godot/Godot_v4.4.1-stable_linux.x86_64
           "$engine" --headless --path client --script res://tests/push_status_test.gd 2>&1 | tee /tmp/push-status.log
           ! grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/push-status.log
+      - name: Dedicated online shop test
+        run: |
+          set -o pipefail
+          engine=/tmp/godot/Godot_v4.4.1-stable_linux.x86_64
+          "$engine" --headless --path client --script res://tests/online_shop_test.gd 2>&1 | tee /tmp/online-shop.log
+          ! grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/online-shop.log
       - name: Public server configuration test
         run: |
           set -o pipefail

@@ -9,7 +9,8 @@ var online_identity: Dictionary={}
 var online_scope: String=""
 var online_photo: Texture2D
 var online_photo_url: String=""
-var open_shop_requested: bool=false
+var online_shop_tab: int=0
+var online_shop_return: String="res://Home.tscn"
 
 func _ready() -> void:
 	add_child(adapter)
@@ -101,7 +102,7 @@ func sign_out() -> Dictionary:
 	push_paused=false
 	if r.ok:
 		clear_online_profile()
-		open_shop_requested=false
+		online_shop_tab=0; online_shop_return="res://Home.tscn"
 		inbox={}; inbox_scope=""; open_match_id=""; open_match_code=""
 	return r
 func has_saved_session() -> bool:

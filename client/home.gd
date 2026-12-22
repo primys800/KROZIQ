@@ -246,10 +246,10 @@ func start_bot(level: int) -> void:
 func open_online() -> void:
 	get_tree().change_scene_to_file("res://Main.tscn")
 
-func open_shop() -> void:
-	if not Network.has_saved_session(): open_hub(0); return
-	Network.open_shop_requested=true
-	open_online()
+func open_shop(index: int=0) -> void:
+	Network.online_shop_tab=index
+	Network.online_shop_return="res://Home.tscn"
+	get_tree().change_scene_to_file("res://OnlineShop.tscn")
 
 func open_profile() -> void:
 	open_hub(0)
@@ -487,7 +487,7 @@ func refresh_field_label() -> void:
 	if is_instance_valid(field_label): field_label.text=Network.profile_field_status(Network.profile_snapshot().get("account",{}))
 	if is_instance_valid(empty_fields_label): empty_fields_label.text=Wallet.field_status()
 func open_fields_shop() -> void:
-	open_shop()
+	open_shop(3)
 func show_empty_fields() -> void:
 	if is_instance_valid(fields_overlay): return
 	var dialog: Dictionary=Style.popup(self,410)

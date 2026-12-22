@@ -59,10 +59,9 @@ func _ready() -> void:
 	bar.custom_minimum_size.x=7
 	bar.add_theme_stylebox_override("scroll",Style.panel(Color("#d4edf7"),Color("#d4edf7"),4))
 	bar.add_theme_stylebox_override("grabber",Style.panel(Color("#6eb6cf"),Color("#6eb6cf"),4))
-	info=Style.label("Тренувальна економіка • без реальних платежів",17)
+	info=Style.label(shop_note(),17)
 	info.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; info.custom_minimum_size.y=30; stack.add_child(info)
-	var initial: int=Wallet.shop_initial_tab
-	Wallet.shop_initial_tab=0
+	var initial: int=take_initial_tab()
 	show_tab(initial)
 	field_timer=Timer.new(); field_timer.wait_time=1.0; field_timer.timeout.connect(update_fields_label); add_child(field_timer); field_timer.start()
 func show_tab(index: int,preserve_scroll: bool=false) -> void:
@@ -71,7 +70,7 @@ func show_tab(index: int,preserve_scroll: bool=false) -> void:
 	tab=index
 	for i in range(tab_buttons.size()):
 		Style.button(tab_buttons[i],Style.TEAL if i==tab else Color.WHITE,Color.WHITE if i==tab else Style.NAVY,16)
-	balance.text="%d KRO"%Wallet.coins
+	balance.text=shop_balance_text()
 	price_buttons.clear(); quantity_labels.clear(); field_offer_buttons.clear(); fields_label=null
 	for c in content.get_children(): content.remove_child(c); c.queue_free()
 	if tab==0:
@@ -83,7 +82,7 @@ func show_tab(index: int,preserve_scroll: bool=false) -> void:
 			var art_col:=VBoxContainer.new(); art_col.add_theme_constant_override("separation",0); header.add_child(art_col)
 			var icon_panel:=PanelContainer.new(); icon_panel.add_theme_stylebox_override("panel",Style.panel(Color("#d9f9f7"),Color.WHITE,18)); art_col.add_child(icon_panel)
 			icon_panel.add_child(Style.art(id,Vector2(76,70)))
-			var stock:=Style.label("×%d"%Wallet.stock[id],17,Color.WHITE)
+			var stock:=Style.label(shop_stock_text(id),17,Color.WHITE)
 			var badge:=PanelContainer.new(); badge.add_theme_stylebox_override("panel",Style.panel(Style.TEAL,Color.WHITE,12)); badge.add_child(stock); art_col.add_child(badge)
 			var labels:=VBoxContainer.new(); labels.size_flags_horizontal=Control.SIZE_EXPAND_FILL; labels.alignment=BoxContainer.ALIGNMENT_CENTER; header.add_child(labels)
 			var name_label:=Style.heading(Wallet.NAMES[id],20); name_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT; labels.add_child(name_label)
@@ -100,6 +99,7 @@ func show_tab(index: int,preserve_scroll: bool=false) -> void:
 			var plus:=Button.new(); plus.text="+"; plus.custom_minimum_size=Vector2(44,44); Style.button(plus,Style.TEAL,Color.WHITE,22); plus.pressed.connect(set_quantity.bind(id,5)); row.add_child(plus)
 			var purchase:=Button.new(); purchase.custom_minimum_size.y=50
 			Style.button(purchase,Style.ORANGE,Color.WHITE,20,18); Style.icon_button(purchase,"coin",26); purchase.pressed.connect(buy_selected.bind(id)); controls.add_child(purchase); price_buttons[id]=purchase
+			purchase.disabled=not shop_can_buy()
 			set_quantity(id,qty)
 
 		add_pack_heading()
@@ -109,16 +109,17 @@ func show_tab(index: int,preserve_scroll: bool=false) -> void:
 		add_pack_heading()
 		add_pack_cards()
 	elif tab==2:
-		var daily:=Button.new(); daily.text="Щоденний бонус +%d KRO"%Wallet.daily_reward(Time.get_date_string_from_system()); daily.custom_minimum_size.y=68
-		Style.button(daily,Style.TEAL,Color.WHITE,22); Style.icon_button(daily,"gift",42); daily.pressed.connect(claim_daily); content.add_child(daily)
-		for offer in Commerce.PRODUCTS:
+		if not is_online_shop():
+			var daily:=Button.new(); daily.text="Щоденний бонус +%d KRO"%Wallet.daily_reward(Time.get_date_string_from_system()); daily.custom_minimum_size.y=68
+			Style.button(daily,Style.TEAL,Color.WHITE,22); Style.icon_button(daily,"gift",42); daily.pressed.connect(claim_daily); content.add_child(daily)
+		for offer in shop_products():
 			var col: VBoxContainer=product_card()
 			var row:=HBoxContainer.new(); col.add_child(row)
 			row.add_child(Style.art("coin",Vector2(70,70)))
 			var detail:=VBoxContainer.new(); detail.size_flags_horizontal=Control.SIZE_EXPAND_FILL; row.add_child(detail)
 			detail.add_child(Style.label("%d KRO"%int(offer.coins),27))
 			detail.add_child(Style.label("~%d грн • недоступно"%int(offer.proposed_uah),18))
-			col.add_child(Style.label("Лише для майбутнього онлайн-магазину",16))
+			col.add_child(Style.label("Google Play Billing ще не підключено" if is_online_shop() else "Лише для майбутнього онлайн-магазину",16))
 	else:
 		add_field_offers()
 	enable_touch_scroll(scroll_content)
@@ -191,7 +192,7 @@ func add_pack_cards() -> void:
 			row.add_child(Style.heading("×%d"%n,16))
 		var purchase:=Button.new(); purchase.text="%d KRO"%Wallet.PACKS[n]; purchase.custom_minimum_size.y=49
 		Style.button(purchase,Style.ORANGE,Color.WHITE,20,18); Style.icon_button(purchase,"coin",26)
-		purchase.pressed.connect(buy_pack.bind(n)); details.add_child(purchase)
+		purchase.pressed.connect(buy_pack.bind(n)); details.add_child(purchase); purchase.disabled=not shop_can_buy()
 
 func buy(id: String,n: int) -> void:
 	if is_instance_valid(notice): return
@@ -288,7 +289,7 @@ func add_field_offers() -> void:
 	var status:=product_card()
 	status.add_child(Style.art("field",Vector2(90,90)))
 	status.add_child(Style.heading("Запас полів",26))
-	fields_label=Style.heading(Wallet.field_status(),19)
+	fields_label=Style.heading(shop_field_status(),19)
 	fields_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	status.add_child(fields_label)
 	var explanation:=Style.label("5 безкоштовних полів. Поразка −1. Відновлення +1 кожні 30 хвилин. Перемога й нічия без витрат.",17)
@@ -304,9 +305,9 @@ func add_field_offers() -> void:
 		var b:=Button.new()
 		b.text="%d KRO"%(Wallet.FIELD_PRICE if id=="field" else Wallet.FIELD_UNLIMITED_PRICE)
 		b.custom_minimum_size.y=58; Style.button(b,Style.ORANGE,Color.WHITE,23)
-		Style.icon_button(b,"coin",30); b.pressed.connect(buy_fields.bind(id)); col.add_child(b); field_offer_buttons[id]=b
+		Style.icon_button(b,"coin",30); b.pressed.connect(buy_fields.bind(id)); col.add_child(b); field_offer_buttons[id]=b; b.disabled=not shop_can_buy()
 func update_fields_label() -> void:
-	if is_instance_valid(fields_label): fields_label.text=Wallet.field_status()
+	if is_instance_valid(fields_label): fields_label.text=shop_field_status()
 func buy_fields(id: String) -> void:
 	if is_instance_valid(notice): return
 	var cost: int=Wallet.FIELD_PRICE if id=="field" else Wallet.FIELD_UNLIMITED_PRICE
@@ -316,3 +317,24 @@ func buy_fields(id: String) -> void:
 		Preferences.play_effect("correct"); Preferences.pulse(40)
 		show_notice("Покупка вдала!",("+1 поле" if id=="field" else "Безкінечні поля активовано на 6 годин")+"\n"+Wallet.field_status()+"\nЗалишок: %d KRO"%Wallet.coins,true,false,id)
 	else: show_notice("Покупка не збережена","Монети не списано.",false)
+
+# Presentation hooks: the standalone online store uses this same layout but
+# never reads or writes the training wallet's account balances or inventory.
+func is_online_shop() -> bool:
+	return false
+func take_initial_tab() -> int:
+	var initial: int=Wallet.shop_initial_tab
+	Wallet.shop_initial_tab=0
+	return initial
+func shop_note() -> String:
+	return "Тренувальна економіка • без реальних платежів"
+func shop_balance_text() -> String:
+	return "%d KRO"%Wallet.coins
+func shop_stock_text(id: String) -> String:
+	return "×%d"%Wallet.stock[id]
+func shop_field_status() -> String:
+	return Wallet.field_status()
+func shop_products() -> Array:
+	return Commerce.PRODUCTS
+func shop_can_buy() -> bool:
+	return true
