@@ -122,15 +122,9 @@ jobs:
           grep -F "android.permission.POST_NOTIFICATIONS" /tmp/kroziq-manifest.txt
           grep -F "com.kroziq.game" /tmp/kroziq-manifest.txt
           "$ANDROID_HOME/build-tools/34.0.0/aapt" dump badging build/KROZIQ-debug.apk | sed -n '1,12p'
-      - uses: actions/upload-artifact@v4
-        with:
-          name: KROZIQ-debug-APK
-          path: build/KROZIQ-debug.apk
-          if-no-files-found: error
-          retention-days: 7
-      - name: Publish direct APK in private test prerelease
+      # Publish directly; do not duplicate APKs in metered Actions storage.
+      - name: Publish direct APK in test prerelease
         if: github.ref == 'refs/heads/main'
-        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
@@ -141,7 +135,11 @@ jobs:
           apk="build/KROZIQ-$version.apk"
           cp build/KROZIQ-debug.apk "$apk"
           tag="test-v$version-${GITHUB_RUN_ID}"
-          gh release create "$tag" "$apk" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "KROZIQ $version — Android test" --notes "Private debug APK for device testing. Not a production release."
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$tag" "$apk" --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$tag" "$apk" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "KROZIQ $version — Android test" --notes "Public debug APK for device testing. Not a production release."
+          fi
           echo "Direct APK: https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/KROZIQ-$version.apk"
       - name: Remove temporary signing key
         if: always()
