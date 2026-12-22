@@ -1,6 +1,6 @@
 begin;
 do $$
-declare p kroziq_private.puzzles; prev text; n int; w jsonb; answer text; clue jsonb; i int; r jsonb; mid uuid; u uuid:='00000000-0000-4000-8000-000000000022';
+declare p kroziq_private.puzzles; prev text; n int; w jsonb; word_answer text; slot_clue jsonb; i int; r jsonb; mid uuid; u uuid:='00000000-0000-4000-8000-000000000022';
 begin
  insert into auth.users(id) values(u);
  for k in 1..8 loop
@@ -9,10 +9,10 @@ begin
    if exists(select 1 from kroziq_private.puzzles q where q.id<>p.id and q.solution=p.solution) then raise exception 'duplicate answer grid'; end if;
    if exists(select 1 from jsonb_array_elements(p.clues) x where p.solution?(x->>'cell')) then raise exception 'clue overlaps letter'; end if;
    for i in 0..jsonb_array_length(p.words)-1 loop
-     w:=p.words->i; clue:=p.clues->i;
-     select string_agg(p.solution->>x.cell,'' order by x.ord) into answer from jsonb_array_elements_text(w) with ordinality x(cell,ord);
-     if char_length(answer)<>jsonb_array_length(w) or not exists(select 1 from kroziq_private.online_vocabulary v where v.answer=answer and v.clue_text=coalesce(clue->>'text','') and v.image=coalesce(clue->>'image',''))
-       and not exists(select 1 from kroziq_private.puzzles q cross join lateral jsonb_array_elements(q.words) with ordinality qw(cells,ord) where q.id ~ '^uk14_[0-9]{3}$' and q.clues->(qw.ord::int-1)=clue and (select string_agg(q.solution->>x.cell,'' order by x.ord) from jsonb_array_elements_text(qw.cells) with ordinality x(cell,ord))=answer) then raise exception 'wrong word/clue pairing'; end if;
+     w:=p.words->i; slot_clue:=p.clues->i;
+     select string_agg(p.solution->>x.cell,'' order by x.ord) into word_answer from jsonb_array_elements_text(w) with ordinality x(cell,ord);
+     if char_length(word_answer)<>jsonb_array_length(w) or not exists(select 1 from kroziq_private.online_vocabulary v where v.answer=word_answer and v.clue_text=coalesce(slot_clue->>'text','') and v.image=coalesce(slot_clue->>'image',''))
+       and not exists(select 1 from kroziq_private.puzzles q cross join lateral jsonb_array_elements(q.words) with ordinality qw(cells,ord) where q.id ~ '^uk14_[0-9]{3}$' and q.clues->(qw.ord::int-1)=slot_clue and (select string_agg(q.solution->>x.cell,'' order by x.ord) from jsonb_array_elements_text(qw.cells) with ordinality x(cell,ord))=word_answer) then raise exception 'wrong word/clue pairing'; end if;
    end loop;
    if (select count(distinct x.answer) from (select (select string_agg(p.solution->>c.cell,'' order by c.ord) from jsonb_array_elements_text(wd.cells) with ordinality c(cell,ord)) answer from jsonb_array_elements(p.words) wd(cells)) x)<>jsonb_array_length(p.words) then raise exception 'duplicate words'; end if;
  end loop;
