@@ -665,7 +665,7 @@ func render_home_matches(rows: Array) -> void:
 	for c in home_list.get_children(): home_list.remove_child(c); c.queue_free()
 	home_feed_buttons.clear(); home_clocks.clear(); home_pictures.clear()
 	var grouped: Dictionary=Feed.groups(rows)
-	for key in ["mine","search","waiting"]:
+	for key in ["search","mine","waiting"]:
 		var entries: Array=grouped[key]
 		if entries.is_empty(): continue
 		var title: String={"mine":"ТВІЙ ХІД","search":"ШУКАЄМО СУПЕРНИКА","waiting":"ЧЕКАЄМО НА СУПЕРНИКА"}[key]
