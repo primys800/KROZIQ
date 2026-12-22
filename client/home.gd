@@ -24,6 +24,7 @@ var active_generation: int=0
 func _ready() -> void:
 	root_stack=Style.layout(self,true); stack=root_stack; show_home()
 	first_run.call_deferred()
+	Network.push_status_changed.connect(refresh_push_status)
 	field_timer=Timer.new(); field_timer.wait_time=1.0; field_timer.timeout.connect(refresh_field_label); add_child(field_timer); field_timer.start()
 	inbox_timer=Timer.new(); inbox_timer.wait_time=20; inbox_timer.timeout.connect(refresh_home_inbox); add_child(inbox_timer); inbox_timer.start()
 	if Network.has_saved_session(): refresh_home_inbox.call_deferred()
@@ -185,7 +186,11 @@ func show_settings() -> void:
 		setting_switches[id]=toggle
 		toggle.toggled.connect(change_preference.bind(id,toggle))
 		var line:=HSeparator.new(); line.modulate=Color("#b5d6e8"); col.add_child(line)
-	setting_status=Style.label("Онлайн-події та push-сповіщення. Дозвольте сповіщення в Android для доставки поза грою.",16); setting_status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; col.add_child(setting_status)
+	setting_status=Style.label(Network.push_status_text(),16); setting_status.name="PushStatus"; setting_status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; col.add_child(setting_status)
+	var check_push:=Button.new(); check_push.text="Перевірити підключення"; check_push.custom_minimum_size.y=48
+	Style.button(check_push,Style.TEAL,Color.WHITE,18); col.add_child(check_push)
+	check_push.pressed.connect(check_push_connection)
+	Network.sync_push.call_deferred()
 	var language:=card()
 	var lang:=HBoxContainer.new(); language.add_child(lang)
 	lang.add_child(Style.art("globe",Vector2(44,44)))
@@ -208,7 +213,16 @@ func change_preference(value: bool,id: String,toggle: CheckButton) -> void:
 		return
 	if id=="sound" and value: Preferences.play_effect("tap")
 	if id=="vibration" and value: Preferences.pulse()
-	if is_instance_valid(setting_status): setting_status.text="Налаштування збережено. Перевірте дозвіл на сповіщення в Android."
+	refresh_push_status()
+
+func refresh_push_status() -> void:
+	if is_instance_valid(setting_status): setting_status.text=Network.push_status_text()
+
+func check_push_connection() -> void:
+	if not Preferences.enabled("notifications"):
+		refresh_push_status(); return
+	await Network.sync_push()
+	refresh_push_status()
 func show_rules() -> void:
 	clear()
 	action("←  Налаштування",Color.WHITE,show_settings,50)

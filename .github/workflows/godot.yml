@@ -26,6 +26,12 @@ jobs:
           ! grep -E 'SCRIPT ERROR|Parse Error|Failed to load script|^ERROR:' /tmp/import.log
           "$engine" --headless --path client --quit-after 60 2>&1 | tee /tmp/run.log
           ! grep -E 'SCRIPT ERROR|Parse Error|Failed to load script|^ERROR:' /tmp/run.log
+      - name: Push registration status test
+        run: |
+          set -o pipefail
+          engine=/tmp/godot/Godot_v4.4.1-stable_linux.x86_64
+          "$engine" --headless --path client --script res://tests/push_status_test.gd 2>&1 | tee /tmp/push-status.log
+          ! grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/push-status.log
       - name: Public server configuration test
         run: |
           set -o pipefail

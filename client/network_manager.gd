@@ -2,6 +2,8 @@ extends Node
 # This is the provider-neutral interface used by the scene. Swap the adapter here.
 var adapter = preload("res://supabase_adapter.gd").new()
 const Identity=preload("res://auth_identity.gd")
+const PushStatus=preload("res://push_status.gd")
+signal push_status_changed
 var online_account: Dictionary={}
 var online_identity: Dictionary={}
 var online_scope: String=""
@@ -224,14 +226,17 @@ func current_auth_user() -> Dictionary:
 	return await adapter.current_user()
 
 func clear_online_profile() -> void:
+	if not online_scope.is_empty() and online_scope!=account_scope(): deactivate_push()
 	online_account={}; online_identity={}; online_scope=""; online_photo=null; online_photo_url=""
 
 func remember_online_account(data: Dictionary) -> void:
 	var scope: String=account_scope()
 	if scope.is_empty(): return
 	if online_scope!=scope:
+		if not online_scope.is_empty(): deactivate_push()
 		clear_online_profile()
 		online_scope=scope
+		sync_push.call_deferred()
 	online_account=data.duplicate(true)
 
 func profile_snapshot() -> Dictionary:
@@ -334,54 +339,101 @@ var push_busy: bool=false
 var push_paused: bool=false
 var push_last: String=""
 var push_last_at: float=0.0
+var push_removed_scope: String=""
+var push_state: String="idle"
+
+func set_push_state(value: String) -> void:
+	if push_state==value: return
+	push_state=value
+	push_status_changed.emit()
+
+func push_status_text() -> String:
+	return PushStatus.describe(Preferences.enabled("notifications"),google_available(),push_state)
+
 func push_bridge():
 	if not google_available(): return null
 	return Engine.get_singleton("JavaClassWrapper").wrap("com.godot.game.KroziqPush")
+
 func deactivate_push() -> void:
 	var bridge=push_bridge()
 	var context=google_context() if bridge!=null else null
 	if context!=null: bridge.deactivate(context)
 	push_last=""; push_last_at=0
+	set_push_state("idle")
+
 func push_preferences_changed(enabled: bool) -> void:
+	push_removed_scope=""
 	var bridge=push_bridge()
-	if bridge==null: return
+	if bridge==null:
+		push_status_changed.emit()
+		return
 	if enabled:
 		var runtime=Engine.get_singleton("AndroidRuntime")
 		if runtime!=null: bridge.ask(runtime.getActivity())
 	else: deactivate_push()
+	push_status_changed.emit()
 	sync_push.call_deferred()
-func unregister_push() -> void:
+
+func unregister_push() -> bool:
 	var bridge=push_bridge()
 	var context=google_context() if bridge!=null else null
-	if context==null or adapter.token.is_empty(): return
+	if context==null: return false
 	var d: Variant=JSON.parse_string(str(bridge.registration(context)))
-	if d is Dictionary and not str(d.get("installation","")).is_empty():
-		await adapter.call_rpc("kroziq_unregister_push",{"installation":d.installation,"proof":d.proof})
+	if not d is Dictionary: return false
+	if str(d.get("installation","")).is_empty(): return true
+	if adapter.token.is_empty(): return false
+	var r: Dictionary=await adapter.call_rpc("kroziq_unregister_push",{"installation":d.installation,"proof":d.proof})
+	return bool(r.get("ok",false))
+
 func sync_push() -> void:
 	if push_busy or push_paused: return
 	var bridge=push_bridge()
 	var context=google_context() if bridge!=null else null
-	if context==null: return
-	if not Preferences.enabled("notifications") or not bool(bridge.allowed(context)):
-		var previously_registered: bool=not push_last.is_empty()
-		deactivate_push()
-		if previously_registered:
-			push_busy=true
-			await unregister_push()
-			push_busy=false
+	if context==null:
+		set_push_state("unavailable")
 		return
 	var scope: String=account_scope()
-	if scope.is_empty() or scope!=online_scope: return
+	var enabled: bool=Preferences.enabled("notifications")
+	var allowed: bool=bool(bridge.allowed(context))
+	if not enabled or not allowed:
+		deactivate_push()
+		set_push_state("disabled" if not enabled else "permission")
+		# Do not rely on the volatile last-registration cache: disabling on a
+		# fresh launch must also unregister an installation saved on the server.
+		if not scope.is_empty() and push_removed_scope!=scope:
+			push_busy=true
+			if await unregister_push():
+				if scope==account_scope(): push_removed_scope=scope
+			push_busy=false
+		return
+	if scope.is_empty() or scope!=online_scope:
+		set_push_state("account")
+		return
+	push_removed_scope=""
 	bridge.prepare(context)
 	var d: Variant=JSON.parse_string(str(bridge.registration(context)))
-	if not d is Dictionary or str(d.get("fcm_token","")).is_empty(): return
+	if not d is Dictionary or str(d.get("fcm_token","")).is_empty():
+		set_push_state("token_error" if bool(bridge.tokenError(context)) else "token")
+		return
 	var signature: String=(scope+"|"+str(d.fcm_token)).sha256_text()
-	if push_last==signature and Time.get_unix_time_from_system()-push_last_at<600: return
+	if push_last==signature and bool(bridge.isBound(context)) and Time.get_unix_time_from_system()-push_last_at<600:
+		set_push_state("registered")
+		return
 	push_busy=true
+	set_push_state("registering")
 	var r: Dictionary=await adapter.call_rpc("kroziq_register_push",d)
-	if r.ok and r.data is Dictionary and account_scope()==scope and Preferences.enabled("notifications") and not push_paused:
+	if r.ok and r.data is Dictionary and account_scope()==scope and Preferences.enabled("notifications") and not push_paused and bool(bridge.allowed(context)):
 		if bool(bridge.activate(context,str(d.fcm_token),str(r.data.get("binding","")))):
 			push_last=signature; push_last_at=Time.get_unix_time_from_system()
-	elif r.ok:
-		await unregister_push()
+			set_push_state("registered")
+		else:
+			set_push_state("token")
+	elif r.ok and account_scope()==scope:
+		deactivate_push()
+		if await unregister_push(): push_removed_scope=scope
+	elif not r.ok:
+		set_push_state("server_error")
 	push_busy=false
+
+func _notification(what: int) -> void:
+	if what==NOTIFICATION_APPLICATION_RESUMED: sync_push.call_deferred()

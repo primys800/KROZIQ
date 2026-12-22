@@ -18,6 +18,7 @@ import org.json.JSONObject;
 public final class KroziqPush {
     private static final String CHANNEL = "kroziq_matches";
     private static boolean fetching = false;
+    private static boolean tokenFailed = false;
     private static SharedPreferences prefs(Context c) { return c.getSharedPreferences("kroziq_push", Context.MODE_PRIVATE); }
     private static NotificationManager manager(Context c) { return (NotificationManager)c.getSystemService(Context.NOTIFICATION_SERVICE); }
     private static boolean permitted(Context c) {
@@ -32,7 +33,7 @@ public final class KroziqPush {
         if (Build.VERSION.SDK_INT >= 26) manager(c).createNotificationChannel(new NotificationChannel(CHANNEL,"Ігрові сповіщення",NotificationManager.IMPORTANCE_DEFAULT));
     }
     public static synchronized void prepare(Context c) {
-        if (!permitted(c)) { deactivate(c); return; }
+        if (!allowed(c)) { deactivate(c); return; }
         SharedPreferences p=prefs(c);
         if (!p.contains("installation")) {
             byte[] bytes=new byte[32]; new SecureRandom().nextBytes(bytes);
@@ -47,10 +48,11 @@ public final class KroziqPush {
             FirebaseMessaging.getInstance().getToken().addOnCompleteListener(task -> {
                 synchronized(KroziqPush.class) {
                     fetching=false;
-                    if(task.isSuccessful() && task.getResult()!=null) tokenChanged(c,task.getResult());
+                    tokenFailed = !task.isSuccessful() || task.getResult()==null;
+                    if(!tokenFailed) tokenChanged(c,task.getResult());
                 }
             });
-        } catch (RuntimeException e) { fetching=false; }
+        } catch (RuntimeException e) { fetching=false; tokenFailed=true; }
     }
     public static synchronized void tokenChanged(Context c,String token) {
         SharedPreferences p=prefs(c);
@@ -63,17 +65,29 @@ public final class KroziqPush {
     }
     public static synchronized boolean activate(Context c,String token,String binding) {
         SharedPreferences p=prefs(c);
-        if(!permitted(c) || !token.equals(p.getString("token","")) || !binding.matches("[a-fA-F0-9-]{36}")) return false;
+        if(!allowed(c) || !token.equals(p.getString("token","")) || !binding.matches("[a-fA-F0-9-]{36}")) return false;
         return p.edit().putString("binding",binding).commit();
     }
     public static synchronized void deactivate(Context c) {
         prefs(c).edit().remove("binding").commit();
         manager(c).cancelAll();
     }
-    public static boolean allowed(Context c) { return permitted(c); }
+    public static boolean allowed(Context c) {
+        if(!permitted(c)) return false;
+        if(Build.VERSION.SDK_INT >= 26) {
+            NotificationChannel ch=manager(c).getNotificationChannel(CHANNEL);
+            if(ch!=null && ch.getImportance()==NotificationManager.IMPORTANCE_NONE) return false;
+        }
+        return true;
+    }
+    public static synchronized boolean isBound(Context c) {
+        return allowed(c) && !prefs(c).getString("binding","").isEmpty()
+            && !prefs(c).getString("token","").isEmpty();
+    }
+    public static synchronized boolean tokenError(Context c) { return tokenFailed; }
     public static synchronized void deliver(Context c,java.util.Map<String,String> data) {
         String bound=prefs(c).getString("binding","");
-        if(bound.isEmpty() || !bound.equals(data.get("binding")) || !permitted(c)) return;
+        if(bound.isEmpty() || !bound.equals(data.get("binding")) || !allowed(c)) return;
         String id=data.get("notification_id");
         if(id==null || !id.matches("[0-9]{1,19}")) return;
         String text;
