@@ -19,6 +19,10 @@ public final class KroziqAds {
     private static final String REWARD_UNIT="ca-app-pub-5571607488818557/2020916149";
     private static final boolean TEST_DEVICES_ONLY=true;
     private static volatile String status="idle";
+    private static volatile String detail="";
+    public static String detail() { return detail; }
+    private static void failure(String state,String message) { detail=message==null?"":message; status=state; android.util.Log.w("KROZIQAds",state+": "+detail); }
+    private static String adError(AdError e) { return e.getDomain()+" / "+e.getCode()+": "+e.getMessage(); }
     private static volatile boolean earned;
     public static String status() { return status; }
     private static boolean busy() {
@@ -33,38 +37,42 @@ public final class KroziqAds {
     }
     private static boolean show(Activity activity,String session) {
         if(activity==null || activity.isFinishing() || busy()) return false;
-        status="consent"; earned=false;
+        detail=""; status="consent"; earned=false;
         activity.runOnUiThread(() -> {
             try {
                 ConsentInformation info=UserMessagingPlatform.getConsentInformation(activity);
                 info.requestConsentInfoUpdate(activity,new ConsentRequestParameters.Builder().build(),
                     () -> UserMessagingPlatform.loadAndShowConsentFormIfRequired(activity,error -> {
-                        if(error!=null || !info.canRequestAds()) { status="consent_error"; return; }
+                        if(!info.canRequestAds()) { failure("consent_error",error==null?"Consent not granted":error.getErrorCode()+": "+error.getMessage()); return; }
                         initializeAndLoad(activity,session);
-                    }),error -> { status="consent_error"; });
-            } catch(RuntimeException e) { status="error"; }
+                    }),error -> {
+                        if(info.canRequestAds()) initializeAndLoad(activity,session);
+                        else failure("consent_error",error.getErrorCode()+": "+error.getMessage());
+                    });
+            } catch(RuntimeException e) { failure("error",e.getClass().getSimpleName()); }
         });
         return true;
     }
     private static void initializeAndLoad(Activity activity,String session) {
         status="loading";
         MobileAds.initialize(activity,init -> activity.runOnUiThread(() -> {
-            if(activity.isFinishing()) { status="error"; return; }
+            if(activity.isFinishing()) { failure("error","Activity finishing"); return; }
             AdRequest request=new AdRequest.Builder().build();
             if(!session.isEmpty() && TEST_DEVICES_ONLY && !request.isTestDevice(activity)) {
-                status="not_test_device"; return;
+                failure("not_test_device","SDK isTestDevice=false; real ad request blocked"); return;
             }
             RewardedAd.load(activity,session.isEmpty()?TEST_UNIT:REWARD_UNIT,request,new RewardedAdLoadCallback() {
-                @Override public void onAdFailedToLoad(LoadAdError e) { status="load_error"; }
+                @Override public void onAdFailedToLoad(LoadAdError e) { failure("load_error",adError(e)); }
                 @Override public void onAdLoaded(RewardedAd ad) {
-                    if(activity.isFinishing()) { status="error"; return; }
+                    if(activity.isFinishing()) { failure("error","Activity finishing"); return; }
                     if(!session.isEmpty()) ad.setServerSideVerificationOptions(new ServerSideVerificationOptions.Builder().setCustomData(session).build());
                     ad.setFullScreenContentCallback(new FullScreenContentCallback() {
-                        @Override public void onAdFailedToShowFullScreenContent(AdError e) { status="show_error"; }
+                        @Override public void onAdFailedToShowFullScreenContent(AdError e) { failure("show_error",adError(e)); }
                         @Override public void onAdDismissedFullScreenContent() { status=earned?(session.isEmpty()?"test_completed":"awaiting_server"):"cancelled"; }
                     });
                     status="showing";
-                    ad.show(activity,reward -> { earned=true; });
+                    try { ad.show(activity,reward -> { earned=true; }); }
+                    catch(RuntimeException e) { failure("show_error",e.getClass().getSimpleName()); }
                 }
             });
         }));

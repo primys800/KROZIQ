@@ -11,6 +11,7 @@ var pending: Dictionary={}
 const AD_PENDING_PATH="user://online_ad_pending.cfg"
 var ad_pending: Dictionary={}
 var ad_buttons: Dictionary={}
+const AD_BLUE=Color("#1759C7")
 var status_text: String="Підключення до онлайн-магазину…"
 var back_scene: String="res://Home.tscn"
 
@@ -189,7 +190,7 @@ func add_ad_offer(col: VBoxContainer,id: String) -> void:
 	var b:=Button.new(); b.name="RewardAd_"+id
 	b.text="▶ Реклама • +1" if live else "▶ Тест реклами • без нагороди"
 	b.custom_minimum_size.y=50
-	Style.button(b,Style.TEAL,Color.WHITE,16); col.add_child(b)
+	Style.button(b,AD_BLUE,Color.WHITE,18); col.add_child(b)
 	b.disabled=not shop_can_buy() or not ad_pending.is_empty()
 	b.pressed.connect(show_reward_ad.bind(id)); ad_buttons[id]=b
 
@@ -202,8 +203,37 @@ func add_ad_status_card() -> void:
 	if not ad_pending.is_empty():
 		var check:=Button.new(); check.text="Перевірити винагороду"; check.custom_minimum_size.y=50
 		Style.button(check,Style.TEAL,Color.WHITE,18); col.add_child(check); check.pressed.connect(check_ad_reward)
+	var demo:=Button.new(); demo.name="AdDiagnostics"; demo.text="Перевірити тестову рекламу (без нагороди)"; demo.custom_minimum_size.y=52
+	Style.button(demo,AD_BLUE,Color.WHITE,16); col.add_child(demo); demo.pressed.connect(run_demo_ad)
 	var privacy:=Button.new(); privacy.text="Налаштування приватності"; privacy.custom_minimum_size.y=46
 	Style.button(privacy,Color.WHITE,Style.NAVY,16); col.add_child(privacy); privacy.pressed.connect(ad_privacy)
+
+# Google sample unit is always safe to request and never creates a reward session.
+func run_demo_ad() -> void:
+	if busy or is_instance_valid(notice): return
+	var bridge=test_ad_bridge()
+	if bridge==null: return
+	busy=true; info.text="Завантаження тестової реклами…"
+	if not bool(bridge.showTest(Engine.get_singleton("AndroidRuntime").getActivity())):
+		busy=false; status_text="Тестова реклама недоступна."; show_tab(tab,true); return
+	while is_inside_tree() and str(bridge.status()) in ["consent","loading","showing"]:
+		await get_tree().create_timer(0.5).timeout
+	if not is_inside_tree(): return
+	var state: String=str(bridge.status())
+	var detail: String=str(bridge.detail())
+	busy=false
+	status_text="Тестову рекламу показано. Без нагороди." if state=="test_completed" else ad_error_title(state)
+	show_tab(tab,true)
+	if state!="test_completed" and state!="cancelled": show_notice(status_text,detail if not detail.is_empty() else state,false)
+
+func ad_error_title(state: String) -> String:
+	match state:
+		"not_test_device": return "SDK не розпізнав тестовий пристрій."
+		"load_error": return "Рекламу не завантажено."
+		"show_error": return "Помилка показу реклами."
+		"consent_error": return "Не отримано рекламну згоду."
+		"cancelled": return "Рекламу закрито до завершення."
+		_: return "Помилка рекламного SDK."
 
 func ad_privacy() -> void:
 	var bridge=test_ad_bridge()
@@ -292,9 +322,10 @@ func show_reward_ad(id: String) -> void:
 		await get_tree().create_timer(0.5).timeout
 	if not is_inside_tree(): return
 	var native_state: String=str(bridge.status())
+	var native_detail: String=str(bridge.detail())
 	if scope!=Network.account_scope(): busy=false; return
 	if not live:
-		status_text="Тестовий перегляд завершено. Нагороду не нараховано." if native_state=="test_completed" else "Тестовий перегляд не завершено."
+		status_text="Тестовий перегляд завершено. Нагороду не нараховано." if native_state=="test_completed" else ad_error_title(native_state)
 	elif native_state=="awaiting_server":
 		info.text="Google підтверджує винагороду…"
 		var state: String="pending"
@@ -308,8 +339,12 @@ func show_reward_ad(id: String) -> void:
 	else:
 		await cancel_unshown_ad()
 		if not is_inside_tree(): return
-		status_text="Додайте телефон до тестових пристроїв AdMob." if native_state=="not_test_device" else "Перегляд не завершено."
+		status_text=ad_error_title(native_state)
 	busy=false; show_tab(tab,true)
+	if native_state in ["not_test_device","load_error","show_error","consent_error","error"]:
+		var explanation: String=native_detail if not native_detail.is_empty() else native_state
+		if native_state=="not_test_device": explanation+="\nПеревірте окрему тестову рекламу вгорі магазину. Реальний показ заблоковано для безпеки."
+		show_notice(status_text,explanation.substr(0,400),false)
 
 func go_home() -> void:
 	if busy: return
