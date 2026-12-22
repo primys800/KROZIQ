@@ -79,6 +79,12 @@ jobs:
           engine=/tmp/godot/Godot_v4.4.1-stable_linux.x86_64
           "$engine" --headless --path client --script res://tests/home_feed_test.gd 2>&1 | tee /tmp/home-feed.log
           ! grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/home-feed.log
+      - name: Direct next match and pending turns test
+        run: |
+          set -o pipefail
+          engine=/tmp/godot/Godot_v4.4.1-stable_linux.x86_64
+          "$engine" --headless --path client --script res://tests/next_match_test.gd 2>&1 | tee /tmp/next-match.log
+          ! grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/next-match.log
       - name: Match list and clue readability test
         run: |
           set -o pipefail

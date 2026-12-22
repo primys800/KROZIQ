@@ -17,6 +17,10 @@ var grid: GridContainer
 var tray: HBoxContainer
 var title_line: Label
 var confirm: Button
+var next_match_button: Button
+var next_match_badge: Label
+var next_match_title: Label
+var next_match_loading: bool=false
 var match_id := ""
 var room_code := ""
 var snapshot: Dictionary = {}
@@ -168,6 +172,17 @@ func _ready() -> void:
 	var undo:=add_button("↶",_clear,actions); undo.custom_minimum_size.x=54
 	confirm=add_button("✓ Хід",confirm_turn_action,actions,Style.ORANGE); confirm.size_flags_horizontal=Control.SIZE_EXPAND_FILL; confirm.disabled=true
 	surrender_button=add_button("⚑",confirm_surrender,actions); surrender_button.custom_minimum_size.x=54; surrender_button.tooltip_text="Здатися"
+	next_match_button=Button.new(); next_match_button.name="NextMatch"; next_match_button.custom_minimum_size=Vector2(126,54)
+	Style.button(next_match_button,Color("#e0f8ef"),Style.NAVY,16,18); actions.add_child(next_match_button)
+	next_match_button.pressed.connect(open_next_match)
+	var inside:=MarginContainer.new(); next_match_button.add_child(inside); inside.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	for side in ["left","right","top","bottom"]: inside.add_theme_constant_override("margin_"+side,6)
+	var next_row:=HBoxContainer.new(); next_row.add_theme_constant_override("separation",4); inside.add_child(next_row)
+	next_match_title=Style.heading("Наступна\nгра ›",16); next_match_title.size_flags_horizontal=Control.SIZE_EXPAND_FILL; next_match_title.vertical_alignment=VERTICAL_ALIGNMENT_CENTER; next_row.add_child(next_match_title)
+	var badge:=PanelContainer.new(); badge.custom_minimum_size=Vector2(28,28); badge.size_flags_vertical=Control.SIZE_SHRINK_CENTER; badge.add_theme_stylebox_override("panel",Style.panel(Color("#d95443"),Color("#fff2dd"),14)); next_row.add_child(badge)
+	next_match_badge=Style.heading("0",17,Color.WHITE); badge.add_child(next_match_badge)
+	ignore_next_input(inside)
+	next_match_button.hide()
 	play_panel.hide()
 	result_panel=VBoxContainer.new(); result_panel.size_flags_vertical=Control.SIZE_EXPAND_FILL; root.add_child(result_panel); result_panel.hide()
 	timer=Timer.new(); timer.wait_time=2.5; timer.timeout.connect(_poll); add_child(timer); timer.start()
@@ -209,6 +224,7 @@ func update_lobby() -> void:
 	surrender_button.visible=status=="playing"
 	random_button.disabled=searching
 	online_shop_button.disabled=not connected or account_snapshot.is_empty()
+	refresh_next_match()
 
 func _sign_in(allow_guest: bool=true) -> void:
 	if busy: return
@@ -309,6 +325,7 @@ func refresh_field_selector() -> void:
 	var due: int=fields.due_count(match_id)
 	field_alert.text="! %d"%due if due>0 else ""
 	field_alert.tooltip_text="Інші поля, де настав ваш хід"
+	refresh_next_match()
 	if field_selector.get_popup().visible: return
 	field_selector.clear(); field_ids.clear()
 	field_selector.add_item("Вибрати поле")
@@ -372,7 +389,7 @@ func poll_other_field() -> void:
 	refresh_field_selector()
 
 func _poll() -> void:
-	if busy or not connected: return
+	if busy or next_match_loading or not connected: return
 	if Time.get_ticks_msec()-last_discovery>=15000:
 		await discover_fields(false)
 		await refresh_online_account()
@@ -385,7 +402,9 @@ func _poll() -> void:
 		if r.error=="ACCESS_DENIED": forget_field(match_id)
 		else: message.text=integrity_error(r.error); message.show()
 		return
-	var s: Dictionary=r.data
+	await apply_polled_state(r.data)
+
+func apply_polled_state(s: Dictionary) -> void:
 	var changed: bool=s.get("turn_no")!=snapshot.get("turn_no") or s.get("status")!=snapshot.get("status")
 	var start_changed: bool=(s.get("deadline")==null)!=(snapshot.get("deadline")==null)
 	if changed:
@@ -588,7 +607,7 @@ func _timestamp(value: String) -> int:
 	return Time.get_unix_time_from_datetime_string(value.substr(0,19))
 
 func _go_home() -> void:
-	if not busy and purchase_request.is_empty() and booster_request.is_empty():
+	if not busy and not next_match_loading and purchase_request.is_empty() and booster_request.is_empty():
 		remember_current(); _save_match(); get_tree().change_scene_to_file("res://Home.tscn")
 
 func show_online_clue(value: String) -> void:
@@ -612,28 +631,21 @@ func refresh_online_account() -> void:
 	if play_panel.visible and snapshot.has("tiles"): render_online_boosters(can_play_turn())
 	if is_instance_valid(shop_overlay) and is_instance_valid(shop_status): shop_status.text="Онлайн-баланс: %d KRO"%int(account_snapshot.coins)
 
-func discover_fields(select_first: bool=true) -> void:
-	if busy or not connected: return
+func discover_fields(select_first: bool=true) -> bool:
+	if busy or not connected: return false
 	busy=true
+	var scope: String=field_scope
 	var r: Dictionary=await Network.match_list()
 	busy=false
 	last_discovery=Time.get_ticks_msec()
-	if not r.ok: return
+	if not r.ok or not r.data is Array or scope.is_empty() or scope!=Network.account_scope(): return false
 	for entry in r.data:
-		var id: String=str(entry.id)
-		opponent_names[id]=str(entry.get("opponent","Суперник"))
-		if entry.get("status")=="finished": continue
-		fields.remember(id,str(entry.code))
-		# List rows contain no board or hand. Retain a full state on the same turn,
-		# otherwise clear stale drafts and let the next poll fetch a fresh board.
-		var old: Dictionary=fields.entries[id].state
-		if old.get("turn_no")==entry.get("turn_no") and old.get("status")==entry.get("status"):
-			old.merge(entry,true)
-			fields.update_state(id,old)
-		else: fields.update_state(id,entry)
+		if entry is Dictionary: opponent_names[str(entry.get("id",""))]=str(entry.get("opponent","Суперник"))
+	fields.reconcile_list(r.data,match_id)
 	if select_first and match_id.is_empty() and not fields.entries.is_empty():
 		match_id=str(fields.entries.keys()[0]); room_code=str(fields.entries[match_id].code); room.text=room_code
 	_save_match()
+	return true
 
 func find_random() -> void:
 	if busy or not connected or not retry_id.is_empty() or not booster_request.is_empty(): return
@@ -913,6 +925,8 @@ func clock_text(seconds: int) -> String:
 	return "%02d:%02d:%02d"%[int(seconds/3600.0),int(seconds/60.0)%60,seconds%60]
 
 func _process(_delta: float) -> void:
+	if is_instance_valid(next_match_button) and next_match_button.visible:
+		next_match_button.disabled=not can_switch_next()
 	if is_instance_valid(match_header) and play_panel.visible and snapshot.get("status")=="playing":
 		update_header_clock()
 
@@ -1060,3 +1074,66 @@ func load_result_photo(url: String,picture: TextureRect,fallback: Label,id: Stri
 				image.set_pixel(x,y,c)
 	picture.texture=ImageTexture.create_from_image(image)
 	fallback.hide(); picture.show()
+
+func ignore_next_input(node: Node) -> void:
+	if node is Control: node.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	for child in node.get_children(): ignore_next_input(child)
+
+func can_switch_next() -> bool:
+	return connected and not busy and not next_match_loading and retry_id.is_empty() and booster_request.is_empty() and purchase_request.is_empty() and not is_instance_valid(shop_overlay) and not is_instance_valid(surrender_overlay) and not field_scope.is_empty() and field_scope==Network.account_scope()
+
+func refresh_next_match() -> void:
+	if not is_instance_valid(next_match_button): return
+	var count: int=fields.due_count(match_id)
+	next_match_button.visible=connected and snapshot.get("status")=="playing" and (count>0 or next_match_loading)
+	next_match_badge.text=str(count)
+	next_match_title.text="Завантаження…" if next_match_loading else "Наступна\nгра ›"
+	next_match_button.tooltip_text="Інші матчі, де ваш хід: %d"%count
+	next_match_button.disabled=not can_switch_next()
+	# Keep the main action readable alongside the compact right-hand card.
+	if is_instance_valid(confirm):
+		confirm.add_theme_font_size_override("font_size",17 if next_match_button.visible else 20)
+
+func open_next_match() -> void:
+	if not can_switch_next() or snapshot.get("status")!="playing" or fields.due_count(match_id)==0: return
+	var current: String=match_id
+	var scope: String=field_scope
+	next_match_loading=true; refresh_next_match()
+	var ok: bool=await discover_fields(false)
+	if not is_inside_tree(): return
+	if not ok or scope!=Network.account_scope() or current!=match_id:
+		next_match_loading=false; refresh_next_match()
+		if current==match_id: clue_line.text="Не вдалося оновити матчі. Спробуйте ще раз."
+		return
+	# Recheck candidates on the server. Never switch into a stale opponent turn.
+	for id in fields.due_ids(current):
+		busy=true
+		var r: Dictionary=await Network.state(id)
+		busy=false
+		if not is_inside_tree(): return
+		if scope!=Network.account_scope() or current!=match_id: break
+		if not r.ok:
+			if r.get("error")=="ACCESS_DENIED": fields.entries.erase(id)
+			continue
+		if not r.data is Dictionary: continue
+		var target: Dictionary=r.data
+		fields.update_state(id,target)
+		if not fields.is_my_turn(id): continue
+		if not target.has("width") or not target.has("tiles"): continue
+		await activate_next_match(id,target)
+		next_match_loading=false; refresh_next_match()
+		return
+	next_match_loading=false; refresh_field_selector()
+	clue_line.text="Інші ходи поки недоступні. Список оновлено."
+
+func activate_next_match(id: String,state: Dictionary) -> void:
+	if id==match_id or not fields.entries.has(id): return
+	remember_current()
+	pending_hint=false; chosen=-1; retry_id=""; retry_placements=[]; retry_turn=-1
+	match_id=id; room_code=str(fields.entries[id].code); room.text=room_code
+	snapshot={}; drafts={}; board_view.reset_view()
+	clue_line.text="Натисніть на запитання"
+	_clear_children(grid); _clear_children(tray); confirm.disabled=true
+	# Same rendering path as normal polling. Does not call start_turn or submit a new move.
+	await apply_polled_state(state)
+	_save_match()
