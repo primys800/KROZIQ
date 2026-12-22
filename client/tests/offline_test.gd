@@ -113,7 +113,7 @@ func test_wallet_and_boosters() -> void:
 	print("Wallet and booster model tests passed")
 
 func test_puzzles_and_profile() -> void:
-	var puzzles=preload("res://puzzles.gd")
+	var puzzles=preload("res://puzzle_bank.gd")
 	var g=Model.new()
 	for index in range(puzzles.BOARDS.size()):
 		g.start(1,42,index)

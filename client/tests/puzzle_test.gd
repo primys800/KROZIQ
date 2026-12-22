@@ -1,6 +1,6 @@
 extends SceneTree
 const Model=preload("res://offline_game.gd")
-const Puzzles=preload("res://puzzles.gd")
+const Puzzles=preload("res://puzzle_bank.gd")
 var failed:=false
 func check(value: bool,reason: String) -> void:
 	if not value:
@@ -10,7 +10,8 @@ func _initialize() -> void:
 	var min_coverage:=112
 	var min_letters:=112
 	var signatures: Dictionary={}
-	check(Puzzles.BOARDS.size()>=500,"at least 500 boards")
+	var vocabulary: Dictionary={}
+	check(Puzzles.BOARDS.size()==1000,"exactly 1000 boards")
 	for index in range(Puzzles.BOARDS.size()):
 		var entries: Array=Puzzles.BOARDS[index]
 		var letters: Dictionary={}
@@ -28,6 +29,7 @@ func _initialize() -> void:
 			var dy: int=entry[3]; var dx: int=entry[4]
 			check(word.length()>=2 and word==word.to_upper() and not answers.has(word),"invalid or repeated word %d %s"%[index,word])
 			answers[word]=true
+			vocabulary[word]=true
 			check(dy+dx==1 and dy>=0 and dx>=0 and not str(entry[5]).is_empty(),"invalid clue direction")
 			var cy:=y-dy; var cx:=x-dx
 			var clue: String="%d:%d"%[cy,cx]
@@ -92,5 +94,6 @@ func _initialize() -> void:
 			var expected: int=letters.size()+game.bonuses.size()
 			for word in game.words: expected+=word.size()
 			check(game.scores[0]+game.scores[1]==expected,"incorrect final score")
+	check(vocabulary.size()>500,"expanded vocabulary")
 	print("Validated %d puzzles, %d complete games, minimum coverage %d/112, minimum letters %d"%[Puzzles.BOARDS.size(),Puzzles.BOARDS.size()*3,min_coverage,min_letters])
 	quit(1 if failed else 0)

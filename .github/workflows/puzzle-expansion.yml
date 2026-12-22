@@ -1,0 +1,83 @@
+name: Expand KROZIQ puzzle bank (manual)
+on:
+  workflow_dispatch:
+    inputs:
+      project_ref:
+        description: "Supabase project reference (20 lowercase letters/digits)"
+        required: true
+        type: string
+      pooler_host:
+        description: "Session pooler hostname from Connect (without port)"
+        required: true
+        type: string
+      confirmation:
+        description: "Type EXPAND1000 to add 500 puzzles without changing existing games"
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: kroziq-manual-puzzle-expansion
+  cancel-in-progress: false
+jobs:
+  expand:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build additional puzzle SQL
+        run: python3 scripts/export_puzzles_sql.py /tmp/KROZIQ-new-puzzles.sql --new-only
+      - name: Check PostgreSQL client
+        run: psql --version
+      - name: Insert new puzzle IDs only
+        shell: bash
+        env:
+          PROJECT_REF: ${{ inputs.project_ref }}
+          POOLER_HOST: ${{ inputs.pooler_host }}
+          CONFIRMATION: ${{ inputs.confirmation }}
+          PGPASSWORD: ${{ secrets.KROZIQ_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          [[ "$CONFIRMATION" == "EXPAND1000" ]] || { echo "Confirmation must be EXPAND1000"; exit 1; }
+          [[ "$PROJECT_REF" == "qxrwtbrtfrbytgznfxgk" ]] || { echo "Wrong KROZIQ project"; exit 1; }
+          [[ "$POOLER_HOST" =~ ^aws-[0-9]+-[a-z0-9-]+\.pooler\.supabase\.com$ ]] || { echo "Use the exact Supabase Session pooler hostname"; exit 1; }
+          [[ -n "$PGPASSWORD" ]] || { echo "Missing KROZIQ_DB_PASSWORD repository secret"; exit 1; }
+          export PGHOST="$POOLER_HOST" PGPORT=5432 PGDATABASE=postgres PGUSER="postgres.$PROJECT_REF"
+          umask 077
+          cat /etc/ssl/certs/ca-certificates.crt > /tmp/kroziq-ca.crt
+          printf '\n' >> /tmp/kroziq-ca.crt
+          cat >> /tmp/kroziq-ca.crt <<'SUPABASE_CA'
+          -----BEGIN CERTIFICATE-----
+          MIIDxDCCAqygAwIBAgIUbLxMod62P2ktCiAkxnKJwtE9VPYwDQYJKoZIhvcNAQEL
+          BQAwazELMAkGA1UEBhMCVVMxEDAOBgNVBAgMB0RlbHdhcmUxEzARBgNVBAcMCk5l
+          dyBDYXN0bGUxFTATBgNVBAoMDFN1cGFiYXNlIEluYzEeMBwGA1UEAwwVU3VwYWJh
+          c2UgUm9vdCAyMDIxIENBMB4XDTIxMDQyODEwNTY1M1oXDTMxMDQyNjEwNTY1M1ow
+          azELMAkGA1UEBhMCVVMxEDAOBgNVBAgMB0RlbHdhcmUxEzARBgNVBAcMCk5ldyBD
+          YXN0bGUxFTATBgNVBAoMDFN1cGFiYXNlIEluYzEeMBwGA1UEAwwVU3VwYWJhc2Ug
+          Um9vdCAyMDIxIENBMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAqQXW
+          QyHOB+qR2GJobCq/CBmQ40G0oDmCC3mzVnn8sv4XNeWtE5XcEL0uVih7Jo4Dkx1Q
+          DmGHBH1zDfgs2qXiLb6xpw/CKQPypZW1JssOTMIfQppNQ87K75Ya0p25Y3ePS2t2
+          GtvHxNjUV6kjOZjEn2yWEcBdpOVCUYBVFBNMB4YBHkNRDa/+S4uywAoaTWnCJLUi
+          cvTlHmMw6xSQQn1UfRQHk50DMCEJ7Cy1RxrZJrkXXRP3LqQL2ijJ6F4yMfh+Gyb4
+          O4XajoVj/+R4GwywKYrrS8PrSNtwxr5StlQO8zIQUSMiq26wM8mgELFlS/32Uclt
+          NaQ1xBRizkzpZct9DwIDAQABo2AwXjALBgNVHQ8EBAMCAQYwHQYDVR0OBBYEFKjX
+          uXY32CztkhImng4yJNUtaUYsMB8GA1UdIwQYMBaAFKjXuXY32CztkhImng4yJNUt
+          aUYsMA8GA1UdEwEB/wQFMAMBAf8wDQYJKoZIhvcNAQELBQADggEBAB8spzNn+4VU
+          tVxbdMaX+39Z50sc7uATmus16jmmHjhIHz+l/9GlJ5KqAMOx26mPZgfzG7oneL2b
+          VW+WgYUkTT3XEPFWnTp2RJwQao8/tYPXWEJDc0WVQHrpmnWOFKU/d3MqBgBm5y+6
+          jB81TU/RG2rVerPDWP+1MMcNNy0491CTL5XQZ7JfDJJ9CCmXSdtTl4uUQnSuv/Qx
+          Cea13BX2ZgJc7Au30vihLhub52De4P/4gonKsNHYdbWjg7OWKwNv/zitGDVDB9Y2
+          CMTyZKG3XEu5Ghl1LEnI3QmEKsqaCLv12BnVjbkSeZsMnevJPs1Ye6TjjJwdik5P
+          o/bKiIz+Fq8=
+          -----END CERTIFICATE-----
+          SUPABASE_CA
+          export PGSSLMODE=verify-full PGSSLROOTCERT=/tmp/kroziq-ca.crt PGCONNECT_TIMEOUT=15
+          if ! psql -X -w -v ON_ERROR_STOP=1 -q -f /tmp/KROZIQ-new-puzzles.sql > /tmp/expand-log.txt 2>&1; then
+            echo "Expansion failed; transaction rolled back. Check existing bank, DB password, exact session pooler host and TLS."
+            exit 1
+          fi
+          psql -X -w -v ON_ERROR_STOP=1 -qAt -c "select 'Puzzle count: '||count(*) from kroziq_private.puzzles where id ~ '^uk14_[0-9][0-9][0-9]$';"
+          echo "Expansion completed without replacing original puzzles."
