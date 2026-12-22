@@ -9,6 +9,7 @@ var online_identity: Dictionary={}
 var online_scope: String=""
 var online_photo: Texture2D
 var online_photo_url: String=""
+var training_rewards_requested: bool=false
 var online_shop_tab: int=0
 var online_shop_return: String="res://Home.tscn"
 
@@ -438,3 +439,8 @@ func sync_push() -> void:
 
 func _notification(what: int) -> void:
 	if what==NOTIFICATION_APPLICATION_RESUMED: sync_push.call_deferred()
+
+func rewards() -> Dictionary:
+	return await adapter.call_rpc("kroziq_rewards",{})
+func claim_online_reward(id: String,period: String) -> Dictionary:
+	return await adapter.call_rpc("kroziq_claim_reward",{"task_id":id,"claim_period":period})

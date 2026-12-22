@@ -23,6 +23,8 @@ var home_photo: TextureRect
 var active_generation: int=0
 func _ready() -> void:
 	root_stack=Style.layout(self,true); stack=root_stack; show_home()
+	if Network.training_rewards_requested:
+		Network.training_rewards_requested=false; show_rewards(0)
 	first_run.call_deferred()
 	Network.push_status_changed.connect(refresh_push_status)
 	field_timer=Timer.new(); field_timer.wait_time=1.0; field_timer.timeout.connect(refresh_field_label); add_child(field_timer); field_timer.start()
@@ -108,7 +110,7 @@ func show_home() -> void:
 	var row3:=HBoxContainer.new(); stack.add_child(row3)
 	tile(row3,"Активні ігри","history",show_active)
 	tile(row3,"Магазин","shop",open_shop)
-	action("Завдання та нагороди",Style.TEAL,show_rewards.bind(0),58,true,"gift")
+	action("Завдання та нагороди",Style.TEAL,open_online_rewards,58,true,"gift")
 	space(); version()
 func mode_card(title: String,desc: String,icon: String,callback: Callable,enabled: bool=true) -> void:
 	var b:=Button.new()
@@ -386,6 +388,8 @@ func open_list_match(id: String,code: String) -> void:
 
 func first_run() -> void:
 	if get_tree().current_scene==self and not Profile.tutorial_done: begin_tutorial()
+func open_online_rewards() -> void:
+	get_tree().change_scene_to_file("res://OnlineRewards.tscn")
 func show_rewards(index: int=0) -> void:
 	reward_tab=index
 	section("Нагороди тренування")
