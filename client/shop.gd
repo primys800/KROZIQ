@@ -292,7 +292,7 @@ func add_field_offers() -> void:
 	fields_label=Style.heading(shop_field_status(),19)
 	fields_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	status.add_child(fields_label)
-	var explanation:=Style.label("5 безкоштовних полів. Поразка −1. Відновлення +1 кожні 30 хвилин. Перемога й нічия без витрат.",17)
+	var explanation:=Style.label("5 стандартних полів. Поразка −1. Відновлення +1 кожні 30 хвилин до 5. Перемога й нічия без витрат." + (" Активні матчі та кімнати резервують поля. Безліміт на 6 год: до 20 одночасних матчів або більше за наявності більшого запасу; поразки без списання." if is_online_shop() else ""),17)
 	explanation.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; status.add_child(explanation)
 	for id in ["field","unlimited_fields"]:
 		var col:=product_card()

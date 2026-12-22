@@ -152,7 +152,11 @@ func unread_count() -> int:
 	return int(inbox.get("unread",0)) if not inbox_scope.is_empty() and inbox_scope==account_scope() else 0
 func read_notifications(id: int=0,through: int=0) -> Dictionary:
 	var params: Dictionary={"notification_id":id} if id>0 else {"through_id":through}
-	return await adapter.call_rpc("kroziq_read_notifications",params)
+	var scope: String=account_scope()
+	var r: Dictionary=await adapter.call_rpc("kroziq_read_notifications",params)
+	if r.ok and not scope.is_empty() and scope==account_scope() and inbox_scope==scope:
+		inbox=inbox_after_read(inbox,id,through,int(r.data.get("changed",0)))
+	return r
 
 func surrender(id: String) -> Dictionary:
 	return await adapter.call_rpc("kroziq_surrender",{"match_id":id})
@@ -448,3 +452,15 @@ func claim_online_reward(id: String,period: String) -> Dictionary:
 
 func home_matches() -> Dictionary:
 	return await adapter.call_rpc("kroziq_home_matches",{})
+
+func inbox_after_read(data: Dictionary,id: int,through: int,changed: int) -> Dictionary:
+	var result: Dictionary=data.duplicate(true)
+	var remaining: Array=[]
+	for row in result.get("rows",[]):
+		if not row is Dictionary or row.get("read_at")!=null: continue
+		var row_id: int=int(row.get("id",0))
+		if (id>0 and row_id==id) or (through>0 and row_id<=through): continue
+		remaining.append(row)
+	result.rows=remaining
+	result.unread=maxi(0,int(result.get("unread",0))-maxi(0,changed))
+	return result

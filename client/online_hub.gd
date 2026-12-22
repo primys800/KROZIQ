@@ -449,7 +449,7 @@ func render_ranking(data: Dictionary) -> void:
 	clear_results()
 	var own: Variant=data.get("you")
 	rank_summary.text="Ваше місце: %d"%int(own.position) if own is Dictionary else "Зіграйте рейтинговий матч для участі"
-	var rows: Array=data.get("rows",[])
+	var rows: Array=unread_rows(data.get("rows",[]))
 	if rows.is_empty(): note(result_list,"У цьому розділі ще немає рейтингових матчів.")
 	for entry in rows:
 		var panel:=PanelContainer.new()
@@ -479,7 +479,7 @@ func render_ranking(data: Dictionary) -> void:
 func update_bell() -> void:
 	if not is_instance_valid(bell_button): return
 	var count: int=Network.unread_count()
-	bell_button.text=("%d"%mini(count,99)+("+" if count>99 else "")) if count>0 else ""
+	Style.bell_count(bell_button,count)
 	bell_button.tooltip_text="Сповіщення • %d непрочитаних"%count
 func show_inbox() -> void:
 	body.add_child(Style.heading("Сповіщення",29))
@@ -488,7 +488,7 @@ func show_inbox() -> void:
 	make_button(actions,"Оновити",refresh_inbox,Style.TEAL)
 	make_button(actions,"Прочитати всі",mark_all)
 	result_list=VBoxContainer.new(); result_list.add_theme_constant_override("separation",7); body.add_child(result_list)
-	note(body,"Події зберігаються на сервері. Сповіщення Android при закритій грі ще не підключені.",15)
+	note(body,"Тут відображаються лише непрочитані повідомлення. Прочитані події залишаються на сервері.",15)
 	refresh_inbox.call_deferred()
 func refresh_inbox() -> void:
 	if busy or account.is_empty(): return
@@ -508,7 +508,7 @@ func render_inbox(data: Dictionary) -> void:
 	if rows.is_empty(): note(result_list,"Нових повідомлень немає.")
 	for entry in rows:
 		var panel:=PanelContainer.new()
-		var unread: bool=entry.get("read_at")==null
+		var unread: bool=true
 		panel.add_theme_stylebox_override("panel",Style.panel(Color("#e6f8f2") if unread else Color.WHITE,Color("#9bd5c7") if unread else Color("#c5dce7"),16))
 		result_list.add_child(panel)
 		var col:=VBoxContainer.new(); panel.add_child(col)
@@ -525,6 +525,7 @@ func mark_all() -> void:
 	var r: Dictionary=await Network.read_notifications(0,int(inbox_snapshot.latest))
 	busy=false
 	if not r.ok: status.text=r.error; return
+	apply_read_to_inbox(0,int(inbox_snapshot.latest),int(r.data.get("changed",0)))
 	await refresh_inbox()
 func open_notice(entry: Dictionary) -> void:
 	if busy: return
@@ -532,6 +533,7 @@ func open_notice(entry: Dictionary) -> void:
 	var r: Dictionary=await Network.read_notifications(int(entry.id))
 	busy=false
 	if not r.ok: status.text=r.error; return
+	apply_read_to_inbox(int(entry.id),0,int(r.data.get("changed",0)))
 	await refresh_inbox()
 	var payload: Dictionary=entry.get("payload",{})
 	match str(entry.get("kind","")):
@@ -710,3 +712,14 @@ func add_comparison(data: Dictionary) -> void:
 	note(total,"Показники ходів — лише за матчами, де зберігалася детальна статистика. Серія перемог — за порядком початку матчів.",14)
 	var shared:=profile_card(body); shared.add_child(Style.heading("Ваші останні зустрічі",22))
 	add_history(shared,data.get("history",[]))
+
+static func unread_rows(rows: Array) -> Array:
+	var result: Array=[]
+	for row in rows:
+		if row is Dictionary and row.get("read_at")==null: result.append(row)
+	return result
+
+func apply_read_to_inbox(id: int,through: int,changed: int) -> void:
+	inbox_snapshot=Network.inbox_after_read(inbox_snapshot,id,through,changed)
+	update_bell()
+	if tab==4 and is_instance_valid(inbox_summary): render_inbox(inbox_snapshot)

@@ -205,6 +205,7 @@ func show_more() -> void:
 	section("Меню")
 	mode_card("Завдання та нагороди","Щоденні бонуси та досягнення","gift",open_online_rewards)
 	mode_card("Історія матчів","Завершені онлайн-ігри","history",show_active.bind(3))
+	mode_card("Правила гри","Матчі, поля, час та бали","info",show_rules.bind(true))
 	mode_card("Налаштування","Звук, сповіщення та правила","settings",show_settings)
 	space(); version()
 
@@ -264,18 +265,53 @@ func check_push_connection() -> void:
 		refresh_push_status(); return
 	await Network.sync_push()
 	refresh_push_status()
-func show_rules() -> void:
+func show_rules(from_menu: bool=false) -> void:
 	clear()
-	action("←  Налаштування",Color.WHITE,show_settings,50)
-	stack.add_child(Style.label("Правила гри",34))
+	var back: Callable=show_more if from_menu else show_settings
+	action("← Меню" if from_menu else "← Налаштування",Color.WHITE,back,50)
+	stack.add_child(Style.heading("Правила гри",30))
+	var scroll:=ScrollContainer.new(); scroll.name="RulesScroll"; Style.setup_scroll(scroll); stack.add_child(scroll)
+	var body:=VBoxContainer.new(); body.size_flags_horizontal=Control.SIZE_EXPAND_FILL; body.add_theme_constant_override("separation",10); scroll.add_child(body)
+	stack=body
+	rule_card("Одночасні онлайн-матчі",[
+		"Стандартний повний запас — 5 полів: до 5 одночасних матчів.",
+		"Можна грати з одним суперником або з різними. Окремого ліміту на одного суперника немає.",
+		"Наприклад, 3 матчі з другом та 2 з іншими гравцями. Кожен учасник повинен мати вільне поле.",
+		"Ліміт залежить від поточного запасу, а не лише від стандартних 5 полів."])
+	rule_card("Резервування та відновлення полів",[
+		"Кожен активний матч або кімната в очікуванні резервує 1 поле. Пошук випадкового суперника також займає поле.",
+		"Завершення матчу звільняє резерв. Перемога та нічия не списують поле. Поразка або здача матчу списує 1 поле, якщо запас є та не діє безліміт.",
+		"Скасування кімнати або пошуку до початку матчу звільняє поле без списання.",
+		"Стандартні поля відновлюються по 1 кожні 30 хвилин до 5. Додаткові поля понад 5 автоматично не відновлюються.",
+		"Якщо вільних полів немає, завершіть матч, скасуйте очікування або поповніть запас."])
+	rule_card("Додаткові та безлімітні поля",[
+		"Купівля +1 поля спочатку поповнює стандартний запас до 5; при повному запасі додає поле понад 5.",
+		"Безлімітний режим діє 6 годин від активації. Поки він активний, поразки не списують поля.",
+		"В онлайн-режимі дозволено до 20 одночасних матчів або більше, якщо поточний сумарний запас перевищує 20.",
+		"Після завершення безліміту діє звичайний запас. Нові матчі можна починати лише за наявності вільного поля."])
+	rule_card("Час онлайн-матчу",[
+		"Матч триває до 24 годин від початку гри. Якщо поле заповнено раніше, матч завершується раніше.",
+		"На хід — 60 секунд після натискання «Мій хід». Поки не натиснули кнопку, таймер ходу не запускається, але загальні 24 години продовжують спливати.",
+		"Після запуску таймер не зупиняється при виході з гри. Бустер часу додає 15 секунд, але не подовжує загальний строк матчу.",
+		"Після завершення строку матчу перемагає гравець із більшим рахунком; однаковий рахунок — нічия."])
+	rule_card("Літери, бали та бустери",[
+		"Правильна літера — 1 бал. У бонусній клітинці ×2 — 2 бали лише за цю літеру.",
+		"За завершене слово додатково нараховується стільки балів, скільки в ньому літер.",
+		"За хід можна використати один бустер будь-якого виду. Підтверджені літери залишаються на полі.",
+		"Перемога визначається за рахунком або здачею матчу."])
+	rule_card("Рейтинг і тренування",[
+		"Elo змінюється за результатами випадкових онлайн-матчів. Матчі з друзями не змінюють Elo.",
+		"Тренування з ботом має окремі монети, поля та прогрес. Вихід із незавершеного тренування зараховується як поразка зі списанням поля, якщо не діє безліміт."])
+	action("Зрозуміло",Style.ORANGE,back,60)
+	Style.touch_scroll_content(body)
+	stack=root_stack
+
+func rule_card(title: String,lines: Array) -> void:
 	var col:=card()
-	col.add_child(Style.art("bonus_star",Vector2(86,86)))
-	note(col,"Правильна літера — 1 бал. У бонусній клітинці ×2 — 2 бали лише за цю літеру.")
-	note(col,"За завершене слово додатково нараховується стільки балів, скільки в ньому літер.")
-	note(col,"За хід можна використати один бустер будь-якого виду.")
-	note(col,"Підтверджені літери залишаються на полі. Перемагає гравець із більшим рахунком.")
-	action("Зрозуміло",Style.ORANGE,show_settings,64)
-	space(); version()
+	var heading:=Style.heading(title,22); heading.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; heading.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT; col.add_child(heading)
+	for line in lines:
+		var label:=Style.label("• "+str(line),18); label.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT; label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; col.add_child(label)
+
 func start_bot(level: int) -> void:
 	if not Wallet.can_start_field(): show_empty_fields(); return
 	var scene: PackedScene=load("res://Offline.tscn")
@@ -564,7 +600,7 @@ func open_ranking(index: int=0) -> void:
 func update_home_bell() -> void:
 	if not is_instance_valid(bell_button): return
 	var count: int=Network.unread_count()
-	bell_button.text=("%d"%mini(count,99)+("+" if count>99 else "")) if count>0 else ""
+	Style.bell_count(bell_button,count)
 	bell_button.tooltip_text="Сповіщення • %d непрочитаних"%count
 func refresh_home_inbox() -> void:
 	if inbox_busy or not Network.has_saved_session() or not is_instance_valid(bell_button): return

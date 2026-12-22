@@ -285,3 +285,20 @@ static func update_game_shortcut(parts: Dictionary,count: int,loading: bool=fals
 	parts.number.text=str(count) if count<100 else "99+"; parts.badge.visible=count>0 and not loading
 	parts.icon.texture=texture("friends" if count>0 else "play"); parts.icon.visible=not loading
 	parts.button.tooltip_text="Інші матчі, де ваш хід: %d"%count if count>0 else "Вибрати нову гру"
+
+# Keep the numeric overlay independently centered over the bell icon.
+static func bell_count(b: Button,count: int) -> void:
+	b.text=""; b.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER; b.vertical_icon_alignment=VERTICAL_ALIGNMENT_CENTER
+	var number: Label=b.get_node_or_null("BellCount")
+	if number==null:
+		number=heading("",14,Color("#10334c")); number.name="BellCount"
+		number.mouse_filter=Control.MOUSE_FILTER_IGNORE; b.add_child(number)
+		number.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		# Match the glossy button's painted area instead of its shadow.
+		number.offset_top=3; number.offset_bottom=-9
+		number.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+		number.add_theme_color_override("font_outline_color",Color("#fff7d7"))
+		number.add_theme_constant_override("outline_size",2)
+	number.text=str(count) if count<100 else "99+"
+	number.add_theme_font_size_override("font_size",12 if count>=10 else 15)
+	number.visible=count>0

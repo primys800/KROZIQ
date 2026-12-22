@@ -167,6 +167,30 @@ func run() -> void:
 	for id in prefs.KEYS: check(prefs.enabled(id),"persist setting "+id)
 	home.setting_switches.music.button_pressed=false
 	check(not prefs.enabled("music") and not prefs.music.playing,"music stops")
+	home.show_rules(true)
+	for frame in range(5): await process_frame
+	var rules: ScrollContainer=home.find_child("RulesScroll",true,false)
+	check(is_instance_valid(rules) and rules.get_v_scroll_bar().max_value>rules.get_v_scroll_bar().page,"Rules page scrolls")
+	var all_rules: String=""
+	for label in rules.find_children("*","Label",true,false): all_rules+=label.text+" "
+	for required in ["5 полів","одним суперником","30 хвилин","20 одночасних","6 годин","24 годин","60 секунд","Поразка"]:
+		check(all_rules.contains(required),"Rules cover "+required)
+	var style=preload("res://ui_style.gd")
+	var bell:=Button.new(); bell.custom_minimum_size=Vector2(54,48); home.add_child(bell); bell.size=Vector2(54,48)
+	style.icon_button(bell,"bell",28)
+	for count in [1,4,12,100,0]:
+		style.bell_count(bell,count)
+		await process_frame
+		var n: Label=bell.get_node("BellCount")
+		check(bell.text.is_empty() and n.visible==(count>0) and absf(n.get_rect().get_center().x-bell.size.x/2.0)<1.0,"Centered notification count")
+	var hub=preload("res://online_hub.gd")
+	var notices: Array=[{"id":1,"read_at":"old"},{"id":2,"read_at":null},{"id":3,"read_at":null}]
+	check(hub.unread_rows(notices).size()==2,"Read notices hidden")
+	var network=get_root().get_node("Network")
+	var remaining: Dictionary=network.inbox_after_read({"rows":notices,"unread":2,"latest":3},2,0,1)
+	check(remaining.unread==1 and remaining.rows.size()==1 and remaining.rows[0].id==3,"Read one removes only selected notice")
+	remaining=network.inbox_after_read(remaining,0,3,1)
+	check(remaining.unread==0 and remaining.rows.is_empty(),"Read all clears visible notices")
 	home.queue_free(); await process_frame
 	var profile=load("res://Profile.tscn").instantiate(); get_root().add_child(profile)
 	for frame in range(5): await process_frame

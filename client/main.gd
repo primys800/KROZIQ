@@ -91,7 +91,7 @@ func _ready() -> void:
 	header_brand=Style.brand(Vector2(280,82)); root.add_child(header_brand)
 	var nav:=HBoxContainer.new(); root.add_child(nav); lobby_nav=nav
 	var back:=add_button("← Головне меню",_go_home,nav); back.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	bell_button=add_button("",open_inbox,nav); bell_button.custom_minimum_size.x=56; Style.icon_button(bell_button,"bell",28); bell_button.disabled=true
+	bell_button=add_button("",open_inbox,nav); bell_button.custom_minimum_size.x=56; Style.icon_button(bell_button,"bell",28); Style.bell_count(bell_button,0); bell_button.disabled=true
 	header_title=Style.heading("Пошук суперника" if random_entry else "Приватна кімната",28); root.add_child(header_title)
 	connection_panel=PanelContainer.new()
 	connection_panel.add_theme_stylebox_override("panel",Style.panel(Color.WHITE,Color("#b9d9ed"),18))
@@ -753,7 +753,7 @@ func refresh_notifications() -> void:
 	if not r.ok: return
 	var count: int=Network.unread_count()
 	bell_button.disabled=false
-	bell_button.text=("%d"%mini(count,99)+("+" if count>99 else "")) if count>0 else ""
+	Style.bell_count(bell_button,count)
 	bell_button.tooltip_text="Сповіщення • %d непрочитаних"%count
 func open_inbox() -> void:
 	if busy or not connected or not purchase_request.is_empty() or not booster_request.is_empty() or not retry_id.is_empty(): return
