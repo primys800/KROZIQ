@@ -45,15 +45,9 @@ var room_label: Label
 var opponent_label: Label
 var config_button: Button
 var fields=ActiveFields.new()
-var field_selector: OptionButton
-var field_alert: Label
-var field_bar: HBoxContainer
-var new_field_button: Button
-var field_ids: Array[String]=[]
 var field_scope: String=""
 var background_cursor: int=0
 var connected: bool=false
-var mode_select: OptionButton
 var account_line: Label
 var account_snapshot: Dictionary={}
 var header_brand: Control
@@ -112,14 +106,6 @@ func _ready() -> void:
 	add_button("Увійти до акаунта",open_login,connection)
 	config_button=add_button("Налаштування сервера",toggle_connection)
 	config_button.visible=not embedded
-	field_bar=HBoxContainer.new(); root.add_child(field_bar)
-	field_bar.add_child(Style.art("field",Vector2(32,32)))
-	field_selector=OptionButton.new(); field_selector.size_flags_horizontal=Control.SIZE_EXPAND_FILL; field_selector.custom_minimum_size.y=44
-	Style.button(field_selector,Color.WHITE,Style.NAVY,16); field_bar.add_child(field_selector)
-	field_selector.item_selected.connect(switch_field)
-	field_alert=Style.heading("",17,Style.TEAL); field_bar.add_child(field_alert)
-	new_field_button=add_button("+ Матч",new_field,field_bar,Style.TEAL)
-	field_bar.hide()
 	account_line=Style.label("",16); account_line.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; root.add_child(account_line); account_line.hide()
 	lobby_panel=PanelContainer.new()
 	var skin:=Style.panel(Color("#f2faff"),Color.WHITE,22)
@@ -139,10 +125,6 @@ func _ready() -> void:
 	var other:=VBoxContainer.new(); other.size_flags_horizontal=Control.SIZE_EXPAND_FILL; players.add_child(other)
 	other.add_child(Style.art("friends",Vector2(65,65)))
 	opponent_label=Style.label("Очікуємо друга",17); other.add_child(opponent_label)
-	mode_select=OptionButton.new(); mode_select.custom_minimum_size.y=46
-	Style.button(mode_select,Color.WHITE,Style.NAVY,18)
-	mode_select.add_item("24 години • 60 с на хід",0)
-	lobby.add_child(mode_select)
 	add_button("Створити кімнату",_create,lobby,Style.ORANGE)
 	random_button=add_button("Знайти суперника",find_random,lobby,Style.TEAL)
 	cancel_search_button=add_button("Скасувати пошук",cancel_random,lobby)
@@ -211,7 +193,7 @@ func update_lobby() -> void:
 	result_panel.visible=status=="finished"
 	if status!="finished": result_loaded_id=""
 	header_brand.visible=not playing; header_title.visible=not playing
-	lobby_nav.visible=not playing; field_bar.visible=connected and not playing; account_line.visible=connected and not playing
+	lobby_nav.visible=not playing; account_line.visible=connected and not playing
 	message.visible=not playing
 	if playing: connection_panel.hide()
 	var searching: bool=status=="waiting" and bool(snapshot.get("random_room",false))
@@ -226,7 +208,7 @@ func update_lobby() -> void:
 func _sign_in(allow_guest: bool=true) -> void:
 	if busy: return
 	busy=true
-	connected=false; account_snapshot={}; commerce_catalog={}; account_line.hide(); field_bar.hide()
+	connected=false; account_snapshot={}; commerce_catalog={}; account_line.hide()
 	pending_hint=false; booster_request={}; purchase_request={}; online_shop_button.disabled=true
 	Network.configure(url.text,key.text)
 	var r: Dictionary=await Network.sign_in(allow_guest)
@@ -251,7 +233,6 @@ func _sign_in(allow_guest: bool=true) -> void:
 				fields.remember(requested,Network.open_match_code)
 			match_id=requested; room_code=str(fields.entries[requested].code); room.text=room_code
 			Network.open_match_code=""
-		field_bar.show()
 		online_shop_button.disabled=account_snapshot.is_empty()
 		refresh_field_selector()
 		if not match_id.is_empty(): await _poll()
@@ -260,7 +241,7 @@ func _create() -> void:
 	if busy: return
 	if not connected: message.text="Спочатку підключіться до сервера"; return
 	busy=true
-	var r: Dictionary=await Network.create_room("daily" if mode_select.selected==1 else "quick")
+	var r: Dictionary=await Network.create_room("quick")
 	busy=false
 	if not r.ok: message.text=integrity_error(r.error); return
 	remember_current()
@@ -318,50 +299,7 @@ func remember_current() -> void:
 	fields.keep_drafts(match_id,drafts)
 
 func refresh_field_selector() -> void:
-	if not is_instance_valid(field_selector): return
-	var due: int=fields.due_count(match_id)
-	field_alert.text="! %d"%due if due>0 else ""
-	field_alert.tooltip_text="Інші поля, де настав ваш хід"
 	refresh_next_match()
-	if field_selector.get_popup().visible: return
-	field_selector.clear(); field_ids.clear()
-	field_selector.add_item("Вибрати поле")
-	field_ids.append("")
-	var current_index: int=0
-	for id in fields.entries:
-		var mode: String="60 с/хід"
-		var label_text: String=str(fields.entries[id].code)+" • "+mode+" • "+fields.status_text(id)
-		if fields.is_my_turn(id): label_text="! "+label_text
-		field_selector.add_item(label_text); field_ids.append(id)
-		if id==match_id: current_index=field_ids.size()-1
-	field_selector.select(current_index)
-	new_field_button.disabled=not retry_id.is_empty()
-
-func new_field() -> void:
-	if busy or not retry_id.is_empty() or not booster_request.is_empty() or is_instance_valid(shop_overlay): return
-	remember_current()
-	pending_hint=false
-	match_id=""; room_code=""; room.text=""; snapshot={}; drafts={}; chosen=-1
-	retry_id=""; title_line.text=""; _clear_children(grid); _clear_children(tray); confirm.disabled=true
-	update_lobby(); _save_match()
-	message.text="Створіть нову кімнату або введіть код друга."
-
-func switch_field(index: int) -> void:
-	if busy or not retry_id.is_empty() or not booster_request.is_empty() or is_instance_valid(shop_overlay):
-		refresh_field_selector(); return
-	if index<=0 or index>=field_ids.size(): return
-	var id: String=field_ids[index]
-	if id==match_id or not fields.entries.has(id): return
-	pending_hint=false
-	remember_current()
-	match_id=id; room_code=str(fields.entries[id].code); room.text=room_code
-	board_view.reset_view()
-	snapshot=fields.entries[id].state.duplicate(true)
-	drafts=fields.entries[id].drafts.duplicate(); chosen=-1; retry_id=""
-	_clear_children(grid); _clear_children(tray); confirm.disabled=true
-	update_lobby()
-	_save_match()
-	await _poll()
 
 func poll_other_field() -> void:
 	if busy or not connected: return
@@ -647,7 +585,7 @@ func discover_fields(select_first: bool=true) -> bool:
 func find_random() -> void:
 	if busy or not connected or not retry_id.is_empty() or not booster_request.is_empty(): return
 	busy=true
-	var r: Dictionary=await Network.find_match("daily" if mode_select.selected==1 else "quick")
+	var r: Dictionary=await Network.find_match("quick")
 	busy=false
 	if not r.ok: message.text=integrity_error(r.error); return
 	remember_current()

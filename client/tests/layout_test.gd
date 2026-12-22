@@ -12,11 +12,25 @@ func run() -> void:
 		root.add_child(screen)
 		for frame in range(5): await process_frame
 		var boundary: Rect2=screen.get_global_rect()
-		for item in [screen.board_view,screen.grid,screen.tray,screen.submit_button,screen.clear_button,screen.booster_row]:
+		for item in [screen.board_view,screen.grid,screen.tray,screen.submit_button,screen.clear_button,screen.booster_row,screen.helper_bar,screen.game_shortcut.button]:
 			var rect: Rect2=item.get_global_rect()
 			if not boundary.grow(1).encloses(rect):
 				failed=true
 				push_error("Layout outside screen: %s %s %s"%[dimensions,item.name,rect])
+		var parts: Dictionary=screen.game_shortcut
+		for count in [0,1,12,99,100]:
+			preload("res://ui_style.gd").update_game_shortcut(parts,count)
+			for frame in range(3): await process_frame
+			var rect: Rect2=parts.button.get_global_rect()
+			check(rect.grow(1).encloses(parts.caption.get_global_rect()),"Shortcut caption inside button")
+			check(rect.grow(1).encloses(parts.icon.get_global_rect()),"Shortcut icon inside button")
+			if count>0: check(rect.grow(1).encloses(parts.badge.get_global_rect()),"Shortcut badge inside button")
+			check(not parts.caption.text.contains("\n"),"Single-line caption")
+			var font: Font=parts.caption.get_theme_font("font")
+			var font_size: int=parts.caption.get_theme_font_size("font_size")
+			check(font.get_string_size(parts.caption.text,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size).x<=parts.caption.size.x+1,"Full text fits caption")
+			check(not parts.icon.get_global_rect().intersects(parts.caption.get_global_rect()),"Icon and caption do not overlap")
+		preload("res://ui_style.gd").update_game_shortcut(parts,0)
 		var viewport: Control=screen.board_view
 		var initial: Rect2=viewport.get_global_rect()
 		var rack_before: Rect2=screen.tray.get_global_rect()

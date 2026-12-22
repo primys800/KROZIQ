@@ -5,6 +5,7 @@ func run() -> void:
 	var game=load("res://Main.tscn").instantiate()
 	root.add_child(game); await process_frame
 	game.timer.stop()
+	if not game.find_children("*","OptionButton",true,false).is_empty(): fail("No obsolete room selectors"); return
 	game.match_id="a"
 	game.connected=true
 	game.snapshot={"status":"playing","you":"me","turn_player":"other"}
@@ -18,7 +19,7 @@ func run() -> void:
 	game.fields.update_state("c",{"status":"playing","you":"me","turn_player":"me","turn_no":2})
 	game.fields.update_state("d",{"status":"playing","you":"me","turn_player":"other"})
 	game.refresh_field_selector()
-	if not game.next_match_button.visible or game.next_match_badge.text!="2": fail("Two other own turns visible"); return
+	if not game.next_match_button.visible or game.next_match_badge.text!="2" or game.next_match_title.text!="Мій хід": fail("Two other own turns visible"); return
 	if game.next_match_button.pressed.get_connections().size()!=1: fail("Direct button signal"); return
 	if game.can_switch_next(): fail("No authenticated scope, no mutation"); return
 	game.fields.update_state("b",{"status":"finished"})

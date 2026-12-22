@@ -23,6 +23,7 @@ func run() -> void:
 	for node in home.find_children("*","Button",true,false):
 		if node.text in ["Нагороди","Історія"]: fail("Removed home shortcuts"); return
 	home.render_home_matches(rows)
+	if home.home_list.get_child(0).get_theme_color("font_color")!=preload("res://ui_style.gd").NAVY: fail("Dark readable home headings"); return
 	if not home.home_list.get_child(0).text.begins_with("ШУКАЄМО СУПЕРНИКА"): fail("Search group first"); return
 	if not home.home_list.get_child(2).text.begins_with("ТВІЙ ХІД"): fail("Own turns second"); return
 	if home.home_feed_buttons.size()!=4 or home.home_feed_buttons.has("d"): fail("Home cards exclude finished"); return

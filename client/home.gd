@@ -675,7 +675,7 @@ func render_home_matches(rows: Array) -> void:
 		var entries: Array=grouped[key]
 		if entries.is_empty(): continue
 		var title: String={"mine":"ТВІЙ ХІД","search":"ШУКАЄМО СУПЕРНИКА","waiting":"ЧЕКАЄМО НА СУПЕРНИКА"}[key]
-		var label:=Style.heading("%s • %d"%[title,entries.size()],19,Color.WHITE); home_list.add_child(label)
+		var label:=Style.heading("%s • %d"%[title,entries.size()],18,Style.NAVY); label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; home_list.add_child(label)
 		for entry in entries: add_home_match(entry,key)
 	if home_feed_buttons.is_empty():
 		var empty:=Style.label("Поки немає активних матчів. Почни нову гру!",19); empty.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; home_list.add_child(empty)

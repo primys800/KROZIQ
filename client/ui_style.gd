@@ -258,25 +258,30 @@ static func compact_booster_plus(b: Button) -> void:
 
 static func game_shortcut() -> Dictionary:
 	var b:=Button.new(); b.custom_minimum_size=Vector2(144,58); b.size_flags_vertical=Control.SIZE_FILL
-	button(b,TEAL,Color.WHITE,16,22)
+	button(b,TEAL,Color.WHITE,15,22)
+	# Use a dedicated single-line layout with room for the icon and badge.
+	# The visual contents are centered in the painted face, above its shadow.
 	var m:=MarginContainer.new(); b.add_child(m); m.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	for side in ["left","right","top","bottom"]: m.add_theme_constant_override("margin_"+side,5)
-	var row:=HBoxContainer.new(); row.add_theme_constant_override("separation",3); m.add_child(row)
-	var icon:=art("friends",Vector2(23,23)); icon.size_flags_vertical=Control.SIZE_SHRINK_CENTER; row.add_child(icon)
-	var caption:=heading("Нова\nгра ›",15,Color.WHITE)
-	caption.size_flags_horizontal=Control.SIZE_EXPAND_FILL; caption.vertical_alignment=VERTICAL_ALIGNMENT_CENTER; row.add_child(caption)
-	var badge:=PanelContainer.new(); badge.custom_minimum_size=Vector2(27,27); badge.size_flags_vertical=Control.SIZE_SHRINK_CENTER
-	badge.add_theme_stylebox_override("panel",panel(Color("#d95443"),Color("#fff2dd"),14)); row.add_child(badge)
-	var number:=heading("0",15,Color.WHITE); badge.add_child(number); badge.hide()
+	m.offset_left=9; m.offset_right=-9; m.offset_top=4; m.offset_bottom=-10
+	for side in ["left","right","top","bottom"]: m.add_theme_constant_override("margin_"+side,0)
+	var row:=HBoxContainer.new(); row.add_theme_constant_override("separation",3); row.alignment=BoxContainer.ALIGNMENT_CENTER; m.add_child(row)
+	var icon:=art("play",Vector2(20,20)); icon.size_flags_vertical=Control.SIZE_SHRINK_CENTER; row.add_child(icon)
+	var caption:=heading("Нова гра",14,Color.WHITE)
+	caption.size_flags_vertical=Control.SIZE_SHRINK_CENTER; caption.vertical_alignment=VERTICAL_ALIGNMENT_CENTER; row.add_child(caption)
+	var badge:=PanelContainer.new(); badge.custom_minimum_size=Vector2(25,25); badge.size_flags_vertical=Control.SIZE_SHRINK_CENTER
+	var badge_skin:=panel(Color("#d95443"),Color.WHITE,12)
+	for side in [SIDE_LEFT,SIDE_TOP,SIDE_RIGHT,SIDE_BOTTOM]: badge_skin.set_content_margin(side,2)
+	badge.add_theme_stylebox_override("panel",badge_skin); row.add_child(badge)
+	var number:=heading("0",13,Color.WHITE); badge.add_child(number); badge.hide()
 	ignore_shortcut_input(m)
-	return {"button":b,"caption":caption,"badge":badge,"number":number,"icon":icon}
+	return {"button":b,"caption":caption,"badge":badge,"number":number,"icon":icon,"row":row}
 
 static func ignore_shortcut_input(node: Node) -> void:
 	if node is Control: node.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	for child in node.get_children(): ignore_shortcut_input(child)
 
 static func update_game_shortcut(parts: Dictionary,count: int,loading: bool=false) -> void:
-	parts.caption.text="Пошук…" if loading else ("Наступна\nгра ›" if count>0 else "Нова\nгра ›")
-	parts.number.text=str(count); parts.badge.visible=count>0 and not loading
-	parts.icon.texture=texture("friends" if count>0 else "play")
+	parts.caption.text="Пошук…" if loading else ("Мій хід" if count>0 else "Нова гра")
+	parts.number.text=str(count) if count<100 else "99+"; parts.badge.visible=count>0 and not loading
+	parts.icon.texture=texture("friends" if count>0 else "play"); parts.icon.visible=not loading
 	parts.button.tooltip_text="Інші матчі, де ваш хід: %d"%count if count>0 else "Вибрати нову гру"
