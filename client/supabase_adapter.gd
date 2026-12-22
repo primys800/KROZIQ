@@ -6,12 +6,15 @@ var token: String = ""
 var refresh_token: String = ""
 var expires_at: float = 0.0
 var refresh_busy: bool=false
+var session_generation: int=0
+var signing_out: bool=false
 signal refresh_finished(result: Dictionary)
 
 func configure(url: String, public_key: String) -> void:
 	var next_url: String=url.strip_edges().trim_suffix("/")
 	var next_key: String=public_key.strip_edges()
-	if next_url==base_url and next_key==key and not token.is_empty(): return
+	if next_url==base_url and next_key==key: return
+	session_generation+=1
 	base_url = next_url
 	key = next_key
 	token = ""
@@ -37,24 +40,28 @@ func valid_config() -> bool:
 	return claims is Dictionary and claims.get("role","")=="anon"
 
 func sign_in(allow_guest: bool=true) -> Dictionary:
+	if signing_out: return session_changed()
 	if not valid_config(): return {"ok":false,"error":"Вкажіть HTTPS URL і публічний publishable або anon ключ"}
 	if not token.is_empty() and Time.get_unix_time_from_system()+60<expires_at: return {"ok":true}
 	if not refresh_token.is_empty(): return await refresh_session()
 	if not allow_guest: return {"ok":false,"error":"Увійдіть до акаунта або явно виберіть гостьовий вхід"}
+	session_generation+=1
 	var r: Dictionary = await post("/auth/v1/signup", {}, false)
 	if not r.ok: return r
 	return accept_session(r)
 
 func refresh_session() -> Dictionary:
+	if signing_out: return session_changed()
+	var generation: int=session_generation
 	if refresh_busy:
 		var shared: Dictionary=await refresh_finished
-		return shared
+		return shared if generation==session_generation and not signing_out else session_changed()
 	if refresh_token.is_empty(): return {"ok":false,"error":"Немає збереженої сесії"}
 	refresh_busy=true
 	var original_url: String=base_url
 	var original_refresh: String=refresh_token
 	var r: Dictionary = await post("/auth/v1/token?grant_type=refresh_token", {"refresh_token":refresh_token}, false)
-	if original_url!=base_url or original_refresh!=refresh_token:
+	if generation!=session_generation or signing_out or original_url!=base_url or original_refresh!=refresh_token:
 		r={"ok":false,"error":"Сесія змінилася"}
 	elif r.ok: r=accept_session(r)
 	refresh_busy=false
@@ -78,22 +85,28 @@ func accept_session(r: Dictionary) -> Dictionary:
 	return {"ok":true}
 
 func call_rpc(name: String, body: Dictionary) -> Dictionary:
+	if signing_out: return session_changed()
+	var generation: int=session_generation
 	if token.is_empty() or Time.get_unix_time_from_system()+60>=expires_at:
 		var refreshed: Dictionary = await refresh_session()
 		if not refreshed.ok: return refreshed
+	if generation!=session_generation or signing_out: return session_changed()
 	var sent_token: String=token
 	var sent_url: String=base_url
 	var r: Dictionary = await post("/rest/v1/rpc/"+name,body,true)
-	if sent_url!=base_url: return {"ok":false,"error":"Сервер змінився"}
+	if sent_url!=base_url or generation!=session_generation or signing_out: return session_changed()
 	if int(r.get("status",0))==401:
 		if sent_token==token:
 			var refreshed: Dictionary=await refresh_session()
 			if not refreshed.ok: return refreshed
 		elif token.is_empty(): return {"ok":false,"error":"Сесія завершена"}
+		if generation!=session_generation or signing_out: return session_changed()
 		r=await post("/rest/v1/rpc/"+name,body,true)
-	return r
+	return r if generation==session_generation and not signing_out else session_changed()
 
 func post(path: String, body: Dictionary, authenticated: bool, method: int=HTTPClient.METHOD_POST) -> Dictionary:
+	var generation: int=session_generation
+	if signing_out and path!="/auth/v1/logout?scope=local": return session_changed()
 	if not valid_config():
 		return {"ok":false,"error":"Потрібні HTTPS URL та публічний ключ"}
 	if authenticated and token.is_empty():
@@ -112,6 +125,7 @@ func post(path: String, body: Dictionary, authenticated: bool, method: int=HTTPC
 		return {"ok":false,"error":"Помилка HTTP: " + str(err)}
 	var res: Array = await req.request_completed
 	req.queue_free()
+	if generation!=session_generation: return session_changed()
 	var raw := (res[3] as PackedByteArray).get_string_from_utf8()
 	var parsed: Variant = JSON.parse_string(raw)
 	if res[0] != HTTPRequest.RESULT_SUCCESS:
@@ -124,20 +138,35 @@ func post(path: String, body: Dictionary, authenticated: bool, method: int=HTTPC
 func email_sign_in(email: String,password: String,register: bool=false) -> Dictionary:
 	if email.strip_edges().is_empty() or password.is_empty(): return {"ok":false,"error":"Введіть email і пароль"}
 	if register and password.length()<8: return {"ok":false,"error":"Пароль має містити щонайменше 8 символів"}
+	if signing_out: return session_changed()
+	session_generation+=1
 	var r: Dictionary=await post("/auth/v1/signup" if register else "/auth/v1/token?grant_type=password",{"email":email.strip_edges(),"password":password},false)
 	if not r.ok: return r
 	if register and r.data is Dictionary and str(r.data.get("access_token","")).is_empty():
 		return {"ok":true,"confirmation_required":true}
 	return accept_session(r)
 
+func session_changed() -> Dictionary:
+	return {"ok":false,"error":"Сесія змінилася"}
+
 func sign_out() -> Dictionary:
+	if signing_out: return session_changed()
+	# Resolve a saved/expired session before attempting to revoke it.
+	if not refresh_token.is_empty() and (token.is_empty() or Time.get_unix_time_from_system()+60>=expires_at):
+		var refreshed: Dictionary=await refresh_session()
+		if not refreshed.ok and int(refreshed.get("status",0)) not in [400,401,403]: return refreshed
+	signing_out=true
+	session_generation+=1
 	if not token.is_empty():
 		var r: Dictionary=await post("/auth/v1/logout?scope=local",{},true)
-		if not r.ok: return r
+		if not r.ok and int(r.get("status",0)) not in [401,403]:
+			signing_out=false; return r
 	token=""; refresh_token=""; expires_at=0
 	var cfg:=ConfigFile.new()
 	cfg.set_value("session","url",base_url); cfg.set_value("session","key",key); cfg.set_value("session","refresh","")
-	if cfg.save(SESSION_PATH)!=OK: return {"ok":false,"error":"Не вдалося очистити збережену сесію"}
+	var saved: int=cfg.save(SESSION_PATH)
+	signing_out=false
+	if saved!=OK: return {"ok":false,"error":"Не вдалося очистити збережену сесію"}
 	return {"ok":true}
 
 func session_saved() -> bool:
@@ -145,16 +174,20 @@ func session_saved() -> bool:
 	return cfg.load(SESSION_PATH)==OK and not str(cfg.get_value("session","refresh","")).is_empty()
 
 func current_user() -> Dictionary:
+	if signing_out: return session_changed()
+	var generation: int=session_generation
 	if token.is_empty() or Time.get_unix_time_from_system()+60>=expires_at:
 		var refreshed: Dictionary=await refresh_session()
 		if not refreshed.ok: return refreshed
+	if generation!=session_generation or signing_out: return session_changed()
 	var sent: String=token
 	var origin: String=base_url
 	var r: Dictionary=await post("/auth/v1/user",{},true,HTTPClient.METHOD_GET)
-	if origin!=base_url or token.is_empty(): return {"ok":false,"error":"Сесія змінилася"}
+	if origin!=base_url or token.is_empty() or generation!=session_generation or signing_out: return session_changed()
 	if int(r.get("status",0))==401:
 		if token==sent:
 			var refreshed: Dictionary=await refresh_session()
 			if not refreshed.ok: return refreshed
+		if generation!=session_generation or signing_out: return session_changed()
 		r=await post("/auth/v1/user",{},true,HTTPClient.METHOD_GET)
-	return r
+	return r if generation==session_generation and not signing_out else session_changed()

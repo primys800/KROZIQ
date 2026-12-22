@@ -54,6 +54,7 @@ jobs:
           set -o pipefail
           engine=/tmp/godot/Godot_v4.4.1-stable_linux.x86_64
           "$engine" --headless --path client --script res://tests/server_config_test.gd 2>&1 | tee /tmp/server-config.log
+          "$engine" --headless --path client --script res://tests/session_guard_test.gd 2>&1 | tee /tmp/session-guard.log
           ! grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/server-config.log
       - name: OAuth PKCE unit test
         run: |

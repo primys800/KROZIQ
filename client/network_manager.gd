@@ -231,6 +231,8 @@ func finish_google(payload: String) -> Dictionary:
 	if parts.size()!=2 or parts[0].length()!=64 or parts[1].is_empty() or cfg.is_empty() or has_saved_session():
 		return {"ok":false,"error":"Недійсний або завершений запит авторизації"}
 	configure(cfg.url,cfg.key)
+	if adapter.signing_out: return adapter.session_changed()
+	adapter.session_generation+=1
 	var r: Dictionary=await adapter.post("/auth/v1/token?grant_type=pkce",{"auth_code":parts[1],"code_verifier":parts[0]},false)
 	if not r.ok: return r
 	return adapter.accept_session(r)
