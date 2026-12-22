@@ -10,6 +10,7 @@ var online_scope: String=""
 var online_photo: Texture2D
 var online_photo_url: String=""
 var training_rewards_requested: bool=false
+var home_modes_requested: bool=false
 var online_shop_tab: int=0
 var online_shop_return: String="res://Home.tscn"
 

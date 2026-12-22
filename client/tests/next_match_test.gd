@@ -26,7 +26,8 @@ func run() -> void:
 	if game.next_match_badge.text!="1": fail("Counter decreases"); return
 	game.fields.update_state("c",{"status":"playing","you":"me","turn_player":"other"})
 	game.refresh_field_selector()
-	if game.next_match_button.visible: fail("No pending turns hides button"); return
+	if not game.next_match_button.visible or game.next_match_parts.badge.visible or not game.next_match_title.text.begins_with("Нова"): fail("Zero pending turns shows new game"); return
+	if game.next_match_button.get_parent()!=game.helper_bar or game.booster_row.get_parent()!=game.helper_bar: fail("Shortcut shares compact booster row"); return
 	game.connected=false
 	game.fields.update_state("c",{"status":"playing","you":"me","turn_player":"me","turn_no":2})
 	var target: Dictionary={"status":"playing","you":"me","p1":"me","p2":"other","turn_player":"me","turn_no":2,"deadline":null,"session_deadline":null,"manual_turn_start":true,"width":1,"height":1,"tiles":[],"clues":[],"cells":["0:0"],"board":{},"bonus_cells":[],"score1":0,"score2":0,"saved_drafts":[],"server_time":"2026-12-22T12:00:00Z"}
@@ -34,7 +35,7 @@ func run() -> void:
 	if game.match_id!="c" or game.room_code!="CCC" or not game.awaiting_my_start() or game.can_play_turn() or game.confirm.text!="▶ Мій хід": fail("Switch opens target field without starting clock"); return
 	if game.grid.get_child_count()!=1: fail("Target board rendered"); return
 	game.queue_free(); await process_frame
-	print("PASS: next match counter, hiding, direct switch and manual start preserved")
+	print("PASS: compact row, new/next states, direct switch and manual start preserved")
 	quit(0)
 func fail(message: String) -> void:
 	push_error(message); quit(1)

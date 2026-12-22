@@ -21,6 +21,8 @@ var next_match_button: Button
 var next_match_badge: Label
 var next_match_title: Label
 var next_match_loading: bool=false
+var next_match_parts: Dictionary={}
+var helper_bar: HBoxContainer
 var match_id := ""
 var room_code := ""
 var snapshot: Dictionary = {}
@@ -166,23 +168,18 @@ func _ready() -> void:
 	clue_line=Style.label("Натисніть на запитання",18); clue_line.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; clue_line.custom_minimum_size.y=36; play_panel.add_child(clue_line)
 	board_view=BoardView.new(); board_view.size_flags_vertical=Control.SIZE_EXPAND_FILL; play_panel.add_child(board_view)
 	grid=GridContainer.new(); grid.add_theme_constant_override("h_separation",1); grid.add_theme_constant_override("v_separation",1); board_view.attach(grid)
-	booster_row=HBoxContainer.new(); booster_row.add_theme_constant_override("separation",4); play_panel.add_child(booster_row)
+	helper_bar=HBoxContainer.new(); helper_bar.add_theme_constant_override("separation",5); play_panel.add_child(helper_bar)
+	booster_row=HBoxContainer.new(); booster_row.size_flags_horizontal=Control.SIZE_EXPAND_FILL; booster_row.add_theme_constant_override("separation",3); helper_bar.add_child(booster_row)
+	next_match_parts=Style.game_shortcut()
+	next_match_button=next_match_parts.button; next_match_button.name="NextMatch"; helper_bar.add_child(next_match_button)
+	next_match_title=next_match_parts.caption; next_match_badge=next_match_parts.number
+	next_match_button.pressed.connect(open_next_match)
+	next_match_button.hide()
 	tray=Rack.new(); tray.custom_minimum_size.y=64; tray.mouse_filter=Control.MOUSE_FILTER_STOP; tray.tile_returned.connect(_return_tile); play_panel.add_child(tray)
 	var actions:=HBoxContainer.new(); play_panel.add_child(actions)
 	var undo:=add_button("↶",_clear,actions); undo.custom_minimum_size.x=54
 	confirm=add_button("✓ Хід",confirm_turn_action,actions,Style.ORANGE); confirm.size_flags_horizontal=Control.SIZE_EXPAND_FILL; confirm.disabled=true
 	surrender_button=add_button("⚑",confirm_surrender,actions); surrender_button.custom_minimum_size.x=54; surrender_button.tooltip_text="Здатися"
-	next_match_button=Button.new(); next_match_button.name="NextMatch"; next_match_button.custom_minimum_size=Vector2(126,54)
-	Style.button(next_match_button,Color("#e0f8ef"),Style.NAVY,16,18); actions.add_child(next_match_button)
-	next_match_button.pressed.connect(open_next_match)
-	var inside:=MarginContainer.new(); next_match_button.add_child(inside); inside.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	for side in ["left","right","top","bottom"]: inside.add_theme_constant_override("margin_"+side,6)
-	var next_row:=HBoxContainer.new(); next_row.add_theme_constant_override("separation",4); inside.add_child(next_row)
-	next_match_title=Style.heading("Наступна\nгра ›",16); next_match_title.size_flags_horizontal=Control.SIZE_EXPAND_FILL; next_match_title.vertical_alignment=VERTICAL_ALIGNMENT_CENTER; next_row.add_child(next_match_title)
-	var badge:=PanelContainer.new(); badge.custom_minimum_size=Vector2(28,28); badge.size_flags_vertical=Control.SIZE_SHRINK_CENTER; badge.add_theme_stylebox_override("panel",Style.panel(Color("#d95443"),Color("#fff2dd"),14)); next_row.add_child(badge)
-	next_match_badge=Style.heading("0",17,Color.WHITE); badge.add_child(next_match_badge)
-	ignore_next_input(inside)
-	next_match_button.hide()
 	play_panel.hide()
 	result_panel=VBoxContainer.new(); result_panel.size_flags_vertical=Control.SIZE_EXPAND_FILL; root.add_child(result_panel); result_panel.hide()
 	timer=Timer.new(); timer.wait_time=2.5; timer.timeout.connect(_poll); add_child(timer); timer.start()
@@ -678,15 +675,10 @@ func render_online_boosters(mine: bool) -> void:
 	for i in range(4):
 		var id: String=Wallet.IDS[i]
 		var b:=Button.new()
-		b.text=names[i]; b.custom_minimum_size.y=64; b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-		Style.button(b,Color("#d5e6ed") if id=="hint" and pending_hint else Color("#f1f9ff"),Style.NAVY,14,16)
-		Style.icon_button(b,id,32); b.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER; b.vertical_icon_alignment=VERTICAL_ALIGNMENT_TOP
-		Style.counter_badge(b,int(stock.get(id,0)))
+		Style.compact_booster(b,id,names[i],int(stock.get(id,0)),id=="hint" and pending_hint)
 		b.disabled=not mine or account_snapshot.is_empty() or (bool(snapshot.get("booster_used",false)) and booster_request.is_empty()) or (not booster_request.is_empty() and booster_request.get("item")!=id)
 		b.pressed.connect(online_booster_pressed.bind(id)); booster_row.add_child(b); booster_buttons[id]=b
-		var plus:=Button.new(); plus.text="+"; plus.custom_minimum_size=Vector2(26,26)
-		Style.button(plus,Style.TEAL,Color.WHITE,17,10); b.add_child(plus)
-		plus.position=Vector2(2,1)
+		var plus:=Button.new(); b.add_child(plus); Style.compact_booster_plus(plus)
 		plus.disabled=not mine or account_snapshot.is_empty() or not booster_request.is_empty()
 		plus.pressed.connect(open_online_shop.bind(true))
 
@@ -1085,17 +1077,15 @@ func can_switch_next() -> bool:
 func refresh_next_match() -> void:
 	if not is_instance_valid(next_match_button): return
 	var count: int=fields.due_count(match_id)
-	next_match_button.visible=connected and snapshot.get("status")=="playing" and (count>0 or next_match_loading)
-	next_match_badge.text=str(count)
-	next_match_title.text="Завантаження…" if next_match_loading else "Наступна\nгра ›"
-	next_match_button.tooltip_text="Інші матчі, де ваш хід: %d"%count
+	next_match_button.visible=connected and snapshot.get("status")=="playing"
+	Style.update_game_shortcut(next_match_parts,count,next_match_loading)
 	next_match_button.disabled=not can_switch_next()
-	# Keep the main action readable alongside the compact right-hand card.
-	if is_instance_valid(confirm):
-		confirm.add_theme_font_size_override("font_size",17 if next_match_button.visible else 20)
 
 func open_next_match() -> void:
-	if not can_switch_next() or snapshot.get("status")!="playing" or fields.due_count(match_id)==0: return
+	if not can_switch_next() or snapshot.get("status")!="playing": return
+	if fields.due_count(match_id)==0:
+		Network.home_modes_requested=true
+		_go_home(); return
 	var current: String=match_id
 	var scope: String=field_scope
 	next_match_loading=true; refresh_next_match()

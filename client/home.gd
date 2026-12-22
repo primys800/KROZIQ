@@ -45,6 +45,8 @@ func _ready() -> void:
 	root_stack=Style.layout(self,true); stack=root_stack; show_home()
 	if Network.training_rewards_requested:
 		Network.training_rewards_requested=false; show_rewards(0)
+	elif Network.home_modes_requested:
+		Network.home_modes_requested=false; show_modes()
 	first_run.call_deferred()
 	Network.push_status_changed.connect(refresh_push_status)
 	field_timer=Timer.new(); field_timer.wait_time=1.0; field_timer.timeout.connect(refresh_field_label); add_child(field_timer); field_timer.start()

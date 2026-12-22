@@ -34,6 +34,14 @@ var seconds:=60
 var turn_timer: Timer
 var bot_timer: Timer
 var booster_row: HBoxContainer
+var helper_bar: HBoxContainer
+var game_shortcut: Dictionary={}
+var online_due: Array=[]
+var due_scope: String=""
+var due_busy: bool=false
+var exit_target: String="home"
+var next_online: Dictionary={}
+var due_timer: Timer
 var booster_used:=false
 var coin_balance: Label
 var booster_overlay: Control
@@ -100,7 +108,11 @@ func _ready() -> void:
 	board_view.interaction_blocked=func(): return is_instance_valid(booster_overlay) or is_instance_valid(exit_overlay) or game.finished
 	feedback=Style.label("Перетягніть літери або виберіть клітинку",18)
 	feedback.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; feedback.custom_minimum_size.y=34; stack.add_child(feedback)
-	booster_row=HBoxContainer.new(); booster_row.add_theme_constant_override("separation",5); stack.add_child(booster_row)
+	helper_bar=HBoxContainer.new(); helper_bar.add_theme_constant_override("separation",5); stack.add_child(helper_bar)
+	booster_row=HBoxContainer.new(); booster_row.size_flags_horizontal=Control.SIZE_EXPAND_FILL; booster_row.add_theme_constant_override("separation",3); helper_bar.add_child(booster_row)
+	game_shortcut=Style.game_shortcut(); helper_bar.add_child(game_shortcut.button); game_shortcut.button.pressed.connect(choose_new_or_next)
+	due_timer=Timer.new(); due_timer.wait_time=20; due_timer.timeout.connect(refresh_online_due); add_child(due_timer); due_timer.start()
+	if Network.has_saved_session(): refresh_online_due.call_deferred()
 	var buttons:=HBoxContainer.new(); buttons.add_theme_constant_override("separation",5); stack.add_child(buttons)
 	clear_button=Button.new(); clear_button.text="↶"; clear_button.custom_minimum_size=Vector2(46,60)
 	Style.button(clear_button,Color.WHITE,Style.NAVY,24,14); clear_button.pressed.connect(clear_drafts); buttons.add_child(clear_button)
@@ -216,13 +228,7 @@ func render_boosters(mine: bool) -> void:
 	for i in range(4):
 		var id: String=Wallet.IDS[i]
 		var b:=Button.new()
-		b.text=short_names[i]
-		b.custom_minimum_size.y=78; b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-		Style.button(b,Color("#f1f9ff"),Style.NAVY,15,18)
-		Style.icon_button(b,id,44)
-		Style.counter_badge(b,int(Wallet.stock[id]))
-		b.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
-		b.vertical_icon_alignment=VERTICAL_ALIGNMENT_TOP
+		Style.compact_booster(b,id,short_names[i],int(Wallet.stock[id]),id=="hint" and hint_pending)
 		b.disabled=not mine or booster_used
 		b.focus_mode=Control.FOCUS_NONE
 		if b.disabled:
@@ -232,11 +238,8 @@ func render_boosters(mine: bool) -> void:
 		if id=="hint" and hint_pending: b.add_theme_stylebox_override("normal",Style.glossy(Color("#d5e6ed"),18))
 		b.pressed.connect(on_booster_pressed.bind(id)); booster_row.add_child(b)
 		booster_buttons[id]=b
-		var plus:=Button.new(); plus.text="+"; plus.custom_minimum_size=Vector2(30,30)
-		Style.button(plus,Style.TEAL,Color.WHITE,20,12)
+		var plus:=Button.new(); b.add_child(plus); Style.compact_booster_plus(plus)
 		plus.tooltip_text="Купити "+str(Wallet.NAMES[id])
-		b.add_child(plus); plus.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
-		plus.offset_left=2; plus.offset_top=1; plus.offset_right=32; plus.offset_bottom=31
 		plus.disabled=not mine or game.finished
 		plus.focus_mode=Control.FOCUS_NONE
 		plus.pressed.connect(open_booster_offer.bind(id))
@@ -531,8 +534,12 @@ func go_home() -> void:
 	get_tree().change_scene_to_file("res://Home.tscn")
 
 func confirm_exit() -> void:
+	exit_target="home"; next_online={}
+	show_exit_confirmation()
+
+func show_exit_confirmation() -> void:
 	if is_instance_valid(booster_overlay): close_booster_offer(); return
-	if game.finished: go_home(); return
+	if game.finished: navigate_after_training(); return
 	if is_instance_valid(exit_overlay): return
 	var dialog: Dictionary=Style.popup(self)
 	exit_overlay=dialog.overlay
@@ -669,4 +676,53 @@ func abandon_match() -> void:
 		var spent: int=Wallet.settle_field_loss(match_id,true)
 		if spent<0:
 			feedback.text="Не вдалося зберегти результат"; close_exit(); return
+	navigate_after_training()
+
+func refresh_online_due() -> void:
+	if due_busy or not is_instance_valid(helper_bar): return
+	if not Network.has_saved_session():
+		online_due=[]; due_scope=""; Style.update_game_shortcut(game_shortcut,0); return
+	due_busy=true
+	var session: Dictionary=await Network.resume_session()
+	if not is_inside_tree(): return
+	var scope: String=Network.account_scope()
+	if not session.ok or scope.is_empty():
+		due_busy=false; online_due=[]; due_scope=""; Style.update_game_shortcut(game_shortcut,0); return
+	var r: Dictionary=await Network.match_list()
+	if not is_inside_tree(): return
+	due_busy=false
+	if scope!=Network.account_scope() or not r.ok or not r.data is Array:
+		online_due=[]; due_scope=""; Style.update_game_shortcut(game_shortcut,0); return
+	online_due=[]
+	for row in r.data:
+		if row is Dictionary and row.get("status")=="playing" and row.get("you")!=null and row.get("you")==row.get("turn_player"): online_due.append(row)
+	due_scope=scope; Style.update_game_shortcut(game_shortcut,online_due.size())
+
+func choose_new_or_next() -> void:
+	if reviewing or is_instance_valid(booster_overlay) or is_instance_valid(exit_overlay) or due_busy: return
+	exit_target="modes"; next_online={}
+	if not online_due.is_empty() and not due_scope.is_empty() and due_scope==Network.account_scope():
+		# Verify again before asking to leave the local game.
+		due_busy=true
+		Style.update_game_shortcut(game_shortcut,online_due.size(),true)
+		var candidates: Array=online_due.duplicate(true)
+		for row in candidates:
+			var r: Dictionary=await Network.state(str(row.id))
+			if not is_inside_tree(): return
+			if due_scope!=Network.account_scope(): break
+			if r.ok and r.data is Dictionary and r.data.get("status")=="playing" and r.data.get("you")!=null and r.data.get("you")==r.data.get("turn_player"):
+				next_online=row; exit_target="online"; break
+		due_busy=false
+		Style.update_game_shortcut(game_shortcut,online_due.size())
+		if exit_target!="online":
+			await refresh_online_due()
+			return
+	# The existing confirmation is required for unfinished bot games.
+	show_exit_confirmation()
+
+func navigate_after_training() -> void:
+	if exit_target=="online" and not next_online.is_empty() and due_scope==Network.account_scope():
+		Network.open_match_id=str(next_online.id); Network.open_match_code=str(next_online.get("code",""))
+		get_tree().change_scene_to_file("res://Main.tscn"); return
+	if exit_target=="modes": Network.home_modes_requested=true
 	go_home()

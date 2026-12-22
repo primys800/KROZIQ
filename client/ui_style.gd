@@ -233,3 +233,50 @@ static func progress_bar(value: int,target: int) -> ProgressBar:
 	bar.add_theme_stylebox_override("background",panel(Color("#dcecf5"),Color.WHITE,10))
 	bar.add_theme_stylebox_override("fill",glossy(TEAL,10))
 	return bar
+
+static func compact_booster(b: Button,id: String,caption: String,count: int,selected: bool=false) -> void:
+	b.text=caption
+	b.custom_minimum_size=Vector2(0,58); b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	button(b,Color("#d5e6ed") if selected else Color("#f1f9ff"),NAVY,12,13)
+	icon_button(b,id,27)
+	b.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER; b.vertical_icon_alignment=VERTICAL_ALIGNMENT_TOP
+	b.add_theme_constant_override("h_separation",1)
+	var badge:=PanelContainer.new(); badge.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	var skin:=panel(Color("#ffd64b"),Color.WHITE,10)
+	for side in [SIDE_LEFT,SIDE_TOP,SIDE_RIGHT,SIDE_BOTTOM]: skin.set_content_margin(side,1)
+	badge.add_theme_stylebox_override("panel",skin); b.add_child(badge)
+	badge.set_anchor(SIDE_LEFT,1.0); badge.set_anchor(SIDE_RIGHT,1.0)
+	badge.offset_left=-22; badge.offset_right=-1; badge.offset_top=0; badge.offset_bottom=21
+	var n:=label(str(count),12,Color("#49330e")); n.mouse_filter=Control.MOUSE_FILTER_IGNORE; badge.add_child(n)
+
+static func compact_booster_plus(b: Button) -> void:
+	b.text="+"; b.custom_minimum_size=Vector2(22,22)
+	button(b,TEAL,Color.WHITE,15,8)
+	b.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	b.offset_left=1; b.offset_top=0; b.offset_right=23; b.offset_bottom=22
+	b.focus_mode=Control.FOCUS_NONE
+
+static func game_shortcut() -> Dictionary:
+	var b:=Button.new(); b.custom_minimum_size=Vector2(144,58); b.size_flags_vertical=Control.SIZE_FILL
+	button(b,TEAL,Color.WHITE,16,22)
+	var m:=MarginContainer.new(); b.add_child(m); m.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	for side in ["left","right","top","bottom"]: m.add_theme_constant_override("margin_"+side,5)
+	var row:=HBoxContainer.new(); row.add_theme_constant_override("separation",3); m.add_child(row)
+	var icon:=art("friends",Vector2(23,23)); icon.size_flags_vertical=Control.SIZE_SHRINK_CENTER; row.add_child(icon)
+	var caption:=heading("Нова\nгра ›",15,Color.WHITE)
+	caption.size_flags_horizontal=Control.SIZE_EXPAND_FILL; caption.vertical_alignment=VERTICAL_ALIGNMENT_CENTER; row.add_child(caption)
+	var badge:=PanelContainer.new(); badge.custom_minimum_size=Vector2(27,27); badge.size_flags_vertical=Control.SIZE_SHRINK_CENTER
+	badge.add_theme_stylebox_override("panel",panel(Color("#d95443"),Color("#fff2dd"),14)); row.add_child(badge)
+	var number:=heading("0",15,Color.WHITE); badge.add_child(number); badge.hide()
+	ignore_shortcut_input(m)
+	return {"button":b,"caption":caption,"badge":badge,"number":number,"icon":icon}
+
+static func ignore_shortcut_input(node: Node) -> void:
+	if node is Control: node.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	for child in node.get_children(): ignore_shortcut_input(child)
+
+static func update_game_shortcut(parts: Dictionary,count: int,loading: bool=false) -> void:
+	parts.caption.text="Пошук…" if loading else ("Наступна\nгра ›" if count>0 else "Нова\nгра ›")
+	parts.number.text=str(count); parts.badge.visible=count>0 and not loading
+	parts.icon.texture=texture("friends" if count>0 else "play")
+	parts.button.tooltip_text="Інші матчі, де ваш хід: %d"%count if count>0 else "Вибрати нову гру"
