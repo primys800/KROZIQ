@@ -294,6 +294,8 @@ func add_field_offers() -> void:
 	status.add_child(fields_label)
 	var explanation:=Style.label("5 стандартних полів. Поразка −1. Відновлення +1 кожні 30 хвилин до 5. Перемога й нічия без витрат." + (" Активні матчі та кімнати резервують поля. Безліміт на 6 год: до 20 одночасних матчів або більше за наявності більшого запасу; поразки без списання." if is_online_shop() else ""),17)
 	explanation.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; status.add_child(explanation)
+	var future_ad:=Style.label("У майбутньому +1 поле можна буде отримати за добровільний перегляд реклами. Наразі недоступно.",16)
+	future_ad.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; status.add_child(future_ad)
 	for id in ["field","unlimited_fields"]:
 		var col:=product_card()
 		var row:=HBoxContainer.new(); col.add_child(row)

@@ -103,3 +103,10 @@ Set GitHub Actions repository secret `KROZIQ_FIREBASE_CONFIG` to the complete Fi
 
 ## Online 0.1.59 manual turn start
 Apply `server/015_manual_turn_start.sql` only after migration 014 and passing CI. Existing playing matches retain board, scores, saved drafts and session lifetime, but their current turn waits for manual start. `kroziq_start_turn` is authenticated and idempotent for the current player; all mutations require a started turn. The 24-hour session limit and scheduler remain active. Upgrade both players to 0.1.59 when applying migration 015; earlier APKs cannot explicitly start new turns. Result photos use approved HTTPS provider hosts only, with initials/custom avatar fallback. End-to-end photo availability depends on the provider and network.
+
+## 019 — економіка KROZIQ 0.1.72
+
+- Для наявної бази після 018 застосувати лише `server/019_economy_balance.sql` після успішних CI-тестів, не перевстановлювати базу. Синхронно оновити APK: старі клієнти можуть показувати попередні ціни. Сервер завжди визначає фактичну вартість.
+- Нові гравці: 50 KRO. Наявні баланси та історичні нарахування/чеки не перераховуються. Матчі, завершені після міграції: floor(бали × 0,7); здача власного матчу — 0. Рахунок і щоденні нагороди без змін.
+- Бустери 180/220/260/400; набори 1000/2850/4500/8500; поле 450; безліміт 1800 KRO.
+- Майбутні добровільні rewarded ads: 1 бустер або +1 поле за підтверджену винагороду, спільний наявний серверний ліміт 5 на добу UTC, nonce та ідемпотентний grant. Безліміт не входить. SDK та довірений зовнішній верифікатор не підключені; не вмикати ads_enabled. Ціни реальних покупок і рекламний ліміт можна переглянути перед запуском монетизації.

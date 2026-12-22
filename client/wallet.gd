@@ -1,21 +1,23 @@
 extends Node
 const IDS=["hint","time","replace","super"]
-const PRICES={"hint":30,"time":40,"replace":50,"super":80}
+const PRICES={"hint":180,"time":220,"replace":260,"super":400}
 const NAMES={"hint":"Підказка","time":"+15 секунд","replace":"Заміна літер","super":"Суперпідказка"}
-const PACKS={1:180,3:510,5:800,10:1500}
+const PACKS={1:1000,3:2850,5:4500,10:8500}
 const SAVE_PATH="user://training_wallet.cfg"
 const FIELD_MAX: int=5
 const FIELD_REGEN: int=1800
 const FIELD_UNLIMITED_SECONDS: int=21600
-const FIELD_PRICE: int=100
-const FIELD_UNLIMITED_PRICE: int=500
+const FIELD_PRICE: int=450
+const FIELD_UNLIMITED_PRICE: int=1800
+const STARTING_COINS: int=50
+const MATCH_REWARD_PERCENT: int=70
 var fields: int=5
 var extra_fields: int=0
 var field_next_at: int=0
 var unlimited_until: int=0
 var field_results: Dictionary={}
 var shop_initial_tab: int=0
-var coins:=200
+var coins:=STARTING_COINS
 var stock: Dictionary={"hint":0,"time":0,"replace":0,"super":0}
 var last_day: String=""
 var daily_streak: int=0
@@ -26,7 +28,7 @@ func _ready() -> void:
 func load_wallet() -> void:
 	var c:=ConfigFile.new()
 	if c.load(storage_path)==OK:
-		coins=maxi(0,int(c.get_value("wallet","coins",200)))
+		coins=maxi(0,int(c.get_value("wallet","coins",STARTING_COINS)))
 		for id in IDS: stock[id]=maxi(0,int(c.get_value("stock",id,0)))
 		last_day=str(c.get_value("wallet","day",""))
 		daily_streak=maxi(0,int(c.get_value("wallet","daily_streak",1 if not last_day.is_empty() else 0)))
@@ -101,12 +103,15 @@ func grant_reward(key: String,amount: int) -> bool:
 	coins-=amount; reward_claims.erase(key)
 	return false
 
-# Award match points as KRO only after the completed match is persisted.
+# Award floor(score × 0.7) only after completion; saved claims retain their original amount.
+static func match_reward(score: int) -> int:
+	return maxi(0,score)*MATCH_REWARD_PERCENT/100
 func settle_match(match_id: String,score: int,completed: bool) -> int:
 	if not completed or match_id.is_empty() or score<=0: return 0
 	var key: String="match:"+match_id
 	if reward_claims.has(key): return int(reward_claims[key])
-	return score if grant_reward(key,score) else 0
+	var reward: int=match_reward(score)
+	return reward if grant_reward(key,reward) else 0
 
 func field_now(now: int=-1) -> int:
 	return int(Time.get_unix_time_from_system()) if now<0 else now

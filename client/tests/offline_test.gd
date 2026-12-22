@@ -85,8 +85,11 @@ func test_wallet_and_boosters() -> void:
 	var w=preload("res://wallet.gd").new()
 	w.storage_path="user://ci_wallet_test.cfg"
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(w.storage_path))
-	check(w.price("hint",5)==135,"bundle pricing")
-	check(w.price("hint",2)==60 and w.price("time",2)==80 and w.price("replace",2)==100 and w.price("super",2)==160,"two booster pricing")
+	check(w.coins==50 and w.match_reward(98)==68 and w.match_reward(1)==0,"new wallet and integer reward")
+	check(w.price("hint",5)==810,"bundle pricing")
+	check(w.price("hint",2)==360 and w.price("time",2)==440 and w.price("replace",2)==520 and w.price("super",2)==800,"two booster pricing")
+	check(not w.buy("hint",1),"new wallet cannot buy immediately")
+	w.coins=875
 	check(w.buy("hint",5) and w.coins==65 and w.stock.hint==5,"buy five")
 	check(not w.buy("super",1),"insufficient balance")
 	check(w.consume("hint") and w.stock.hint==4,"consume")
@@ -95,9 +98,9 @@ func test_wallet_and_boosters() -> void:
 	restored.storage_path=w.storage_path; restored.load_wallet()
 	check(restored.coins==85 and restored.stock.hint==4,"wallet persistence")
 	check(restored.settle_match("test",70,false)==0 and restored.coins==85,"no KRO before completion")
-	check(restored.settle_match("test",70,true)==70 and restored.coins==155,"KRO paid after match")
-	check(restored.settle_match("test",70,true)==70 and restored.coins==155,"no duplicate match reward")
-	restored.coins=200
+	check(restored.settle_match("test",70,true)==49 and restored.coins==134,"KRO paid after match")
+	check(restored.settle_match("test",70,true)==49 and restored.coins==134,"no duplicate match reward")
+	restored.coins=1020
 	check(restored.buy_pack(1) and restored.coins==20 and restored.stock.super==1,"mixed pack")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(w.storage_path))
 	w.free(); restored.free()

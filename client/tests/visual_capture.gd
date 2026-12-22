@@ -70,7 +70,7 @@ func run() -> void:
 	shop.close_notice(); await process_frame
 	var old_path: String=wallet.storage_path
 	var old_coins: int=wallet.coins
-	wallet.storage_path="user://ci_visual_purchase.cfg"; wallet.coins=200
+	wallet.storage_path="user://ci_visual_purchase.cfg"; wallet.coins=1000
 	shop.show_tab(0); shop.buy("hint",1); await capture("19-purchase")
 	wallet.coins=old_coins; wallet.storage_path=old_path
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://ci_visual_purchase.cfg"))

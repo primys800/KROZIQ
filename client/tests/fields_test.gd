@@ -24,10 +24,10 @@ func run() -> void:
 	check(w.fields==3 and w.field_next_at==now+7200,"offline elapsed recovery")
 	w.refresh_fields(now+10000)
 	check(w.fields==5 and w.field_next_at==0,"cap at five")
-	w.coins=1000
-	check(w.buy_field_offer("field",now+10000) and w.extra_fields==1 and w.coins==900,"paid extra field")
+	w.coins=3000
+	check(w.buy_field_offer("field",now+10000) and w.extra_fields==1 and w.coins==2550,"paid extra field")
 	w.settle_field_loss("loss-after-buy",true,now+10000)
-	check(w.buy_field_offer("field",now+10000) and w.fields==5 and w.extra_fields==1 and w.coins==800,"refill missing field")
+	check(w.buy_field_offer("field",now+10000) and w.fields==5 and w.extra_fields==1 and w.coins==2100,"refill missing field")
 	check(w.buy_field_offer("unlimited_fields",now+10000) and w.unlimited_until==now+31600 and w.coins==300,"six hour pass")
 	check(w.settle_field_loss("protected",true,now+10001)==0 and w.fields==5,"unlimited protects loss")
 	check(w.settle_field_loss("protected",true,now+31600)==0 and w.fields==5,"protected result not charged again")
@@ -72,7 +72,7 @@ func check_ui() -> void:
 	wallet.storage_path="user://ci_fields_ui.cfg"
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(wallet.storage_path))
 	wallet.fields=1; wallet.extra_fields=0; wallet.field_next_at=0
-	wallet.unlimited_until=0; wallet.field_results={}; wallet.coins=1000
+	wallet.unlimited_until=0; wallet.field_results={}; wallet.coins=3000
 	var old_claims: Dictionary=wallet.reward_claims.duplicate()
 	var screen=load("res://Offline.tscn").instantiate()
 	get_root().add_child(screen)
@@ -100,10 +100,10 @@ func check_ui() -> void:
 	for frame in range(4): await process_frame
 	check(shop.tab==3 and shop.field_offer_buttons.size()==2,"shop-only field offers")
 	shop.field_offer_buttons.field.pressed.emit()
-	check(wallet.fields==1 and wallet.coins==900 and shop.notice_title.text=="Покупка вдала!","purchase restores field")
+	check(wallet.fields==1 and wallet.coins==2550 and shop.notice_title.text=="Покупка вдала!","purchase restores field")
 	shop.close_notice()
 	shop.field_offer_buttons.unlimited_fields.pressed.emit()
-	check(wallet.unlimited_active() and wallet.coins==400,"unlimited offer activates")
+	check(wallet.unlimited_active() and wallet.coins==750,"unlimited offer activates")
 	shop.queue_free(); await process_frame
 	wallet.restore_field_state(before); wallet.reward_claims=old_claims; wallet.storage_path=old_path
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://ci_fields_ui.cfg"))

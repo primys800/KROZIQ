@@ -11,7 +11,7 @@ func run() -> void:
 	var old_stock: Dictionary=wallet.stock.duplicate()
 	var old_claims: Dictionary=wallet.reward_claims.duplicate()
 	wallet.storage_path="user://ci_ui_regression.cfg"
-	wallet.coins=200
+	wallet.coins=1000
 	wallet.stock={"hint":2,"time":2,"replace":2,"super":2}
 	var game=load("res://Offline.tscn").instantiate()
 	get_root().add_child(game)
@@ -32,27 +32,27 @@ func run() -> void:
 	game.open_booster_offer("time")
 	check(is_instance_valid(game.booster_overlay) and game.turn_timer.paused,"in-match booster shop pauses bot-match timer")
 	check(game.booster_ad_button.disabled,"future ad reward unavailable")
-	check(game.booster_buy_button.text=="+2 за 80 KRO","match price shown")
+	check(game.booster_buy_button.text=="+2 за 440 KRO","match price shown")
 	var old_seconds: int=game.seconds
 	game.tick()
 	check(game.seconds==old_seconds,"timer unchanged during purchase")
 	game.buy_match_boosters()
-	check(wallet.coins==120 and wallet.stock.time==2 and game.coin_balance.text=="120","two boosters credited and coin balance updated")
+	check(wallet.coins==560 and wallet.stock.time==2 and game.coin_balance.text=="560","two boosters credited and coin balance updated")
 	check(game.booster_notice.text.contains("Покупка вдала!"),"match purchase confirmation")
 	game.buy_match_boosters()
 	game.buy_match_boosters()
-	check(wallet.coins==40 and wallet.stock.time==4 and game.booster_buy_button.disabled,"insufficient funds do not charge")
+	check(wallet.coins==120 and wallet.stock.time==4 and game.booster_buy_button.disabled,"insufficient funds do not charge")
 	game.close_booster_offer()
 	check(not game.turn_timer.paused and game.booster_used,"purchase preserves turn limit")
 	game.use_booster("time")
 	check(wallet.stock.time==4 and game.seconds==old_seconds,"cannot use second booster")
 	game.restart()
-	wallet.coins=200; wallet.stock.hint=0
+	wallet.coins=1000; wallet.stock.hint=0
 	game.render()
 	game.booster_plus.hint.pressed.emit()
 	check(is_instance_valid(game.booster_overlay) and game.booster_use_button.disabled,"empty hint opens offer")
 	game.booster_buy_button.pressed.emit()
-	check(wallet.coins==140 and wallet.stock.hint==2 and not game.booster_use_button.disabled,"purchased hint usable immediately")
+	check(wallet.coins==640 and wallet.stock.hint==2 and not game.booster_use_button.disabled,"purchased hint usable immediately")
 	check(game.selected==-1,"no preselected tile needed")
 	game.booster_use_button.pressed.emit()
 	check(not is_instance_valid(game.booster_overlay) and game.hint_pending and not game.booster_used and wallet.stock.hint==2,"hint awaits target before spending")
@@ -87,7 +87,7 @@ func run() -> void:
 	game.submit_turn()
 	check(game.revealed_hints.has(missing_cell),"pass keeps reveal for future turns")
 	game.restart()
-	wallet.coins=200; wallet.stock.time=0
+	wallet.coins=1000; wallet.stock.time=0
 	game.render()
 	game.booster_plus.time.pressed.emit()
 	game.booster_buy_button.pressed.emit()
@@ -114,7 +114,7 @@ func run() -> void:
 	game.review_timer.stop(); game.finish_review()
 	check_ui_refill(game,initial)
 	check(game.match_stats.wrong==1 and game.match_stats.correct==0 and game.game.scores[0]==0,"wrong tile earns no points")
-	wallet.coins=200; wallet.stock.time=0; wallet.stock.hint=2
+	wallet.coins=1000; wallet.stock.time=0; wallet.stock.hint=2
 	game.queue_free()
 	await process_frame
 	var shop=load("res://Shop.tscn").instantiate()
@@ -125,19 +125,19 @@ func run() -> void:
 	check(shop.scroll.get_v_scroll_bar().max_value>shop.scroll.get_v_scroll_bar().page,"scroll content exceeds viewport")
 	shop.scroll.scroll_vertical=120
 	shop.set_quantity("hint",5)
-	check(shop.quantity_labels.hint.text=="5" and shop.price_buttons.hint.text=="135 KRO","quantity and price display")
+	check(shop.quantity_labels.hint.text=="5" and shop.price_buttons.hint.text=="810 KRO","quantity and price display")
 	shop.set_quantity("hint",1)
 	shop.buy_selected("hint")
-	check(wallet.coins==170 and shop.notice_title.text=="Покупка вдала!","purchase popup")
-	check(shop.notice_detail.text.contains("Залишок: 170 KRO") and shop.notice_detail.text.contains("У запасі: ×3"),"purchase receipt")
+	check(wallet.coins==820 and shop.notice_title.text=="Покупка вдала!","purchase popup")
+	check(shop.notice_detail.text.contains("Залишок: 820 KRO") and shop.notice_detail.text.contains("У запасі: ×3"),"purchase receipt")
 	shop.buy("hint",1)
-	check(wallet.coins==170,"modal blocks duplicate purchase")
+	check(wallet.coins==820,"modal blocks duplicate purchase")
 	shop.close_notice()
 	for frame in range(5): await process_frame
 	check(shop.scroll.scroll_vertical==120,"purchase keeps scroll position")
 	shop.buy_pack(1)
-	check(wallet.coins==170 and shop.notice_title.text=="Недостатньо монет","shortage popup")
-	check(shop.notice_detail.text.contains("10 KRO"),"exact missing amount")
+	check(wallet.coins==820 and shop.notice_title.text=="Недостатньо монет","shortage popup")
+	check(shop.notice_detail.text.contains("180 KRO"),"exact missing amount")
 	shop.close_notice(true)
 	check(shop.tab==2,"go to coins")
 	shop.show_tab(1)
@@ -173,7 +173,7 @@ func run() -> void:
 	check(is_instance_valid(rules) and rules.get_v_scroll_bar().max_value>rules.get_v_scroll_bar().page,"Rules page scrolls")
 	var all_rules: String=""
 	for label in rules.find_children("*","Label",true,false): all_rules+=label.text+" "
-	for required in ["5 полів","одним суперником","30 хвилин","20 одночасних","6 годин","24 годин","60 секунд","Поразка"]:
+	for required in ["5 полів","одним суперником","30 хвилин","20 одночасних","6 годин","24 годин","60 секунд","Поразка","70%","450 KRO","1800 KRO"]:
 		check(all_rules.contains(required),"Rules cover "+required)
 	var style=preload("res://ui_style.gd")
 	var bell:=Button.new(); bell.custom_minimum_size=Vector2(54,48); home.add_child(bell); bell.size=Vector2(54,48)
