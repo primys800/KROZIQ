@@ -58,10 +58,12 @@ gradle = build / "build.gradle"
 data = gradle.read_text(encoding="utf-8")
 assert data.count("dependencies {")==1
 # Pin the token-based SDK compatible with this project's Android 34 template.
-gradle.write_text(data.replace("dependencies {", 'dependencies {\n    implementation "com.google.firebase:firebase-messaging:24.0.3"',1),encoding="utf-8")
+gradle.write_text(data.replace("dependencies {", 'dependencies {\n    implementation "com.google.firebase:firebase-messaging:24.0.3"\n    implementation "com.google.android.gms:play-services-ads:24.0.0"\n    implementation "com.google.android.ump:user-messaging-platform:3.1.0"',1),encoding="utf-8")
 data = manifest.read_text(encoding="utf-8")
 data = data.replace("<application", '<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <application',1)
-service = """        <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" />
+service = """        <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="ca-app-pub-3940256099942544~3347511713" />
+        <meta-data android:name="com.google.android.gms.ads.DELAY_APP_MEASUREMENT_INIT" android:value="true" />
+        <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" />
         <meta-data android:name="firebase_analytics_collection_enabled" android:value="false" />
         <activity android:name="com.godot.game.KroziqNotificationClick" android:exported="false" android:noHistory="true" android:excludeFromRecents="true" android:theme="@android:style/Theme.NoDisplay" />
         <service android:name="com.godot.game.KroziqMessagingService" android:exported="false">
@@ -69,5 +71,5 @@ service = """        <meta-data android:name="firebase_messaging_auto_init_enabl
         </service>
 """
 manifest.write_text(data.replace("</application>", service+"    </application>"),encoding="utf-8")
-for name in ("KroziqPush.java","KroziqMessagingService.java","KroziqNotificationClick.java"):
+for name in ("KroziqPush.java","KroziqMessagingService.java","KroziqNotificationClick.java","KroziqAds.java"):
     shutil.copyfile(Path("android_native")/name,target.parent/name)

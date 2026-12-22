@@ -1,0 +1,6 @@
+# KROZIQ rewarded ads, phase 1 (0.1.76)
+- Apply 023 after 022. Boosters have no daily cap; fields have a separate provisional 2-per-UTC-day cap. A completed ad is worth one item, and 6h unlimited fields are KRO-only. Provider availability and invalid-traffic rules still apply.
+- The Android store exposes an explicitly labelled test-only RewardedAd via Google's sample app/ad unit IDs. UMP consent is requested before ad load. Test completion never changes real balances. No forced ads or active-turn ads.
+- Production ads and Play Billing stay disabled. Do not enable ads_enabled yet. Create the real Android AdMob app for com.kroziq.game and rewarded unit (reward amount 1, item kro_reward). Configure consent messages and privacy policy.
+- Next: signed AdMob SSV callback validates Google's ECDSA signature, allowlisted real ad unit and reward, and session ID. Only the service-role verifier can invoke kroziq_accept_admob. Keep credentials server-side. Real client session creation, SSV options, pending-state polling/cancellation, and per-account test are required before enabling live ads.
+- Google Play Billing catalog and prices are unchanged pending final approval. The test SDK is not evidence of actual ads, revenue, or provider approval.

@@ -39,6 +39,7 @@ func shop_can_buy() -> bool:
 func show_tab(index: int,preserve_scroll: bool=false) -> void:
 	if busy: return
 	super.show_tab(index,preserve_scroll)
+	if index==0 or index==3: add_test_ad_card()
 	info.text=status_text
 	if account_data.is_empty() or not pending.is_empty():
 		var panel:=product_card()
@@ -168,6 +169,44 @@ func purchase_item(id: String,n: int) -> void:
 	show_tab(tab,true)
 	Preferences.play_effect("correct"); Preferences.pulse(40)
 	show_notice("Покупка вдала!","Списано: %d KRO\nОнлайн-баланс: %d KRO"%[int(receipt.get("price",cost)),int(account_data.get("coins",0))],true,false,"gift" if id=="pack" else id)
+
+# Test ads never grant an online booster or mutate the training wallet.
+func test_ad_bridge():
+	if not OS.has_feature("android") or not Engine.has_singleton("AndroidRuntime") or not Engine.has_singleton("JavaClassWrapper"): return null
+	return Engine.get_singleton("JavaClassWrapper").wrap("com.godot.game.KroziqAds")
+
+func add_test_ad_card() -> void:
+	var bridge=test_ad_bridge()
+	if bridge==null: return
+	var col:=product_card()
+	content.move_child(col.get_parent(),0)
+	col.add_child(Style.heading("AdMob • тестування",21))
+	var label:=Style.label("Тестова реклама Google. Ігрові винагороди та реальні платежі поки не активовані.",16)
+	label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; col.add_child(label)
+	var b:=Button.new(); b.name="TestRewardedAd"; b.text="Переглянути тестову рекламу"; b.custom_minimum_size.y=52
+	Style.button(b,Style.TEAL,Color.WHITE,18); col.add_child(b); b.pressed.connect(show_test_ad)
+	var privacy:=Button.new(); privacy.text="Налаштування приватності"; privacy.custom_minimum_size.y=46
+	Style.button(privacy,Color.WHITE,Style.NAVY,16); col.add_child(privacy); privacy.pressed.connect(ad_privacy)
+
+func ad_privacy() -> void:
+	var bridge=test_ad_bridge()
+	if bridge!=null: bridge.privacy(Engine.get_singleton("AndroidRuntime").getActivity())
+
+func show_test_ad() -> void:
+	if busy or is_instance_valid(notice): return
+	var bridge=test_ad_bridge()
+	if bridge==null: return
+	busy=true; info.text="Завантаження тестової реклами…"
+	if not bool(bridge.showTest(Engine.get_singleton("AndroidRuntime").getActivity())):
+		busy=false; info.text="Реклама недоступна"; return
+	# Do not use wall-clock timeout to interrupt a fullscreen ad. The SDK reports its terminal state.
+	while is_inside_tree() and str(bridge.status()) in ["consent","loading","showing"]:
+		await get_tree().create_timer(0.5).timeout
+	if not is_inside_tree(): return
+	var state: String=str(bridge.status())
+	busy=false
+	status_text="Тестовий перегляд завершено. Нагороду не нараховано." if state=="test_completed" else ("Перегляд скасовано." if state=="cancelled" else "Реклама недоступна: "+state)
+	show_tab(tab,true)
 
 func go_home() -> void:
 	if busy: return
