@@ -9,6 +9,7 @@ var refresh_busy: bool=false
 var session_generation: int=0
 var signing_out: bool=false
 signal refresh_finished(result: Dictionary)
+signal session_invalidated
 
 func configure(url: String, public_key: String) -> void:
 	var next_url: String=url.strip_edges().trim_suffix("/")
@@ -64,6 +65,9 @@ func refresh_session() -> Dictionary:
 	if generation!=session_generation or signing_out or original_url!=base_url or original_refresh!=refresh_token:
 		r={"ok":false,"error":"Сесія змінилася"}
 	elif r.ok: r=accept_session(r)
+	elif terminal_refresh_error(r):
+		var cleared: bool=clear_local_session()
+		r={"ok":false,"error":"Сесія завершена. Увійдіть знову." if cleared else "Сесія завершена, але не вдалося очистити збережений вхід.","status":401,"session_expired":true}
 	refresh_busy=false
 	refresh_finished.emit(r)
 	return r
@@ -131,7 +135,7 @@ func post(path: String, body: Dictionary, authenticated: bool, method: int=HTTPC
 	if res[0] != HTTPRequest.RESULT_SUCCESS:
 		return {"ok":false,"error":"Немає зв'язку із сервером"}
 	if res[1] < 200 or res[1] >= 300:
-		return {"ok":false,"error":str(parsed.get("message",parsed.get("msg","HTTP "+str(res[1])))) if parsed is Dictionary else "HTTP "+str(res[1]),"status":res[1]}
+		return {"ok":false,"error":str(parsed.get("message",parsed.get("msg","HTTP "+str(res[1])))) if parsed is Dictionary else "HTTP "+str(res[1]),"status":res[1],"error_code":str(parsed.get("error_code",parsed.get("code",""))) if parsed is Dictionary else ""}
 	return {"ok":true,"data":parsed}
 
 # Passwords are sent over HTTPS only, never stored in config files.
@@ -149,6 +153,20 @@ func email_sign_in(email: String,password: String,register: bool=false) -> Dicti
 func session_changed() -> Dictionary:
 	return {"ok":false,"error":"Сесія змінилася"}
 
+# Only explicit terminal Auth errors invalidate credentials. Network failures,
+# rate limits, generic 401 responses and server outages must preserve them.
+static func terminal_refresh_error(result: Dictionary) -> bool:
+	return int(result.get("status",0)) in [400,401,403,404,422] and str(result.get("error_code","")) in ["refresh_token_not_found","session_not_found","session_expired","user_not_found"]
+
+func clear_local_session() -> bool:
+	session_generation+=1
+	token=""; refresh_token=""; expires_at=0
+	var cfg:=ConfigFile.new()
+	cfg.set_value("session","url",base_url); cfg.set_value("session","key",key); cfg.set_value("session","refresh","")
+	var saved: bool=cfg.save(SESSION_PATH)==OK
+	session_invalidated.emit()
+	return saved
+
 func sign_out() -> Dictionary:
 	if signing_out: return session_changed()
 	# Resolve a saved/expired session before attempting to revoke it.
@@ -161,12 +179,9 @@ func sign_out() -> Dictionary:
 		var r: Dictionary=await post("/auth/v1/logout?scope=local",{},true)
 		if not r.ok and int(r.get("status",0)) not in [401,403]:
 			signing_out=false; return r
-	token=""; refresh_token=""; expires_at=0
-	var cfg:=ConfigFile.new()
-	cfg.set_value("session","url",base_url); cfg.set_value("session","key",key); cfg.set_value("session","refresh","")
-	var saved: int=cfg.save(SESSION_PATH)
+	var saved: bool=clear_local_session()
 	signing_out=false
-	if saved!=OK: return {"ok":false,"error":"Не вдалося очистити збережену сесію"}
+	if not saved: return {"ok":false,"error":"Не вдалося очистити збережену сесію"}
 	return {"ok":true}
 
 func session_saved() -> bool:

@@ -141,7 +141,9 @@ func restore_session() -> void:
 	busy=true; status.text="Перевірка сесії…"
 	var r: Dictionary=await Network.resume_session()
 	busy=false
-	if not r.ok: status.text=r.error; return
+	if not r.ok:
+		if not Network.has_saved_session(): show_signed_out()
+		status.text=r.error; return
 	await load_account()
 
 func email_action(register: bool) -> void:
@@ -165,7 +167,9 @@ func load_account() -> void:
 	busy=true
 	var r: Dictionary=await Network.refresh_profile()
 	busy=false
-	if not r.ok: status.text=r.error; return
+	if not r.ok:
+		if not Network.has_saved_session(): show_signed_out()
+		status.text=r.error; return
 	account=r.data.get("account",{})
 	auth_identity=r.data.get("identity",{})
 	show_tab(tab)
@@ -304,8 +308,11 @@ func logout() -> void:
 	var r: Dictionary=await Network.sign_out()
 	busy=false
 	if not r.ok: status.text=r.error; return
+	show_signed_out(); status.text="Ви вийшли з акаунта"
+
+func show_signed_out() -> void:
 	auth_generation+=1; auth_identity={}; auth_photo=null; auth_photo_url=""
-	account={}; inbox_snapshot={}; update_bell(); show_tab(0); status.text="Ви вийшли з акаунта"
+	account={}; inbox_snapshot={}; update_bell(); show_tab(0)
 
 func show_friends() -> void:
 	body.add_child(Style.heading("Друзі",28))

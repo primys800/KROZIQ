@@ -17,6 +17,7 @@ var online_shop_return: String="res://Home.tscn"
 
 func _ready() -> void:
 	add_child(adapter)
+	adapter.session_invalidated.connect(on_session_invalidated)
 	var timer:=Timer.new(); timer.wait_time=20.0; timer.autostart=true; add_child(timer)
 	timer.timeout.connect(sync_push)
 	var click_timer:=Timer.new(); click_timer.wait_time=1.0; click_timer.autostart=true; add_child(click_timer)
@@ -99,6 +100,7 @@ var open_match_id: String=""
 func email_sign_in(email: String,password: String,register: bool=false) -> Dictionary:
 	return await adapter.email_sign_in(email,password,register)
 func sign_out() -> Dictionary:
+	if push_paused: return adapter.session_changed()
 	push_paused=true
 	deactivate_push()
 	while push_busy: await get_tree().process_frame
@@ -109,7 +111,16 @@ func sign_out() -> Dictionary:
 		clear_online_profile()
 		online_shop_tab=0; online_shop_return="res://Home.tscn"
 		inbox={}; inbox_scope=""; open_match_id=""; open_match_code=""
+	elif not account_scope().is_empty(): sync_push.call_deferred()
 	return r
+
+func on_session_invalidated() -> void:
+	deactivate_push()
+	clear_online_profile()
+	inbox={}; inbox_scope=""; inbox_latest={}
+	open_match_id=""; open_match_code=""; push_removed_scope=""
+	online_shop_tab=0; online_shop_return="res://Home.tscn"
+
 func has_saved_session() -> bool:
 	if not adapter.session_saved(): return false
 	var embedded: Dictionary=embedded_config()
@@ -122,7 +133,7 @@ func resume_session() -> Dictionary:
 		if cfg.is_empty() or not has_saved_session(): return {"ok":false,"error":"Увійдіть до онлайн-акаунта"}
 		configure(cfg.url,cfg.key)
 		return await adapter.refresh_session()
-	return {"ok":true}
+	return await adapter.sign_in(false)
 func social_rpc(name: String,body: Dictionary={}) -> Dictionary:
 	return await adapter.call_rpc("kroziq_"+name,body)
 
@@ -353,7 +364,7 @@ func player_comparison(id: String) -> Dictionary:
 var push_busy: bool=false
 var push_paused: bool=false
 var push_last: String=""
-var push_last_at: float=0.0
+var push_last_at: int=0
 var push_removed_scope: String=""
 var push_state: String="idle"
 var push_click_busy: bool=false
@@ -434,7 +445,7 @@ func sync_push() -> void:
 		set_push_state("token_error" if bool(bridge.tokenError(context)) else "token")
 		return
 	var signature: String=(scope+"|"+str(d.fcm_token)).sha256_text()
-	if push_last==signature and bool(bridge.isBound(context)) and Time.get_unix_time_from_system()-push_last_at<600:
+	if push_last==signature and bool(bridge.isBound(context)) and Time.get_ticks_msec()-push_last_at<600000:
 		set_push_state("registered")
 		return
 	push_busy=true
@@ -442,7 +453,7 @@ func sync_push() -> void:
 	var r: Dictionary=await adapter.call_rpc("kroziq_register_push",d)
 	if r.ok and r.data is Dictionary and account_scope()==scope and Preferences.enabled("notifications") and not push_paused and bool(bridge.allowed(context)):
 		if bool(bridge.activate(context,str(d.fcm_token),str(r.data.get("binding","")))):
-			push_last=signature; push_last_at=Time.get_unix_time_from_system()
+			push_last=signature; push_last_at=Time.get_ticks_msec()
 			set_push_state("registered")
 		else:
 			set_push_state("token")
@@ -457,7 +468,7 @@ func push_click_safe() -> bool:
 	var scene=get_tree().current_scene
 	if not is_instance_valid(scene): return false
 	match scene.scene_file_path:
-		"res://Home.tscn": return not scene.inbox_busy
+		"res://Home.tscn": return not scene.inbox_busy and not scene.home_action_busy and not scene.home_feed_busy
 		"res://OnlineHub.tscn": return not scene.busy
 		"res://Main.tscn": return scene.can_switch_next()
 	return false
@@ -494,21 +505,29 @@ func route_push_click() -> void:
 	if not push_click_safe():
 		push_click_busy=false; return
 	var destination: Dictionary=push_click_resolved.destination
-	bridge.acknowledgeClick(context,id,binding); bridge.dismiss(context,id,"0")
-	push_click_resolved={}; push_click_busy=false
-	if destination.is_empty(): return
+	if destination.is_empty():
+		bridge.acknowledgeClick(context,id,binding); bridge.dismiss(context,id,"0")
+		push_click_resolved={}; push_click_busy=false; return
 	var scene=get_tree().current_scene
 	if scene.scene_file_path=="res://Main.tscn":
 		scene.remember_current(); scene._save_match()
+	var transition: int=ERR_INVALID_PARAMETER
 	match str(destination.screen):
 		"match":
 			open_match_id=str(destination.id); open_match_code=str(destination.code)
 			open_random_mode=false
-			get_tree().change_scene_to_file("res://Main.tscn")
+			transition=get_tree().change_scene_to_file("res://Main.tscn")
 		"hub":
 			hub_tab=int(destination.tab)
-			get_tree().change_scene_to_file("res://OnlineHub.tscn")
-		"home": get_tree().change_scene_to_file("res://Home.tscn")
+			transition=get_tree().change_scene_to_file("res://OnlineHub.tscn")
+		"home": transition=get_tree().change_scene_to_file("res://Home.tscn")
+	if transition==OK:
+		bridge.acknowledgeClick(context,id,binding); bridge.dismiss(context,id,"0")
+		push_click_resolved={}
+	else:
+		open_match_id=""; open_match_code=""
+		push_click_retry_at=Time.get_ticks_msec()+5000
+	push_click_busy=false
 
 func _notification(what: int) -> void:
 	if what==NOTIFICATION_APPLICATION_RESUMED:

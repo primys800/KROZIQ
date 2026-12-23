@@ -10,6 +10,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.os.Build;
+import android.os.SystemClock;
 import android.net.Uri;
 import android.service.notification.StatusBarNotification;
 import com.google.firebase.messaging.FirebaseMessaging;
@@ -21,6 +22,7 @@ public final class KroziqPush {
     private static final String CHANNEL = "kroziq_matches";
     private static boolean fetching = false;
     private static boolean tokenFailed = false;
+    private static long nextTokenFetchAt = 0L;
     private static SharedPreferences prefs(Context c) { return c.getSharedPreferences("kroziq_push", Context.MODE_PRIVATE); }
     private static NotificationManager manager(Context c) { return (NotificationManager)c.getSystemService(Context.NOTIFICATION_SERVICE); }
     private static boolean permitted(Context c) {
@@ -44,17 +46,18 @@ public final class KroziqPush {
             if(!p.edit().putString("installation",UUID.randomUUID().toString()).putString("proof",hex.toString()).commit()) return;
         }
         channel(c);
-        if(fetching) return;
+        if(fetching || SystemClock.elapsedRealtime()<nextTokenFetchAt) return;
         fetching=true;
         try {
             FirebaseMessaging.getInstance().getToken().addOnCompleteListener(task -> {
                 synchronized(KroziqPush.class) {
                     fetching=false;
                     tokenFailed = !task.isSuccessful() || task.getResult()==null;
+                    nextTokenFetchAt=SystemClock.elapsedRealtime()+(tokenFailed?30000L:600000L);
                     if(!tokenFailed) tokenChanged(c,task.getResult());
                 }
             });
-        } catch (RuntimeException e) { fetching=false; tokenFailed=true; }
+        } catch (RuntimeException e) { fetching=false; tokenFailed=true; nextTokenFetchAt=SystemClock.elapsedRealtime()+30000L; }
     }
     public static synchronized void tokenChanged(Context c,String token) {
         SharedPreferences p=prefs(c);

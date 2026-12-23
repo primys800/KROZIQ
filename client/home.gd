@@ -618,7 +618,8 @@ func refresh_home_inbox() -> void:
 		apply_online_profile()
 		await Network.notifications()
 	else:
-		if is_instance_valid(home_auth): home_auth.text="Не вдалося перевірити акаунт"
+		if not Network.has_saved_session(): apply_online_profile()
+		elif is_instance_valid(home_auth): home_auth.text="Не вдалося перевірити акаунт"
 	inbox_busy=false
 	update_home_bell()
 	if is_instance_valid(home_list): await refresh_home_matches()

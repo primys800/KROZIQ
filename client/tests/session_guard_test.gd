@@ -13,8 +13,12 @@ func _initialize() -> void:
 	if r.ok or r.error!="Сесія змінилася": fail(a,"Request during logout"); return
 	r=await a.refresh_session()
 	if r.ok: fail(a,"Refresh during logout"); return
+	for code in ["refresh_token_not_found","session_not_found","session_expired","user_not_found"]:
+		if not Adapter.terminal_refresh_error({"status":400,"error_code":code}): fail(a,"Terminal auth error not recognized"); return
+	for result in [{"status":0},{"status":429,"error_code":"session_expired"},{"status":503,"error_code":"session_expired"},{"status":401},{"status":400,"error_code":"refresh_token_already_used"}]:
+		if Adapter.terminal_refresh_error(result): fail(a,"Transient or ambiguous error cleared credentials"); return
 	a.free()
-	print("PASS: session generation and logout guards")
+	print("PASS: session generation, logout guards and refresh error classification")
 	quit(0)
 func fail(a: Node,reason: String) -> void:
 	a.free()
