@@ -21,7 +21,7 @@ begin
  perform set_config('request.jwt.claim.sub','',true);
  begin
    perform public.kroziq_request_deletion(true); raise exception 'unauthenticated request accepted';
- exception when raise_exception then if sqlerrm<>'AUTH_REQUIRED' then raise; end if; end;
+ exception when raise_exception or sqlstate 'PT401' then if sqlerrm<>'AUTH_REQUIRED' then raise; end if; end;
 end $$;
 reset role;
 do $$

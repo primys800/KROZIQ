@@ -32,3 +32,6 @@ Updated existing GitHub Pages bilingual privacy and deletion pages, added authen
 
 ## Migration 030 / Android release requirements
 Authenticated game RPCs now check that the JWT subject still exists in auth.users. Deleted-user claims receive PT401. This is not a universal guarantee of immediate JWT invalidation on all Supabase services. Google Play's current new-app requirement is target API 36; native libraries must support 16 KB pages. Existing Godot 4.4.1 / Android SDK 34 debug pipeline is not the production AAB pipeline. Upgrade engine/template and SDK, verify native ELF and packaged alignment, then separately sign a release bundle. Keep Billing disabled and production ads off until approval.
+
+## Isolated AAB compatibility pipeline
+Added an unsigned release-format AAB check pinned to Godot 4.8 stable and Android API 36. It uses existing public endpoint/Firebase configuration, does not load the test or production signing key, validates manifest, bundle configuration and PT_LOAD alignment, and does not publish artifacts. Existing debug APK pipeline remains pinned to 4.4.1. A passing compatibility check is not a signed release, Google Play acceptance, or physical-device verification. Separate release signing and production ads/consent review remain required.

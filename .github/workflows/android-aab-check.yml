@@ -1,0 +1,93 @@
+name: Android AAB compatibility
+on:
+  push:
+    paths: ['.github/workflows/android-aab-check.yml', 'scripts/check_aab_elf.py']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  aab-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure public Supabase endpoint
+        env:
+          KROZIQ_SUPABASE_PUBLISHABLE_KEY: ${{ vars.KROZIQ_SUPABASE_PUBLISHABLE_KEY }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os, re
+          from pathlib import Path
+          key = os.environ.get("KROZIQ_SUPABASE_PUBLISHABLE_KEY", "").strip()
+          if not re.fullmatch(r"sb_publishable_[A-Za-z0-9_-]{10,}", key):
+              raise SystemExit("Set repository Actions variable KROZIQ_SUPABASE_PUBLISHABLE_KEY to the Supabase publishable key, never a secret key.")
+          path = Path("client/project.godot")
+          data = path.read_text(encoding="utf-8")
+          marker = 'server/publishable_key=""'
+          if data.count(marker) != 1:
+              raise SystemExit("Expected one empty publishable key marker.")
+          path.write_text(data.replace(marker, 'server/publishable_key="' + key + '"'), encoding="utf-8")
+          PY
+      - name: Prepare Android SDK and JDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="${JAVA_HOME_17_X64:-$JAVA_HOME}"
+          echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME/bin" >> "$GITHUB_PATH"
+          sdk="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$sdk" "platform-tools" "build-tools;36.1.0" "platforms;android-36" "ndk;29.0.14206865" "cmake;3.22.1"
+      - name: Install Godot and Android template
+        env:
+          KROZIQ_FIREBASE_CONFIG: ${{ secrets.KROZIQ_FIREBASE_CONFIG }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=https://github.com/godotengine/godot-builds/releases/download/4.8-stable
+          curl -fsSL --retry 2 "$base/Godot_v4.8-stable_linux.x86_64.zip" -o /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          chmod +x /tmp/godot/Godot_v4.8-stable_linux.x86_64
+          curl -fsSL --retry 2 "$base/Godot_v4.8-stable_export_templates.tpz" -o /tmp/templates.tpz
+          dest="$HOME/.local/share/godot/export_templates/4.8.stable"
+          mkdir -p "$dest"
+          unzip -j /tmp/templates.tpz templates/android_debug.apk templates/android_release.apk templates/android_source.zip -d "$dest"
+          sed -i 's/4\.4\.1\.stable/4.8.stable/g' scripts/install_android_oauth_template.py
+          python3 scripts/install_android_oauth_template.py "$dest/android_source.zip"
+          mkdir -p "$HOME/.config/godot"
+          printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/java_sdk_path = "%s"\nexport/android/android_sdk_path = "%s"\n' "$JAVA_HOME" "$ANDROID_HOME" > "$HOME/.config/godot/editor_settings-4.8.tres"
+      - name: Build unsigned release-format candidate (not for publication)
+        shell: bash
+        run: |
+          set -euo pipefail
+          engine=/tmp/godot/Godot_v4.8-stable_linux.x86_64
+          mkdir -p build
+          python3 -m venv /tmp/kroziq-icons
+          /tmp/kroziq-icons/bin/pip -q install Pillow
+          /tmp/kroziq-icons/bin/python scripts/prepare_launcher_icons.py
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("client/export_presets.cfg")
+          s=p.read_text()
+          assert 'gradle_build/export_format=0' in s and 'package/signed=true' in s
+          s=s.replace('gradle_build/export_format=0','gradle_build/export_format=1')
+          s=s.replace('gradle_build/min_sdk="23"','gradle_build/min_sdk="23"\ngradle_build/target_sdk="36"')
+          s=s.replace('package/signed=true','package/signed=false')
+          p.write_text(s)
+          PY
+          "$engine" --headless --path client --editor --import 2>&1 | tee /tmp/import.log
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script|^ERROR:' /tmp/import.log; then exit 1; fi
+          "$engine" --headless --path client --export-release Android "$GITHUB_WORKSPACE/build/KROZIQ-unsigned.aab" 2>&1 | tee /tmp/export.log
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script|^ERROR:' /tmp/export.log; then exit 1; fi
+          test -s build/KROZIQ-unsigned.aab
+      - name: Inspect AAB manifest and 16 KB ELF segments
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 2 https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar -o /tmp/bundletool.jar
+          java -jar /tmp/bundletool.jar validate --bundle=build/KROZIQ-unsigned.aab
+          java -jar /tmp/bundletool.jar dump manifest --bundle=build/KROZIQ-unsigned.aab --module=base > /tmp/manifest.xml
+          java -jar /tmp/bundletool.jar dump config --bundle=build/KROZIQ-unsigned.aab > /tmp/bundle-config.txt
+          python3 scripts/check_aab_elf.py build/KROZIQ-unsigned.aab /tmp/manifest.xml /tmp/bundle-config.txt
+          echo "Compatibility check only; no production signing, upload or publication."
