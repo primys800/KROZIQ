@@ -20,3 +20,6 @@ Three finished test matches and associated rating events, match-dependent rows a
 - https://support.google.com/googleplay/android-developer/answer/11926878
 - https://support.google.com/googleplay/android-developer/answer/10144311
 - https://support.google.com/googleplay/android-developer/answer/13327111
+
+## 0.1.85 deletion request intake
+In-app authenticated deletion-request intake and private queue implemented (migration 028). Actual deletion processor, external web request, verified retention and operator procedure remain release blockers. See ACCOUNT_DELETION.md.

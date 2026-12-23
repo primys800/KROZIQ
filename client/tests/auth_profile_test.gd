@@ -27,6 +27,7 @@ func run() -> void:
 	var status: Label=hub.find_child("AuthStatus",true,false)
 	var profile_name: Label=hub.find_child("ProfileName",true,false)
 	if status==null or not status.text.contains("Google") or profile_name==null or profile_name.text!="Test Google": fail("Profile UI"); return
+	if hub.find_child("AccountDeletion",true,false)==null: fail("Missing account deletion entry"); return
 	await process_frame
 	var bar: VScrollBar=hub.scroll.get_v_scroll_bar()
 	if bar.max_value<=bar.page or hub.body.mouse_filter!=Control.MOUSE_FILTER_PASS: fail("Profile scroll range"); return

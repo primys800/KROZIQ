@@ -251,6 +251,8 @@ func show_profile() -> void:
 	if provider=="guest": note(body,"Вихід із гостьового акаунта може призвести до втрати доступу до його прогресу.",15)
 	elif provider.is_empty(): make_button(body,"Перевірити статус входу",load_account)
 	make_button(body,"Вийти з акаунта",confirm_logout)
+	var deletion:=make_button(body,"Видалити акаунт",open_deletion_request,Color.WHITE)
+	deletion.name="AccountDeletion"; deletion.add_theme_color_override("font_color",Color("#a52626"))
 
 func load_google_photo(url: String,target: TextureRect,generation: int) -> void:
 	var photo: Texture2D=await Network.get_profile_photo(url)
@@ -290,6 +292,45 @@ func save_account_identity(nickname: String,avatar: int,overlay: Control,feedbac
 	if not r.ok: feedback.text=r.error; return
 	overlay.queue_free()
 	account=r.data; show_tab(0); status.text="Профіль збережено"
+
+func open_deletion_request() -> void:
+	if busy or account.is_empty(): return
+	var scope: String=Network.account_scope()
+	if scope.is_empty(): status.text="Спочатку підтвердьте вхід до акаунта."; return
+	busy=true
+	var r: Dictionary=await Network.social_rpc("deletion_status")
+	busy=false
+	if not is_inside_tree() or scope!=Network.account_scope(): return
+	if not r.ok: status.text=r.error; return
+	var popup: Dictionary=Style.popup(self)
+	var overlay: Control=popup.overlay
+	var col: VBoxContainer=popup.content
+	col.add_child(Style.heading("Видалення акаунта",24))
+	if r.data.get("status")=="pending":
+		note(col,"Запит прийнято сервером. Акаунт ще не видалено. Номер запиту:",16)
+		note(col,str(r.data.get("request_id","")),15)
+		make_button(col,"Закрити",func(): overlay.queue_free())
+		return
+	note(col,"Після остаточного видалення ви втратите доступ до профілю, прогресу, монет, бустерів та рейтингу. Цю дію неможливо скасувати після виконання.",16)
+	note(col,"Зараз ви подаєте запит на видалення, а не видаляєте акаунт негайно. Для підтвердження введіть ВИДАЛИТИ.",15)
+	var field:=input_field(col,"ВИДАЛИТИ")
+	var feedback:=note(col,"",15)
+	var submit:=make_button(col,"Подати запит",func(): await submit_deletion_request(field.text,scope,overlay,feedback),Style.ORANGE)
+	submit.disabled=true
+	field.text_changed.connect(func(value: String): submit.disabled=value.strip_edges().to_upper()!="ВИДАЛИТИ")
+	make_button(col,"Скасувати",func(): overlay.queue_free())
+
+func submit_deletion_request(value: String,scope: String,overlay: Control,feedback: Label) -> void:
+	if busy or value.strip_edges().to_upper()!="ВИДАЛИТИ" or scope!=Network.account_scope(): return
+	busy=true
+	var r: Dictionary=await Network.social_rpc("request_deletion",{"confirmed":true})
+	busy=false
+	if not is_inside_tree() or scope!=Network.account_scope(): return
+	if not is_instance_valid(overlay) or not is_instance_valid(feedback): return
+	if not r.ok: feedback.text=r.error; return
+	if r.data.get("status")!="pending": feedback.text="Не отримано підтвердження сервера."; return
+	overlay.queue_free()
+	status.text="Запит на видалення прийнято. Акаунт ще не видалено. Номер: "+str(r.data.get("request_id",""))
 
 func confirm_logout() -> void:
 	if busy: return
