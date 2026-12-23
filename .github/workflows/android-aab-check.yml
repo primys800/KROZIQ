@@ -94,3 +94,13 @@ jobs:
           java -jar /tmp/bundletool.jar dump config --bundle=build/KROZIQ-unsigned.aab > /tmp/bundle-config.txt
           python3 scripts/check_aab_elf.py build/KROZIQ-unsigned.aab /tmp/manifest.xml /tmp/bundle-config.txt
           echo "Compatibility check only; no production signing, upload or publication."
+      - name: Archive validated unsigned candidate (GitHub only)
+        uses: actions/upload-artifact@v4
+        with:
+          name: KROZIQ-unsigned-${{ github.sha }}
+          path: |
+            build/KROZIQ-unsigned.aab
+            /tmp/manifest.xml
+            /tmp/bundle-config.txt
+          if-no-files-found: error
+          retention-days: 30

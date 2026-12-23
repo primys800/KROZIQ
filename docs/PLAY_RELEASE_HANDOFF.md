@@ -37,3 +37,12 @@ Use internal testing first. For a personal developer account created after 2023-
 - Testing: https://support.google.com/googleplay/android-developer/answer/14151465
 - Data safety: https://support.google.com/googleplay/android-developer/answer/10787469
 - Deletion: https://support.google.com/googleplay/android-developer/answer/13327111
+
+## Owner instruction — preparation only (2026-12-23)
+Do not create or upload an app in Play Console, submit it for review, enable Google Play Billing or publish it until the owner explicitly authorizes this later. The compatibility job stores the unsigned candidate as a temporary GitHub Actions artifact only; it does not contact Play Console. No release key has been created or requested. Use the existing registered upload key if there is one, or select a separate owner-controlled RSA upload key only after confirming registration. For local signing, extract the validated unsigned AAB from the successful Actions artifact and run (replace placeholders):
+
+```sh
+python3 scripts/sign_release_aab.py --input KROZIQ-unsigned.aab --output KROZIQ-release.aab --bundletool /path/to/bundletool-all-1.18.3.jar --keystore /private/path/upload.p12 --alias YOUR_UPLOAD_ALIAS --expected-sha256 YOUR_INDEPENDENTLY_VERIFIED_CERT_FINGERPRINT
+```
+
+Use JDK 17+ and Python 3.11+. Passwords are prompted without echo (or supplied through local environment variables); never paste them into chat or commit them. The script refuses to sign with a mismatched certificate or overwrite an existing output; it validates the input/output bundles, strictly verifies the JAR signature and confirms the signed certificate fingerprint. It requires an RSA key, matching the planned upload-key configuration. Keep the signed AAB and keystore offline. Static verification of the unsigned build passed on Actions run 51414012130; actual production signing and device testing remain outstanding.

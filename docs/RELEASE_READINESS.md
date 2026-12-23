@@ -44,3 +44,6 @@ The second CI run passed Android template installation and project import, but G
 
 ### AAB compatibility attempt 4
 Attempt 3 reached Godot's Build complete / DONE export messages, but the strict log filter failed on the exact EditorSettings shutdown_adb_on_exit diagnostic emitted during teardown. Allow only that exact line in the export log; all command exit-code, other error, nonempty-file, bundletool and ELF/manifest gates remain required. No verified AAB artifact exists yet. Parallel legacy APK export/signature checks passed but duplicate release upload returned HTTP 403; previous 0.1.86 test release remains available. GitHub Pages deployment for 07dc61b completed successfully; browser end-to-end form verification remains outstanding. Bilingual Play listing draft is in PLAY_LISTING_DRAFT.md.
+
+## Release hold — owner instruction (2026-12-23)
+AAB compatibility run 51414012130 succeeded (Godot 4.8, target API 36, min API 24, two ARM64 libraries aligned for 16 KiB). Preparation only: no Play Console upload, publication, review submission or Billing activation until explicitly authorized. Retain future validated unsigned candidate as a temporary GitHub artifact; offline signing utility and handoff documentation prepared. Actual upload key selection and signed bundle verification remain pending owner-controlled credentials. No production signature claimed.
