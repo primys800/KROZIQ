@@ -23,3 +23,6 @@ Three finished test matches and associated rating events, match-dependent rows a
 
 ## 0.1.85 deletion request intake
 In-app authenticated deletion-request intake and private queue implemented (migration 028). Actual deletion processor, external web request, verified retention and operator procedure remain release blockers. See ACCOUNT_DELETION.md.
+
+## Deletion processor 029
+Administrator-only processing implemented; active games and pending ads defer removal, paid receipts and Storage require review. External request path, privacy/retention review, outstanding JWT read access and real-world operator workflow still gate release.
