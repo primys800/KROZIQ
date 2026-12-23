@@ -10,12 +10,13 @@ var turn_badge: PanelContainer
 var clock: Control
 var coins: Label
 var fields: Label
+var mode_title: Label
 
 func setup(back_action: Callable) -> void:
 	add_theme_constant_override("separation",5)
 	var top:=HBoxContainer.new(); top.add_theme_constant_override("separation",5); add_child(top)
 	var back:=Button.new(); back.text="←"; back.custom_minimum_size=Vector2(54,48); Style.button(back); back.pressed.connect(back_action); top.add_child(back)
-	var title:=Style.heading("KROZIQ • ОНЛАЙН",23); title.size_flags_horizontal=Control.SIZE_EXPAND_FILL; top.add_child(title)
+	mode_title=Style.heading("KROZIQ • ОНЛАЙН",23); mode_title.size_flags_horizontal=Control.SIZE_EXPAND_FILL; top.add_child(mode_title)
 	coins=resource_chip(top,"coin","—",Color("#fff1bf"))
 	fields=resource_chip(top,"field","—",Color("#e5f9fa"))
 	var scores:=HBoxContainer.new(); scores.add_theme_constant_override("separation",5); add_child(scores)
@@ -64,6 +65,10 @@ func set_players(own: String,rival: String,a: int,b: int,avatar: int) -> void:
 
 func set_resources(balance: int,field_count: String) -> void:
 	coins.text=str(balance); fields.text=field_count
+
+func set_mode(blitz: bool) -> void:
+	mode_title.text="ШВИДКА ГРА" if blitz else "KROZIQ • ОНЛАЙН"
+	clock.set_duration(45 if blitz else 60)
 
 func set_clock(seconds: int,mine: bool,playing: bool,waiting: bool=false) -> void:
 	if clock.remaining!=seconds or clock.active!=playing: clock.update_time(seconds,playing)

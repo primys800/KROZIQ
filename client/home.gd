@@ -171,8 +171,11 @@ func show_modes() -> void:
 	var gap:=Control.new(); gap.custom_minimum_size.y=22; stack.add_child(gap)
 	stack.add_child(Style.heading("Вибір режиму",34))
 	add_field_status()
+	var modes_scroll:=ScrollContainer.new(); modes_scroll.name="ModesScroll"; Style.setup_scroll(modes_scroll); stack.add_child(modes_scroll)
+	var mode_body:=VBoxContainer.new(); mode_body.size_flags_horizontal=Control.SIZE_EXPAND_FILL; mode_body.add_theme_constant_override("separation",10); modes_scroll.add_child(mode_body); stack=mode_body
 	mode_card("Гра з другом","Запроси друга за кодом кімнати","friends_duel",open_online)
 	mode_card("Випадкова гра","Знайди суперника серед гравців онлайн","random",show_search)
+	mode_card("Швидка гра","45 с на хід • 2 пропуски • рейтинг","time",show_blitz_search)
 	var panel:=PanelContainer.new()
 	var skin:=Style.panel(Color("#fff8e7"),Color("#f8bd38"),22)
 	for side in [SIDE_LEFT,SIDE_TOP,SIDE_RIGHT,SIDE_BOTTOM]: skin.set_content_margin(side,12)
@@ -195,7 +198,9 @@ func show_modes() -> void:
 		Style.button(button,Style.ORANGE if i==selected_level else Color("#e0edf8"),Color.WHITE if i==selected_level else Style.NAVY,18,20)
 		button.pressed.connect(choose_level.bind(i)); row.add_child(button)
 	action("Почати гру",Style.ORANGE,start_bot.bind(selected_level),94,true,"play")
-	space(); version()
+	version()
+	Style.touch_scroll_content(mode_body)
+	stack=root_stack
 func show_difficulty() -> void:
 	show_modes()
 func choose_level(level: int) -> void:
@@ -299,6 +304,11 @@ func show_rules(from_menu: bool=false) -> void:
 		"На хід — 60 секунд після натискання «Мій хід». Поки не натиснули кнопку, таймер ходу не запускається, але загальні 24 години продовжують спливати.",
 		"Після запуску таймер не зупиняється при виході з гри. Бустер часу додає 15 секунд, але не подовжує загальний строк матчу.",
 		"Після завершення строку матчу перемагає гравець із більшим рахунком; однаковий рахунок — нічия."])
+	rule_card("Швидка гра",[
+		"45 секунд на хід, таймер автоматичний. Бустер часу додає 15 секунд.",
+		"Два пропущені ходи на кожного гравця за матч. Третій — поразка.",
+		"Після початку матчу перемикання заборонене. Здача або вихід — поразка. При втраті зв’язку є 30 секунд на повернення.",
+		"Результат впливає на статистику, Elo та запас полів за звичайними рейтинговими правилами."])
 	rule_card("Літери, бали та бустери",[
 		"Правильна літера — 1 бал. У бонусній клітинці ×2 — 2 бали лише за цю літеру.",
 		"За завершене слово додатково нараховується стільки балів, скільки в ньому літер.",
@@ -392,6 +402,26 @@ func show_search() -> void:
 
 func open_random() -> void:
 	Network.open_random_mode=true
+	Network.open_blitz_mode=false
+	open_online()
+
+func show_blitz_search() -> void:
+	clear()
+	action("←  Режими гри",Color.WHITE,show_modes,50)
+	stack.add_child(Style.heading("Швидка гра",34))
+	stack.add_child(Style.art("time",Vector2(136,136)))
+	var col:=card()
+	note(col,"Випадковий рейтинговий суперник. 45 секунд на хід, таймер запускається автоматично.")
+	note(col,"Два пропуски на гравця за матч. Третій пропуск — поразка.")
+	note(col,"Після початку не можна перемикатися на інші ігри. Здача або вихід — поразка. При втраті зв’язку є 30 секунд на повернення.")
+	action("Знайти суперника",Style.ORANGE,open_blitz,76,true,"random")
+	space(); version()
+
+func open_blitz() -> void:
+	Network.open_blitz_mode=true
+	Network.open_random_mode=true
+	Network.open_match_id=""
+	Network.open_match_code=""
 	open_online()
 
 func show_auth() -> void:
@@ -460,14 +490,16 @@ func add_match_card(list: VBoxContainer,entry: Dictionary) -> void:
 	var detail:=VBoxContainer.new(); detail.size_flags_horizontal=Control.SIZE_EXPAND_FILL; row.add_child(detail)
 	var label:=Style.heading(str(entry.get("opponent","Матч"))+" • "+str(entry.get("code","")),20); label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; detail.add_child(label)
 	var status_text: String="Ваш хід" if mine else ("Хід суперника" if state=="playing" else ("Очікуємо суперника" if state=="waiting" else str({"win":"Перемога","loss":"Поразка","draw":"Нічия"}.get(entry.get("outcome"),"Завершено"))))
-	detail.add_child(Style.label(status_text+" • 60 с/хід",16,Style.TEAL if mine else Style.NAVY))
+	detail.add_child(Style.label(status_text+(" • Швидка • 45 с/хід" if entry.get("mode")=="blitz" else " • 60 с/хід"),16,Style.TEAL if mine else Style.NAVY))
 	if entry.has("own_score"): detail.add_child(Style.label("%d : %d"%[int(entry.own_score),int(entry.rival_score)],19))
 	var button:=Button.new(); button.text="Відкрити матч" if state!="finished" else "Переглянути результат"; button.custom_minimum_size.y=52; Style.button(button,Style.ORANGE if mine else Style.TEAL,Color.WHITE,20); col.add_child(button)
-	button.pressed.connect(open_list_match.bind(str(entry.get("id","")),str(entry.get("code",""))))
+	button.pressed.connect(open_list_match.bind(str(entry.get("id","")),str(entry.get("code","")),str(entry.get("mode",""))))
 
-func open_list_match(id: String,code: String) -> void:
+func open_list_match(id: String,code: String,mode: String="") -> void:
 	if id.is_empty(): return
 	Network.open_match_id=id; Network.open_match_code=code
+	Network.open_blitz_mode=mode=="blitz"
+	Network.open_random_mode=false
 	open_online()
 
 func first_run() -> void:
@@ -702,6 +734,11 @@ func refresh_home_matches() -> void:
 	if not result.ok or not result.data is Dictionary:
 		home_feed_notice.text="Не вдалося оновити матчі. Натисніть ↻."; return
 	var rows: Array=result.data.get("rows",[])
+	if get_tree().current_scene==self:
+		for entry in rows:
+			if entry is Dictionary and entry.get("mode")=="blitz" and entry.get("status")=="playing":
+				open_list_match(str(entry.id),str(entry.code),"blitz")
+				return
 	home_feed_stamp=Feed.timestamp(result.data.get("server_time")); home_feed_ticks=Time.get_ticks_msec()
 	var changed: bool=rows!=home_feed_rows or home_list.get_child_count()==0
 	home_feed_rows=rows
@@ -738,7 +775,7 @@ func add_home_match(entry: Dictionary,group: String) -> void:
 	var outer:=HBoxContainer.new(); outer.add_theme_constant_override("separation",5); home_list.add_child(outer)
 	var b:=Button.new(); b.name="MatchCard"; b.custom_minimum_size.y=82; b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	Style.button(b,Color("#fff4d5") if mine else Color("#dceafa") if search else Color("#f3faff"),Style.NAVY,18,18)
-	b.pressed.connect(open_list_match.bind(id,code)); outer.add_child(b); home_feed_buttons[id]=b
+	b.pressed.connect(open_list_match.bind(id,code,str(entry.get("mode","")))); outer.add_child(b); home_feed_buttons[id]=b
 	var margin:=MarginContainer.new(); b.add_child(margin); margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	for side in ["left","right","top","bottom"]: margin.add_theme_constant_override("margin_"+side,8)
 	var row:=HBoxContainer.new(); row.add_theme_constant_override("separation",9); margin.add_child(row)

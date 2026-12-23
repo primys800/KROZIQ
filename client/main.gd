@@ -81,6 +81,11 @@ var cancel_search_button: Button
 var random_button: Button
 var online_shop_button: Button
 var random_entry: bool=false
+var blitz_entry: bool=false
+var blitz_foreground: bool=true
+var blitz_surrender_button: Button
+var previous_quit_on_back: bool=true
+var quick_back_owned: bool=false
 var bell_button: Button
 var surrender_button: Button
 var surrender_overlay: Control
@@ -96,13 +101,15 @@ var header_photo_match: String=""
 
 func _ready() -> void:
 	random_entry=Network.open_random_mode
-	Network.open_random_mode=false
+	blitz_entry=Network.open_blitz_mode
+	Network.open_random_mode=false; Network.open_blitz_mode=false
+	if blitz_entry: lock_quick_back()
 	root=Style.layout(self,true)
 	header_brand=Style.brand(Vector2(280,82)); root.add_child(header_brand)
 	var nav:=HBoxContainer.new(); root.add_child(nav); lobby_nav=nav
 	var back:=add_button("← Головне меню",_go_home,nav); back.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	bell_button=add_button("",open_inbox,nav); bell_button.custom_minimum_size.x=56; Style.icon_button(bell_button,"bell",28); Style.bell_count(bell_button,0); bell_button.disabled=true
-	header_title=Style.heading("Пошук суперника" if random_entry else "Приватна кімната",28); root.add_child(header_title)
+	header_title=Style.heading("Швидка гра • 45 с" if blitz_entry else ("Пошук суперника" if random_entry else "Приватна кімната"),28); root.add_child(header_title)
 	connection_panel=PanelContainer.new()
 	connection_panel.add_theme_stylebox_override("panel",Style.panel(Color.WHITE,Color("#b9d9ed"),18))
 	root.add_child(connection_panel)
@@ -122,12 +129,13 @@ func _ready() -> void:
 	for side in [SIDE_LEFT,SIDE_TOP,SIDE_RIGHT,SIDE_BOTTOM]: skin.set_content_margin(side,12)
 	lobby_panel.add_theme_stylebox_override("panel",skin); root.add_child(lobby_panel)
 	var lobby:=VBoxContainer.new(); lobby.add_theme_constant_override("separation",8); lobby_panel.add_child(lobby)
-	lobby.add_child(Style.art("friends",Vector2(78,78)))
-	lobby.add_child(Style.label("Код кімнати",20))
+	lobby.add_child(Style.art("time" if blitz_entry else "friends",Vector2(78,78)))
+	lobby.add_child(Style.label("45 с • 2 пропуски" if blitz_entry else "Код кімнати",20))
 	var code_row:=HBoxContainer.new(); lobby.add_child(code_row)
 	room_label=Style.label("— — —",30); room_label.size_flags_horizontal=Control.SIZE_EXPAND_FILL; code_row.add_child(room_label)
 	copy_room_button=add_button("Копіювати",copy_code,code_row); copy_room_button.custom_minimum_size.x=130; copy_room_button.disabled=true
-	lobby.add_child(Style.label("Поділися кодом із другом",18))
+	code_row.visible=not blitz_entry
+	lobby.add_child(Style.label("Рейтингова гра до завершення" if blitz_entry else "Поділися кодом із другом",18))
 	var players:=HBoxContainer.new(); lobby.add_child(players)
 	var me:=VBoxContainer.new(); me.size_flags_horizontal=Control.SIZE_EXPAND_FILL; players.add_child(me)
 	me.add_child(Style.art("avatar"+str(Profile.avatar),Vector2(65,65)))
@@ -135,7 +143,8 @@ func _ready() -> void:
 	var other:=VBoxContainer.new(); other.size_flags_horizontal=Control.SIZE_EXPAND_FILL; players.add_child(other)
 	other.add_child(Style.art("friends",Vector2(65,65)))
 	opponent_label=Style.label("Очікуємо друга",17); other.add_child(opponent_label)
-	add_button("Створити кімнату",_create,lobby,Style.ORANGE)
+	var create_button:=add_button("Створити кімнату",_create,lobby,Style.ORANGE)
+	create_button.visible=not blitz_entry
 	random_button=add_button("Знайти суперника",find_random,lobby,Style.TEAL)
 	cancel_search_button=add_button("Скасувати пошук",cancel_random,lobby)
 	cancel_search_button.hide()
@@ -147,6 +156,7 @@ func _ready() -> void:
 	var join_panel:=PanelContainer.new(); var join_skin:=Style.panel(Color("#ffffff"),Color("#a4d5e4"),16)
 	for side in [SIDE_LEFT,SIDE_TOP,SIDE_RIGHT,SIDE_BOTTOM]: join_skin.set_content_margin(side,9)
 	join_panel.add_theme_stylebox_override("panel",join_skin); lobby.add_child(join_panel)
+	join_panel.visible=not blitz_entry
 	var join_col:=VBoxContainer.new(); join_col.add_theme_constant_override("separation",6); join_panel.add_child(join_col)
 	join_col.add_child(Style.heading("Приєднатися за кодом",21))
 	room=LineEdit.new(); room.placeholder_text="Введіть код друга"; room.custom_minimum_size.y=50; Style.input_field(room); join_col.add_child(room)
@@ -167,6 +177,10 @@ func _ready() -> void:
 	next_match_title=next_match_parts.caption; next_match_badge=next_match_parts.number
 	next_match_button.pressed.connect(open_next_match)
 	next_match_button.hide()
+	blitz_surrender_button=add_button("Здатися",confirm_surrender,helper_bar)
+	blitz_surrender_button.name="BlitzSurrender"; blitz_surrender_button.custom_minimum_size=Vector2(144,58)
+	Style.button(blitz_surrender_button,Color("#ce4646"),Color.WHITE,19,22)
+	blitz_surrender_button.hide()
 	tray=Rack.new(); tray.custom_minimum_size.y=64; tray.mouse_filter=Control.MOUSE_FILTER_STOP; tray.tile_returned.connect(_return_tile); play_panel.add_child(tray)
 	var actions:=HBoxContainer.new(); play_panel.add_child(actions)
 	var undo:=add_button("↶",_clear,actions); undo.custom_minimum_size.x=54
@@ -210,7 +224,8 @@ func update_lobby() -> void:
 	opponent_label.text="Суперник приєднався" if playing else ("Шукаємо суперника ±200 Elo" if searching else "Очікуємо друга")
 	cancel_search_button.visible=searching
 	cancel_room_button.visible=status=="waiting" and not searching
-	surrender_button.visible=status=="playing"
+	surrender_button.visible=status=="playing" and not is_blitz_playing()
+	if is_instance_valid(match_header): match_header.set_mode(is_blitz_playing())
 	random_button.disabled=searching
 	online_shop_button.disabled=not connected or account_snapshot.is_empty()
 	refresh_next_match()
@@ -246,9 +261,10 @@ func _sign_in(allow_guest: bool=true) -> void:
 		online_shop_button.disabled=account_snapshot.is_empty()
 		refresh_field_selector()
 		if not match_id.is_empty(): await _poll()
+		elif blitz_entry: await find_random()
 
 func _create() -> void:
-	if busy: return
+	if busy or blitz_entry or is_blitz_playing(): return
 	if not connected: message.text="Спочатку підключіться до сервера"; return
 	busy=true
 	var r: Dictionary=await Network.create_room("quick")
@@ -264,7 +280,7 @@ func _create() -> void:
 	await _poll()
 
 func _join() -> void:
-	if busy: return
+	if busy or blitz_entry or is_blitz_playing(): return
 	if not connected: message.text="Спочатку підключіться до сервера"; return
 	busy=true
 	var r: Dictionary=await Network.join_room(room.text)
@@ -316,7 +332,7 @@ func poll_other_field() -> void:
 	last_other_field_poll=Time.get_ticks_msec()
 	var ids: Array=[]
 	for id in fields.entries:
-		if id!=match_id and fields.entries[id].state.get("status")!="finished": ids.append(id)
+		if id!=match_id and fields.entries[id].state.get("status")!="finished" and fields.entries[id].state.get("mode")!="blitz": ids.append(id)
 	if ids.is_empty(): return
 	background_cursor=background_cursor%ids.size()
 	var id: String=ids[background_cursor]
@@ -345,6 +361,7 @@ func poll_other_field() -> void:
 	refresh_field_selector()
 
 func _poll() -> void:
+	if (blitz_entry or is_blitz_playing()) and not blitz_foreground: return
 	if busy or poll_running or next_match_loading or not connected or Time.get_ticks_msec()<poll_after_msec: return
 	poll_running=true
 	await poll_current()
@@ -356,7 +373,11 @@ func poll_current() -> void:
 		var id: String=match_id
 		var scope: String=field_scope
 		busy=true
-		var r: Dictionary=await Network.state(id)
+		var r: Dictionary
+		if blitz_entry or snapshot.get("mode")=="blitz":
+			r=await Network.blitz_state(id)
+		else:
+			r=await Network.state(id)
 		busy=false
 		if not is_inside_tree() or id!=match_id or scope!=Network.account_scope(): return
 		if not r.ok:
@@ -374,7 +395,7 @@ func poll_current() -> void:
 			if _timestamp(str(snapshot.server_time))<_timestamp(str(snapshot.deadline)):
 				await sync_turn_draft()
 				return
-		if can_play_turn() or not retry_id.is_empty() or not booster_request.is_empty(): return
+		if is_blitz_playing() or can_play_turn() or not retry_id.is_empty() or not booster_request.is_empty(): return
 	# Active match and draft synchronization take priority.
 	var task: String=PollSchedule.next_task(Time.get_ticks_msec(),last_discovery,last_account_refresh,last_notification_refresh,last_other_field_poll,match_id.is_empty())
 	match task:
@@ -397,6 +418,9 @@ func apply_polled_state(s: Dictionary) -> void:
 	if draft_state=="discard" and not changed: clue_line.text="Чернетку оновлено з сервера."
 	var booster_changed: bool=s.get("booster_used")!=snapshot.get("booster_used") or s.get("hints")!=snapshot.get("hints") or s.get("tiles")!=snapshot.get("tiles")
 	snapshot=s
+	if s.get("mode")=="blitz":
+		blitz_entry=true
+		lock_quick_back()
 	fields.remember(match_id,room_code); fields.update_state(match_id,snapshot)
 	refresh_field_selector()
 	update_lobby()
@@ -416,13 +440,19 @@ func apply_polled_state(s: Dictionary) -> void:
 	if changed or start_changed or booster_changed or drafts_changed or grid.get_child_count()==0: _render()
 	if changed and s.status=="finished": await refresh_online_account()
 	if s.status=="playing":
-		match_clock_seconds=maxi(0,_timestamp(str(s.deadline))-_timestamp(str(s.server_time))) if s.get("deadline")!=null else 60
+		match_clock_seconds=maxi(0,_timestamp(str(s.deadline))-_timestamp(str(s.server_time))) if s.get("deadline")!=null else (45 if is_blitz_playing() else 60)
 		match_clock_started=Time.get_ticks_msec()
 		update_header_clock()
 	session_line.visible=s.status=="playing" and s.get("session_deadline")!=null
 	if session_line.visible:
-		var lifetime: int=maxi(0,_timestamp(str(s.session_deadline))-_timestamp(str(s.server_time)))
-		session_line.text="До кінця матчу: "+clock_text(lifetime)
+		if is_blitz_playing():
+			var own_first: bool=s.get("p1")==s.get("you")
+			var used: int=int(s.get("missed1" if own_first else "missed2",0))
+			var rival_used: int=int(s.get("missed2" if own_first else "missed1",0))
+			session_line.text="Пропуски: %d/2 • Суперник: %d/2"%[mini(2,used),mini(2,rival_used)]
+		else:
+			var lifetime: int=maxi(0,_timestamp(str(s.session_deadline))-_timestamp(str(s.server_time)))
+			session_line.text="До кінця матчу: "+clock_text(lifetime)
 	if s.status=="finished" and s.get("finish_reason")=="session_expired": message.text="24 години минули • результат за рахунком"
 	# The server scores the draft it received before the deadline.
 	if s.status=="playing" and s.get("deadline")!=null and _timestamp(str(s.server_time))>=_timestamp(str(s.deadline)):
@@ -599,7 +629,37 @@ func _timestamp(value: String) -> int:
 	if value.length()<19: return 0
 	return Time.get_unix_time_from_datetime_string(value.substr(0,19))
 
+func is_blitz_playing() -> bool:
+	return snapshot.get("mode")=="blitz" and snapshot.get("status")=="playing"
+
+func lock_quick_back() -> void:
+	if quick_back_owned or not is_inside_tree(): return
+	previous_quit_on_back=get_tree().quit_on_go_back
+	get_tree().quit_on_go_back=false
+	quick_back_owned=true
+
+func _exit_tree() -> void:
+	if quick_back_owned: get_tree().quit_on_go_back=previous_quit_on_back
+
+func _notification(what: int) -> void:
+	if what==NOTIFICATION_APPLICATION_PAUSED: blitz_foreground=false
+	elif what==NOTIFICATION_APPLICATION_RESUMED:
+		blitz_foreground=true
+		if is_inside_tree() and (blitz_entry or is_blitz_playing()): _poll.call_deferred()
+	elif what==NOTIFICATION_WM_GO_BACK_REQUEST and quick_back_owned and is_inside_tree():
+		_go_home()
+
 func _go_home() -> void:
+	if is_blitz_playing():
+		confirm_surrender()
+		return
+	if blitz_entry and not match_id.is_empty() and snapshot.get("status")!="finished":
+		if snapshot.get("status")=="waiting" and not busy:
+			await cancel_random()
+			if match_id.is_empty(): get_tree().change_scene_to_file("res://Home.tscn")
+		else:
+			message.text="Дочекайтеся оновлення швидкої гри."
+		return
 	if not busy and not next_match_loading and purchase_request.is_empty() and booster_request.is_empty():
 		if not unsynced_draft.is_empty() or not retry_id.is_empty():
 			clue_line.text="Спочатку відновіть зв’язок та дочекайтеся збереження ходу."; return
@@ -646,9 +706,9 @@ func discover_fields(select_first: bool=true) -> bool:
 	return true
 
 func find_random() -> void:
-	if busy or not connected or not retry_id.is_empty() or not booster_request.is_empty(): return
+	if busy or not connected or is_blitz_playing() or not retry_id.is_empty() or not booster_request.is_empty(): return
 	busy=true
-	var r: Dictionary=await Network.find_match("quick")
+	var r: Dictionary=await Network.find_match("blitz" if blitz_entry else "quick")
 	busy=false
 	if not r.ok: message.text=integrity_error(r.error); return
 	remember_current()
@@ -736,7 +796,7 @@ func use_online_booster(id: String,target: String) -> void:
 	await _poll()
 
 func open_online_shop(in_match: bool=false) -> void:
-	if busy or not connected or account_snapshot.is_empty() or is_instance_valid(shop_overlay): return
+	if (is_blitz_playing() and not in_match) or busy or not connected or account_snapshot.is_empty() or is_instance_valid(shop_overlay): return
 	if not in_match:
 		remember_current(); _save_match()
 		Network.online_shop_tab=0; Network.online_shop_return="res://Main.tscn"
@@ -822,7 +882,7 @@ func refresh_notifications() -> void:
 	Style.bell_count(bell_button,count)
 	bell_button.tooltip_text="Сповіщення • %d непрочитаних"%count
 func open_inbox() -> void:
-	if busy or not connected or not unsynced_draft.is_empty() or not purchase_request.is_empty() or not booster_request.is_empty() or not retry_id.is_empty(): return
+	if is_blitz_playing() or busy or not connected or not unsynced_draft.is_empty() or not purchase_request.is_empty() or not booster_request.is_empty() or not retry_id.is_empty(): return
 	remember_current(); _save_match()
 	Network.hub_tab=4
 	get_tree().change_scene_to_file("res://OnlineHub.tscn")
@@ -860,7 +920,7 @@ func surrender_match(id: String) -> void:
 	var r: Dictionary=await Network.surrender(id)
 	busy=false
 	if not r.ok: message.text=integrity_error(r.error); return
-	drafts.clear(); pending_hint=false; retry_id=""; booster_request={}
+	drafts.clear(); pending_hint=false; retry_id=""; unsynced_draft={}; booster_request={}
 	await _poll()
 	await refresh_online_account()
 
@@ -881,7 +941,7 @@ func forget_field(id: String) -> void:
 		message.text="Кімната закрита або більше недоступна."
 	_save_match()
 func open_login() -> void:
-	if busy: return
+	if is_blitz_playing() or busy: return
 	Network.hub_tab=0
 	get_tree().change_scene_to_file("res://OnlineHub.tscn")
 
@@ -931,6 +991,8 @@ func clock_text(seconds: int) -> String:
 func _process(_delta: float) -> void:
 	if is_instance_valid(next_match_button) and next_match_button.visible:
 		next_match_button.disabled=not can_switch_next()
+	if is_instance_valid(blitz_surrender_button) and blitz_surrender_button.visible:
+		blitz_surrender_button.disabled=busy or not retry_id.is_empty() or not booster_request.is_empty() or is_instance_valid(shop_overlay) or is_instance_valid(surrender_overlay)
 	if is_instance_valid(match_header) and play_panel.visible and snapshot.get("status")=="playing":
 		update_header_clock()
 
@@ -1011,7 +1073,17 @@ func load_match_result() -> void:
 	if not data.get("detailed",false):
 		var note:=Style.label("Для старих матчів детальні показники не зберігалися.",15); note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; result_content.add_child(note)
 	result_status=Style.label("",17); result_status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; result_panel.add_child(result_status)
-	rematch_button=add_button("Реванш",request_rematch,result_panel,Style.ORANGE); rematch_button.custom_minimum_size.y=60
+	if snapshot.get("mode")=="blitz":
+		rematch_button=add_button("Нова швидка гра",new_blitz_after_result,result_panel,Style.ORANGE)
+	else:
+		rematch_button=add_button("Реванш",request_rematch,result_panel,Style.ORANGE)
+	rematch_button.custom_minimum_size.y=60
+
+func new_blitz_after_result() -> void:
+	if busy or snapshot.get("status")!="finished": return
+	Network.open_blitz_mode=true; Network.open_random_mode=true
+	Network.open_match_id=""; Network.open_match_code=""
+	get_tree().change_scene_to_file("res://Main.tscn")
 
 func request_rematch() -> void:
 	if busy or match_id.is_empty(): return
@@ -1084,12 +1156,13 @@ func ignore_next_input(node: Node) -> void:
 	for child in node.get_children(): ignore_next_input(child)
 
 func can_switch_next() -> bool:
-	return connected and not busy and not next_match_loading and unsynced_draft.is_empty() and retry_id.is_empty() and booster_request.is_empty() and purchase_request.is_empty() and not is_instance_valid(shop_overlay) and not is_instance_valid(surrender_overlay) and not field_scope.is_empty() and field_scope==Network.account_scope()
+	return not is_blitz_playing() and not (blitz_entry and snapshot.get("status")!="finished") and connected and not busy and not next_match_loading and unsynced_draft.is_empty() and retry_id.is_empty() and booster_request.is_empty() and purchase_request.is_empty() and not is_instance_valid(shop_overlay) and not is_instance_valid(surrender_overlay) and not field_scope.is_empty() and field_scope==Network.account_scope()
 
 func refresh_next_match() -> void:
 	if not is_instance_valid(next_match_button): return
 	var count: int=fields.due_count(match_id)
-	next_match_button.visible=connected and snapshot.get("status")=="playing"
+	next_match_button.visible=connected and snapshot.get("status")=="playing" and not is_blitz_playing()
+	if is_instance_valid(blitz_surrender_button): blitz_surrender_button.visible=connected and is_blitz_playing()
 	Style.update_game_shortcut(next_match_parts,count,next_match_loading)
 	next_match_button.disabled=not can_switch_next()
 
@@ -1129,7 +1202,7 @@ func open_next_match() -> void:
 	clue_line.text="Інші ходи поки недоступні. Список оновлено."
 
 func activate_next_match(id: String,state: Dictionary) -> void:
-	if id==match_id or not fields.entries.has(id): return
+	if is_blitz_playing() or id==match_id or not fields.entries.has(id): return
 	remember_current()
 	pending_hint=false; chosen=-1; retry_id=""; retry_placements=[]; retry_turn=-1
 	match_id=id; room_code=str(fields.entries[id].code); room.text=room_code

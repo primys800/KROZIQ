@@ -96,6 +96,12 @@ jobs:
           engine=/tmp/godot/Godot_v4.4.1-stable_linux.x86_64
           timeout 60s "$engine" --headless --path client --script res://tests/match_list_test.gd 2>&1 | tee /tmp/match-list.log
           ! grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/match-list.log
+      - name: Quick game UI and exit guards
+        run: |
+          set -euo pipefail
+          engine=/tmp/godot/Godot_v4.4.1-stable_linux.x86_64
+          timeout 60s "$engine" --headless --path client --script res://tests/blitz_ui_test.gd 2>&1 | tee /tmp/blitz-ui.log
+          if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/blitz-ui.log; then exit 1; fi
       - name: Offline game tests and scene smoke test
         run: |
           set -euo pipefail

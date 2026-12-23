@@ -88,6 +88,9 @@ func account_scope() -> String:
 	return (adapter.base_url+"|"+str(claims.sub)).sha256_text()
 
 var open_random_mode: bool=false
+var open_blitz_mode: bool=false
+func blitz_state(id: String) -> Dictionary:
+	return await adapter.call_rpc("kroziq_blitz_state",{"match_id":id})
 func find_match(mode: String) -> Dictionary:
 	return await adapter.call_rpc("kroziq_find_match",{"mode":mode})
 func cancel_search(id: String) -> Dictionary:
