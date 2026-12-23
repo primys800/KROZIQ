@@ -57,6 +57,8 @@ jobs:
           "$engine" --headless --path client --script res://tests/session_guard_test.gd 2>&1 | tee /tmp/session-guard.log
           "$engine" --headless --path client --script res://tests/draft_reconnect_test.gd 2>&1 | tee /tmp/draft-reconnect.log
           "$engine" --headless --path client --script res://tests/board_render_cache_test.gd 2>&1 | tee /tmp/board-render-cache.log
+          "$engine" --headless --path client --script res://tests/poll_schedule_test.gd 2>&1 | tee /tmp/poll-schedule.log
+          ! grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/poll-schedule.log
           ! grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/server-config.log
       - name: OAuth PKCE unit test
         run: |

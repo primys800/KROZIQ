@@ -7,6 +7,7 @@ const Style = preload("res://ui_style.gd")
 const ActiveFields=preload("res://active_fields.gd")
 const BoardView=preload("res://board_view.gd")
 const BoardRenderCache=preload("res://board_render_cache.gd")
+const PollSchedule=preload("res://poll_schedule.gd")
 var board_render_cache=BoardRenderCache.new()
 const Commerce=preload("res://commerce_catalog.gd")
 const ClueText=preload("res://clue_text.gd")
@@ -61,6 +62,9 @@ var header_title: Label
 var board_view: Control
 var clue_line: Label
 var last_discovery: int=0
+var last_account_refresh: int=0
+var last_notification_refresh: int=0
+var last_other_field_poll: int=0
 var booster_row: HBoxContainer
 var booster_buttons: Dictionary={}
 var pending_hint: bool=false
@@ -309,6 +313,7 @@ func refresh_field_selector() -> void:
 
 func poll_other_field() -> void:
 	if busy or not connected: return
+	last_other_field_poll=Time.get_ticks_msec()
 	var ids: Array=[]
 	for id in fields.entries:
 		if id!=match_id and fields.entries[id].state.get("status")!="finished": ids.append(id)
@@ -316,15 +321,25 @@ func poll_other_field() -> void:
 	background_cursor=background_cursor%ids.size()
 	var id: String=ids[background_cursor]
 	background_cursor+=1
+	var scope: String=field_scope
 	busy=true
 	var r: Dictionary=await Network.state(id)
+	if not is_inside_tree() or scope!=Network.account_scope():
+		busy=false
+		return
 	if r.ok:
 		var state: Dictionary=r.data
 		if state.get("status")=="playing" and state.get("deadline")!=null and _timestamp(str(state.get("server_time")))>=_timestamp(str(state.get("deadline"))):
 			await Network.submit(id,int(state.turn_no),_uuid(),[])
+			if not is_inside_tree() or scope!=Network.account_scope():
+				busy=false
+				return
 			r=await Network.state(id)
+		if not is_inside_tree() or scope!=Network.account_scope():
+			busy=false
+			return
 		if r.ok: fields.update_state(id,r.data)
-	elif r.error=="ACCESS_DENIED":
+	if not r.ok and r.error=="ACCESS_DENIED":
 		fields.entries.erase(id); _save_match()
 	busy=false
 	refresh_field_selector()
@@ -360,14 +375,13 @@ func poll_current() -> void:
 				await sync_turn_draft()
 				return
 		if can_play_turn() or not retry_id.is_empty() or not booster_request.is_empty(): return
-	if Time.get_ticks_msec()-last_discovery>=15000:
-		await discover_fields(false)
-		if not is_inside_tree(): return
-		await refresh_online_account()
-		if not is_inside_tree(): return
-		await refresh_notifications()
-		if not is_inside_tree(): return
-		if match_id.is_empty(): await poll_other_field()
+	# Active match and draft synchronization take priority.
+	var task: String=PollSchedule.next_task(Time.get_ticks_msec(),last_discovery,last_account_refresh,last_notification_refresh,last_other_field_poll,match_id.is_empty())
+	match task:
+		"discover": await discover_fields(false)
+		"account": await refresh_online_account()
+		"notifications": await refresh_notifications()
+		"other": await poll_other_field()
 
 func apply_polled_state(s: Dictionary) -> void:
 	var changed: bool=s.get("turn_no")!=snapshot.get("turn_no") or s.get("status")!=snapshot.get("status")
@@ -596,9 +610,12 @@ func show_online_clue(value: String) -> void:
 
 func refresh_online_account() -> void:
 	if busy or not connected: return
+	last_account_refresh=Time.get_ticks_msec()
+	var scope: String=field_scope
 	busy=true
 	var r: Dictionary=await Network.account()
 	busy=false
+	if not is_inside_tree() or scope!=Network.account_scope(): return
 	if not r.ok:
 		account_line.text="Онлайн-баланс недоступний"; account_line.show(); return
 	account_snapshot=r.data
@@ -794,10 +811,12 @@ func close_online_shop() -> void:
 
 func refresh_notifications() -> void:
 	if busy or not connected: return
+	last_notification_refresh=Time.get_ticks_msec()
+	var scope: String=field_scope
 	busy=true
 	var r: Dictionary=await Network.notifications()
 	busy=false
-	if not r.ok: return
+	if not is_inside_tree() or scope!=Network.account_scope() or not r.ok: return
 	var count: int=Network.unread_count()
 	bell_button.disabled=false
 	Style.bell_count(bell_button,count)
