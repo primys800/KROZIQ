@@ -1,7 +1,7 @@
 name: Android AAB compatibility
 on:
   push:
-    paths: ['.github/workflows/android-aab-check.yml', 'scripts/check_aab_elf.py']
+    paths: ['.github/workflows/android-aab-check.yml', 'scripts/check_aab_elf.py', 'scripts/install_android_oauth_template.py']
   workflow_dispatch:
 permissions:
   contents: read
@@ -53,8 +53,7 @@ jobs:
           dest="$HOME/.local/share/godot/export_templates/4.8.stable"
           mkdir -p "$dest"
           unzip -j /tmp/templates.tpz templates/android_debug.apk templates/android_release.apk templates/android_source.zip -d "$dest"
-          sed -i 's/4\.4\.1\.stable/4.8.stable/g' scripts/install_android_oauth_template.py
-          python3 scripts/install_android_oauth_template.py "$dest/android_source.zip"
+          python3 scripts/install_android_oauth_template.py "$dest/android_source.zip" 4.8.stable
           mkdir -p "$HOME/.config/godot"
           printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/java_sdk_path = "%s"\nexport/android/android_sdk_path = "%s"\n' "$JAVA_HOME" "$ANDROID_HOME" > "$HOME/.config/godot/editor_settings-4.8.tres"
       - name: Build unsigned release-format candidate (not for publication)

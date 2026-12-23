@@ -35,3 +35,6 @@ Authenticated game RPCs now check that the JWT subject still exists in auth.user
 
 ## Isolated AAB compatibility pipeline
 Added an unsigned release-format AAB check pinned to Godot 4.8 stable and Android API 36. It uses existing public endpoint/Firebase configuration, does not load the test or production signing key, validates manifest, bundle configuration and PT_LOAD alignment, and does not publish artifacts. Existing debug APK pipeline remains pinned to 4.4.1. A passing compatibility check is not a signed release, Google Play acceptance, or physical-device verification. Separate release signing and production ads/consent review remain required.
+
+### AAB compatibility attempt 2
+Initial AAB CI failed at Android template installation: Godot 4.8 moves the app manifest and Java source to src/main/AndroidManifest.xml and src/main/java. The installer now explicitly selects the 4.4.1 or 4.8 layout and stamps the matching template version. Godot 4.8 app Gradle declares res/ as a resource source, so existing Firebase resource injection remains there. The existing APK workflow retains its default 4.4.1 layout. This fix does not establish successful AAB export or runtime compatibility.

@@ -9,9 +9,20 @@ build = root / "build"
 root.mkdir(parents=True, exist_ok=True)
 with zipfile.ZipFile(sys.argv[1]) as archive:
     archive.extractall(build)
-(root / ".build_version").write_text("4.4.1.stable\n", encoding="utf-8")
+version = sys.argv[2] if len(sys.argv) > 2 else "4.4.1.stable"
+layouts = {
+    "4.4.1.stable": ("AndroidManifest.xml", "src/com/godot/game"),
+    "4.8.stable": ("src/main/AndroidManifest.xml", "src/main/java/com/godot/game"),
+}
+if version not in layouts:
+    raise SystemExit("Unsupported Godot Android template: " + version)
+manifest_rel, java_rel = layouts[version]
+manifest = build / manifest_rel
+java_dir = build / java_rel
+if not manifest.is_file() or not (build / "build.gradle").is_file():
+    raise SystemExit("Unexpected Android source layout for " + version)
+(root / ".build_version").write_text(version + "\n", encoding="utf-8")
 (build / ".gdignore").write_text("", encoding="utf-8")
-manifest = build / "AndroidManifest.xml"
 data = manifest.read_text(encoding="utf-8")
 assert data.count("</application>") == 1
 activity = """        <activity android:name="com.godot.game.KroziqOAuthCallback"
@@ -27,7 +38,7 @@ activity = """        <activity android:name="com.godot.game.KroziqOAuthCallback
         </activity>
 """
 manifest.write_text(data.replace("</application>", activity + "    </application>"), encoding="utf-8")
-target = build / "src/com/godot/game/KroziqOAuthCallback.java"
+target = java_dir / "KroziqOAuthCallback.java"
 target.parent.mkdir(parents=True, exist_ok=True)
 shutil.copyfile("android_native/KroziqOAuthCallback.java", target)
 (build / "gradlew").chmod(0o755)
@@ -57,7 +68,7 @@ values.write_text("<resources>\n"+"\n".join(f'<string name="{k}" translatable="f
 gradle = build / "build.gradle"
 data = gradle.read_text(encoding="utf-8")
 assert data.count("dependencies {")==1
-# Pin the token-based SDK compatible with this project's Android 34 template.
+# Preserve the tested native SDK dependency pins across both templates.
 gradle.write_text(data.replace("dependencies {", 'dependencies {\n    implementation "com.google.firebase:firebase-messaging:24.0.3"\n    implementation "com.google.android.gms:play-services-ads:24.0.0"\n    implementation "com.google.android.ump:user-messaging-platform:3.1.0"\n    implementation "com.android.billingclient:billing:8.0.0"',1),encoding="utf-8")
 data = manifest.read_text(encoding="utf-8")
 data = data.replace("<application", '<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <application',1)
