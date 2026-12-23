@@ -1,7 +1,7 @@
 name: Isolated PostgreSQL load test
 on:
   push:
-    paths: ['.github/workflows/postgres-load.yml', 'tests/postgres_load.py']
+    paths: ['.github/workflows/postgres-load.yml', 'tests/postgres_load.py', 'tests/postgres_blitz_load.py']
   workflow_dispatch:
 permissions:
   contents: read
@@ -37,9 +37,12 @@ jobs:
           python3 -m venv /tmp/kroziq-load
           /tmp/kroziq-load/bin/pip -q install 'psycopg[binary]==3.2.13'
           /tmp/kroziq-load/bin/python tests/postgres_load.py
+          /tmp/kroziq-load/bin/python tests/postgres_blitz_load.py
       - uses: actions/upload-artifact@v4
         with:
           name: KROZIQ-isolated-load-report
-          path: load-report.json
+          path: |
+            load-report.json
+            blitz-load-report.json
           if-no-files-found: error
           retention-days: 7
