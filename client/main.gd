@@ -6,6 +6,8 @@ const Rack = preload("res://rack.gd")
 const Style = preload("res://ui_style.gd")
 const ActiveFields=preload("res://active_fields.gd")
 const BoardView=preload("res://board_view.gd")
+const BoardRenderCache=preload("res://board_render_cache.gd")
+var board_render_cache=BoardRenderCache.new()
 const Commerce=preload("res://commerce_catalog.gd")
 const ClueText=preload("res://clue_text.gd")
 var root: VBoxContainer
@@ -416,19 +418,33 @@ func _clear_children(n: Node) -> void:
 	for c in n.get_children(): n.remove_child(c); c.queue_free()
 
 func _render() -> void:
-	_clear_children(grid); _clear_children(tray)
-	if not snapshot.has("width") or not snapshot.has("tiles"): return
+	_clear_children(tray)
+	if not snapshot.has("width") or not snapshot.has("tiles"):
+		board_render_cache.prepare(grid,null,0); return
 	grid.columns=int(snapshot.width)
+	board_render_cache.prepare(grid,[match_id,int(snapshot.width),int(snapshot.height)],int(snapshot.width)*int(snapshot.height))
 	var mine: bool=can_play_turn()
 	var waiting: bool=awaiting_my_start()
 	tray.accepts_tiles=mine and retry_id.is_empty()
 	var clue_map: Dictionary={}
 	for clue in snapshot.clues:
 		if not clue_map.has(clue.cell): clue_map[clue.cell]=[]
-		clue_map[clue.cell].append(clue.text+(" ↓" if clue.direction=="down" else " →"))
+		clue_map[clue.cell].append(clue)
 	for y in range(int(snapshot.height)):
 		for x in range(int(snapshot.width)):
 			var k: String="%d:%d"%[y,x]
+			var idx: int=y*int(snapshot.width)+x
+			var clues_here: Array=clue_map.get(k,[])
+			var draft_id: int=Drafts.index_at(drafts,k)
+			var hints: Dictionary=snapshot.get("hints",{})
+			var signature: Array
+			if not clues_here.is_empty(): signature=["clue",clues_here]
+			elif snapshot.board.has(k): signature=["filled",snapshot.board[k].letter]
+			elif snapshot.cells.has(k):
+				var letter: String=str(snapshot.tiles[draft_id]) if draft_id>=0 else ""
+				signature=["cell",mine,retry_id.is_empty(),snapshot.bonus_cells.has(k),draft_id,letter,chosen==draft_id and draft_id>=0,hints.get(k),pending_hint]
+			else: signature=["blank"]
+			if board_render_cache.reuse(grid,idx,signature)!=null: continue
 			var c=Cell.new(); c.cell_id=k; c.custom_minimum_size=Vector2(48,26); c.size_flags_horizontal=Control.SIZE_EXPAND_FILL; c.size_flags_vertical=Control.SIZE_EXPAND_FILL; Style.button(c,Color("#e8f8ff"),Color("#526eb5"),30,7)
 			c.add_theme_font_override("font",Style.title_font())
 			c.add_theme_stylebox_override("normal",Style.cell_skin(Color("#cbecf5")))
@@ -436,12 +452,10 @@ func _render() -> void:
 			c.disabled=not mine or not snapshot.cells.has(k) or snapshot.board.has(k) or not retry_id.is_empty()
 			if clue_map.has(k):
 				c.disabled=false
-				var clue_text: String="\n".join(PackedStringArray(clue_map[k]))
-				c.tooltip_text=clue_text
+				var parts: Array[String]=[]
+				for clue in clues_here: parts.append(str(clue.text)+(" ↓" if clue.direction=="down" else " →"))
+				c.tooltip_text="\n".join(parts)
 				c.clip_contents=true
-				var clues_here: Array=[]
-				for clue in snapshot.clues:
-					if clue.cell==k: clues_here.append(clue)
 				add_readable_clues(c,clues_here)
 				c.add_theme_stylebox_override("normal",Style.cell_skin(Color("#f5fbff"),true))
 			elif snapshot.board.has(k):
@@ -458,8 +472,6 @@ func _render() -> void:
 					bonus.bg_color=Color("ffe197")
 					bonus.set_corner_radius_all(6)
 					c.add_theme_stylebox_override("normal",bonus)
-				var draft_id: int=Drafts.index_at(drafts,k)
-				var hints: Dictionary=snapshot.get("hints",{})
 				if draft_id<0 and hints.has(k):
 					c.text=str(hints[k]); c.add_theme_color_override("font_color",Color("#778b99")); c.add_theme_color_override("font_disabled_color",Color("#778b99"))
 				elif draft_id<0 and pending_hint:
@@ -472,9 +484,9 @@ func _render() -> void:
 			else:
 				c.add_theme_stylebox_override("disabled",Style.cell_skin(Color("#819bac")))
 			c.tile_dropped.connect(_place)
-			if clue_map.has(k): c.pressed.connect(show_online_clue.bind(" • ".join(PackedStringArray(clue_map[k]))))
+			if clue_map.has(k): c.pressed.connect(show_online_clue.bind(c.tooltip_text.replace("\n"," • ")))
 			else: c.pressed.connect(_click_cell.bind(k))
-			c.drag_cancelled.connect(_cancel_drag); grid.add_child(c)
+			c.drag_cancelled.connect(_cancel_drag); board_render_cache.put(grid,idx,signature,c)
 	for i in Drafts.available(drafts,snapshot.tiles.size()):
 		var b=Tile.new(); b.tile_index=i; b.text=snapshot.tiles[i]; b.custom_minimum_size=Vector2(70,52); Style.button(b,Color.WHITE,Style.NAVY,28,12)
 		b.disabled=not mine or not retry_id.is_empty(); b.pressed.connect(_choose.bind(i)); b.drag_cancelled.connect(_cancel_drag); tray.add_child(b)

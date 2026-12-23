@@ -6,6 +6,8 @@ const Cell=preload("res://cell.gd")
 const Drafts=preload("res://drafts.gd")
 const Rack=preload("res://rack.gd")
 const BoardView=preload("res://board_view.gd")
+const BoardRenderCache=preload("res://board_render_cache.gd")
+var board_render_cache=BoardRenderCache.new()
 const REVIEW_SECONDS:=2.0
 const CONFIRMED_COLOR:=Color("#f6f9fb")
 var review_actor:=0
@@ -150,7 +152,8 @@ func player_card(row: HBoxContainer,nickname: String,icon_id: String,right: bool
 func clear_children(node: Node) -> void:
 	for c in node.get_children(): node.remove_child(c); c.queue_free()
 func render() -> void:
-	clear_children(grid); clear_children(tray); cell_nodes.clear()
+	clear_children(tray); cell_nodes.clear()
+	board_render_cache.prepare(grid,match_id,Model.WIDTH*Model.HEIGHT)
 	var mine: bool=game.player==0 and not game.finished and not reviewing
 	tray.accepts_tiles=mine
 	if not reviewing: visible_scores.assign(game.scores)
@@ -161,12 +164,22 @@ func render() -> void:
 	for y in range(Model.HEIGHT):
 		for x in range(Model.WIDTH):
 			var k: String=game.cell(y,x)
+			var idx: int=y*Model.WIDTH+x
 			if game.clues.has(k):
-				grid.add_child(clue_button(k,game.clues[k])); continue
+				var signature: Array=["clue",game.clues[k]]
+				if board_render_cache.reuse(grid,idx,signature)==null: board_render_cache.put(grid,idx,signature,clue_button(k,game.clues[k]))
+				continue
 			if not game.solution.has(k):
+				if board_render_cache.reuse(grid,idx,["blank"])!=null: continue
 				var blank:=Panel.new(); blank.name="Unused_"+k.replace(":","_"); blank.add_theme_stylebox_override("panel",Style.panel(Color("#819bac"),Color("#718b9d"),5)); blank.custom_minimum_size=Vector2(56,26)
 				blank.size_flags_vertical=Control.SIZE_EXPAND_FILL; blank.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-				blank.mouse_filter=Control.MOUSE_FILTER_IGNORE; grid.add_child(blank); continue
+				blank.mouse_filter=Control.MOUSE_FILTER_IGNORE; board_render_cache.put(grid,idx,["blank"],blank); continue
+			var draft_id: int=Drafts.index_at(drafts,k)
+			var letter: String=str(game.hand[draft_id]) if draft_id>=0 else ""
+			var signature: Array=["cell",mine,game.board.get(k),game.bonuses.has(k),draft_id,letter,selected==draft_id and draft_id>=0,revealed_hints.get(k),hint_pending,k==inspected_cell,review_cells.get(k) if reviewing else null]
+			var reused: Control=board_render_cache.reuse(grid,idx,signature)
+			if reused!=null:
+				cell_nodes[k]=reused; continue
 			var c=Cell.new()
 			c.cell_id=k; c.custom_minimum_size=Vector2(56,26); c.text=""
 			c.size_flags_vertical=Control.SIZE_EXPAND_FILL; c.size_flags_horizontal=Control.SIZE_EXPAND_FILL
@@ -176,7 +189,6 @@ func render() -> void:
 				c.text=placed.letter; color=CONFIRMED_COLOR
 			elif game.bonuses.has(k):
 				c.text="×2"; color=Color("#ffda75")
-			var draft_id: int=Drafts.index_at(drafts,k)
 			if draft_id>=0:
 				c.text=game.hand[draft_id]; c.draft_index=draft_id
 				color=Style.GOLD if selected==draft_id else Color("#b5eddf")
@@ -204,7 +216,7 @@ func render() -> void:
 			if c.disabled:
 				c.add_theme_stylebox_override("disabled",Style.cell_skin(color))
 				c.add_theme_color_override("font_disabled_color",ink)
-			c.tile_dropped.connect(place); c.pressed.connect(cell_clicked.bind(k)); c.drag_cancelled.connect(cancel_drag); grid.add_child(c)
+			c.tile_dropped.connect(place); c.pressed.connect(cell_clicked.bind(k)); c.drag_cancelled.connect(cancel_drag); board_render_cache.put(grid,idx,signature,c)
 			cell_nodes[k]=c
 	if mine:
 		for i in Drafts.available(drafts,game.hand.size()):
