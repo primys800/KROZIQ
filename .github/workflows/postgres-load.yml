@@ -35,7 +35,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 -m venv /tmp/kroziq-load
-          /tmp/kroziq-load/bin/pip -q install 'psycopg[binary]==3.2.9'
+          /tmp/kroziq-load/bin/pip -q install 'psycopg[binary]==3.2.13'
           /tmp/kroziq-load/bin/python tests/postgres_load.py
       - uses: actions/upload-artifact@v4
         with:
