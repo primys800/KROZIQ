@@ -55,6 +55,7 @@ jobs:
           engine=/tmp/godot/Godot_v4.4.1-stable_linux.x86_64
           "$engine" --headless --path client --script res://tests/server_config_test.gd 2>&1 | tee /tmp/server-config.log
           "$engine" --headless --path client --script res://tests/session_guard_test.gd 2>&1 | tee /tmp/session-guard.log
+          "$engine" --headless --path client --script res://tests/draft_reconnect_test.gd 2>&1 | tee /tmp/draft-reconnect.log
           ! grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/server-config.log
       - name: OAuth PKCE unit test
         run: |

@@ -32,6 +32,10 @@ var busy := false
 var retry_id := ""
 var retry_placements: Array = []
 var retry_turn := -1
+var unsynced_draft: Dictionary={}
+var poll_running: bool=false
+var poll_failures: int=0
+var poll_after_msec: int=0
 var timer: Timer
 var connection_panel: PanelContainer
 var lobby_panel: PanelContainer
@@ -324,28 +328,57 @@ func poll_other_field() -> void:
 	refresh_field_selector()
 
 func _poll() -> void:
-	if busy or next_match_loading or not connected: return
+	if busy or poll_running or next_match_loading or not connected or Time.get_ticks_msec()<poll_after_msec: return
+	poll_running=true
+	await poll_current()
+	poll_running=false
+
+func poll_current() -> void:
+	# Fetch the active match first. Do not hold a live turn behind unrelated RPCs.
+	if not match_id.is_empty():
+		var id: String=match_id
+		var scope: String=field_scope
+		busy=true
+		var r: Dictionary=await Network.state(id)
+		busy=false
+		if not is_inside_tree() or id!=match_id or scope!=Network.account_scope(): return
+		if not r.ok:
+			if r.error=="ACCESS_DENIED": forget_field(id)
+			else:
+				poll_failures=mini(poll_failures+1,3)
+				poll_after_msec=Time.get_ticks_msec()+mini(5000,1250*poll_failures)
+				message.text=integrity_error(r.error)+" • відновлюємо зв'язок…"; message.show()
+			return
+		poll_failures=0; poll_after_msec=0
+		await apply_polled_state(r.data)
+		if not is_inside_tree() or id!=match_id or scope!=Network.account_scope(): return
+		# A pending local draft gets priority over background account/list requests.
+		if not unsynced_draft.is_empty() and can_play_turn() and retry_id.is_empty() and booster_request.is_empty():
+			if _timestamp(str(snapshot.server_time))<_timestamp(str(snapshot.deadline)):
+				await sync_turn_draft()
+				return
+		if can_play_turn() or not retry_id.is_empty() or not booster_request.is_empty(): return
 	if Time.get_ticks_msec()-last_discovery>=15000:
 		await discover_fields(false)
+		if not is_inside_tree(): return
 		await refresh_online_account()
+		if not is_inside_tree(): return
 		await refresh_notifications()
-	if match_id.is_empty(): await poll_other_field(); return
-	busy=true
-	var r: Dictionary=await Network.state(match_id)
-	busy=false
-	if not r.ok:
-		if r.error=="ACCESS_DENIED": forget_field(match_id)
-		else: message.text=integrity_error(r.error); message.show()
-		return
-	await apply_polled_state(r.data)
+		if not is_inside_tree(): return
+		if match_id.is_empty(): await poll_other_field()
 
 func apply_polled_state(s: Dictionary) -> void:
 	var changed: bool=s.get("turn_no")!=snapshot.get("turn_no") or s.get("status")!=snapshot.get("status")
 	var start_changed: bool=(s.get("deadline")==null)!=(snapshot.get("deadline")==null)
 	if changed:
 		drafts.clear(); chosen=-1; retry_id=""; pending_hint=false; booster_request={}
+	var previous_drafts: Dictionary=drafts.duplicate()
+	var draft_state: String=Drafts.reconcile_pending(unsynced_draft,s,match_id,field_scope)
+	if draft_state!="retry": unsynced_draft={}
 	if s.has("saved_drafts") and s.turn_player==s.you and retry_id.is_empty():
-		drafts=decode_saved_drafts(s.saved_drafts)
+		drafts=unsynced_draft.draft.duplicate() if draft_state=="retry" else decode_saved_drafts(s.saved_drafts)
+	var drafts_changed: bool=previous_drafts!=drafts
+	if draft_state=="discard" and not changed: clue_line.text="Чернетку оновлено з сервера."
 	var booster_changed: bool=s.get("booster_used")!=snapshot.get("booster_used") or s.get("hints")!=snapshot.get("hints") or s.get("tiles")!=snapshot.get("tiles")
 	snapshot=s
 	fields.remember(match_id,room_code); fields.update_state(match_id,snapshot)
@@ -364,7 +397,7 @@ func apply_polled_state(s: Dictionary) -> void:
 	var mine: bool=s.turn_player==s.you and s.status=="playing"
 	title_line.text="Ваш хід" if mine else ("Матч завершено" if s.status=="finished" else "Хід суперника")
 	update_match_header()
-	if changed or start_changed or booster_changed or grid.get_child_count()==0: _render()
+	if changed or start_changed or booster_changed or drafts_changed or grid.get_child_count()==0: _render()
 	if changed and s.status=="finished": await refresh_online_account()
 	if s.status=="playing":
 		match_clock_seconds=maxi(0,_timestamp(str(s.deadline))-_timestamp(str(s.server_time))) if s.get("deadline")!=null else 60
@@ -378,7 +411,6 @@ func apply_polled_state(s: Dictionary) -> void:
 	# The server scores the draft it received before the deadline.
 	if s.status=="playing" and s.get("deadline")!=null and _timestamp(str(s.server_time))>=_timestamp(str(s.deadline)):
 		await _submit(true)
-	else: await poll_other_field()
 
 func _clear_children(n: Node) -> void:
 	for c in n.get_children(): n.remove_child(c); c.queue_free()
@@ -446,7 +478,7 @@ func _render() -> void:
 	for i in Drafts.available(drafts,snapshot.tiles.size()):
 		var b=Tile.new(); b.tile_index=i; b.text=snapshot.tiles[i]; b.custom_minimum_size=Vector2(70,52); Style.button(b,Color.WHITE,Style.NAVY,28,12)
 		b.disabled=not mine or not retry_id.is_empty(); b.pressed.connect(_choose.bind(i)); b.drag_cancelled.connect(_cancel_drag); tray.add_child(b)
-	confirm.text="▶ Мій хід" if waiting else "✓ Завершити хід"
+	confirm.text="▶ Мій хід" if waiting else ("Повторити хід" if not retry_id.is_empty() else "✓ Завершити хід")
 	confirm.disabled=(not mine and not waiting) or not booster_request.is_empty()
 	if waiting: clue_line.text="Натисніть «Мій хід», щоб почати відлік 60 секунд."
 	render_online_boosters(mine)
@@ -528,9 +560,9 @@ func _submit(expire: bool=false) -> void:
 	busy=false
 	if not r.ok:
 		message.text=r.error; message.show()
-		if int(r.get("status",0))>=400 and int(r.get("status",0))<500: retry_id=""
-		return
-	retry_id=""; drafts.clear(); pending_hint=false; booster_request={}; fields.keep_drafts(match_id,drafts); await _poll()
+		if not Drafts.retryable(r): retry_id=""
+		_render(); return
+	retry_id=""; unsynced_draft={}; drafts.clear(); pending_hint=false; booster_request={}; fields.keep_drafts(match_id,drafts); await _poll()
 func _uuid() -> String:
 	var bytes: PackedByteArray=Crypto.new().generate_random_bytes(16)
 	bytes[6]=(bytes[6]&15)|64; bytes[8]=(bytes[8]&63)|128
@@ -543,6 +575,8 @@ func _timestamp(value: String) -> int:
 
 func _go_home() -> void:
 	if not busy and not next_match_loading and purchase_request.is_empty() and booster_request.is_empty():
+		if not unsynced_draft.is_empty() or not retry_id.is_empty():
+			clue_line.text="Спочатку відновіть зв’язок та дочекайтеся збереження ходу."; return
 		remember_current(); _save_match(); get_tree().change_scene_to_file("res://Home.tscn")
 
 func show_online_clue(value: String) -> void:
@@ -622,6 +656,7 @@ func render_online_boosters(mine: bool) -> void:
 
 func online_booster_pressed(id: String) -> void:
 	if not can_play_turn(): return
+	if not unsynced_draft.is_empty(): clue_line.text="Дочекайтеся збереження літер."; return
 	if busy or not connected or not retry_id.is_empty() or is_instance_valid(shop_overlay): return
 	if not booster_request.is_empty():
 		if booster_request.get("item")==id: await use_online_booster(id,str(booster_request.get("target","")))
@@ -636,7 +671,7 @@ func online_booster_pressed(id: String) -> void:
 	await use_online_booster(id,"")
 
 func use_online_booster(id: String,target: String) -> void:
-	if busy or not connected or not can_play_turn(): return
+	if busy or not connected or not can_play_turn() or not unsynced_draft.is_empty(): return
 	if booster_request.is_empty():
 		var placed: Array=[]
 		for i in drafts: placed.append({"tile":i,"cell":drafts[i]})
@@ -756,7 +791,7 @@ func refresh_notifications() -> void:
 	Style.bell_count(bell_button,count)
 	bell_button.tooltip_text="Сповіщення • %d непрочитаних"%count
 func open_inbox() -> void:
-	if busy or not connected or not purchase_request.is_empty() or not booster_request.is_empty() or not retry_id.is_empty(): return
+	if busy or not connected or not unsynced_draft.is_empty() or not purchase_request.is_empty() or not booster_request.is_empty() or not retry_id.is_empty(): return
 	remember_current(); _save_match()
 	Network.hub_tab=4
 	get_tree().change_scene_to_file("res://OnlineHub.tscn")
@@ -827,10 +862,7 @@ func add_readable_clues(cell: Button,entries: Array) -> void:
 	face.setup(entries)
 
 func decode_saved_drafts(placements: Array) -> Dictionary:
-	var result: Dictionary={}
-	for item in placements:
-		if item is Dictionary and item.has("tile") and item.has("cell"): result[int(item.tile)]=str(item.cell)
-	return result
+	return Drafts.decode(placements)
 
 func sync_turn_draft() -> void:
 	if busy or not can_play_turn(): return
@@ -839,13 +871,24 @@ func sync_turn_draft() -> void:
 		return
 	var placements: Array=[]
 	for i in drafts: placements.append({"tile":i,"cell":drafts[i]})
+	var id: String=match_id
+	var scope: String=field_scope
+	var turn: int=int(snapshot.turn_no)
+	unsynced_draft={"match":id,"scope":scope,"turn":turn,"tiles":snapshot.tiles.duplicate(),"draft":drafts.duplicate(),"baseline":decode_saved_drafts(snapshot.get("saved_drafts",[]))}
 	busy=true
-	var r: Dictionary=await Network.save_turn_draft(match_id,int(snapshot.turn_no),placements)
+	var r: Dictionary=await Network.save_turn_draft(id,turn,placements)
 	busy=false
+	if not is_inside_tree() or id!=match_id or scope!=Network.account_scope() or turn!=int(snapshot.get("turn_no",-1)): return
 	if r.ok:
 		snapshot.saved_drafts=placements
+		unsynced_draft={}
 		fields.keep_drafts(match_id,drafts)
+		clue_line.text="Літери збережено"
+	elif Drafts.retryable(r):
+		fields.keep_drafts(match_id,drafts)
+		clue_line.text="Літери збережено на екрані. Очікуємо зв’язок."
 	else:
+		unsynced_draft={}
 		drafts=decode_saved_drafts(snapshot.get("saved_drafts",[]))
 		chosen=-1
 		_render()
@@ -1010,7 +1053,7 @@ func ignore_next_input(node: Node) -> void:
 	for child in node.get_children(): ignore_next_input(child)
 
 func can_switch_next() -> bool:
-	return connected and not busy and not next_match_loading and retry_id.is_empty() and booster_request.is_empty() and purchase_request.is_empty() and not is_instance_valid(shop_overlay) and not is_instance_valid(surrender_overlay) and not field_scope.is_empty() and field_scope==Network.account_scope()
+	return connected and not busy and not next_match_loading and unsynced_draft.is_empty() and retry_id.is_empty() and booster_request.is_empty() and purchase_request.is_empty() and not is_instance_valid(shop_overlay) and not is_instance_valid(surrender_overlay) and not field_scope.is_empty() and field_scope==Network.account_scope()
 
 func refresh_next_match() -> void:
 	if not is_instance_valid(next_match_button): return
