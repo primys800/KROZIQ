@@ -79,7 +79,10 @@ jobs:
           "$engine" --headless --path client --editor --import 2>&1 | tee /tmp/import.log
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script|^ERROR:' /tmp/import.log; then exit 1; fi
           "$engine" --headless --path client --export-release Android "$GITHUB_WORKSPACE/build/KROZIQ-unsigned.aab" 2>&1 | tee /tmp/export.log
-          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script|^ERROR:' /tmp/export.log; then exit 1; fi
+          # Godot 4.8 reports this specific EditorSettings teardown diagnostic
+          # after a successful Gradle build. Preserve exit-code checks and every
+          # other error; the independent bundle validator is still mandatory.
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script|^ERROR:' /tmp/export.log | grep -Fvx 'ERROR: EditorSettings not instantiated yet when getting setting "export/android/shutdown_adb_on_exit".'; then exit 1; fi
           test -s build/KROZIQ-unsigned.aab
       - name: Inspect AAB manifest and 16 KB ELF segments
         shell: bash

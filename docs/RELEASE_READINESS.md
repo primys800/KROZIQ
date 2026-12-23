@@ -41,3 +41,6 @@ Initial AAB CI failed at Android template installation: Godot 4.8 moves the app 
 
 ### AAB compatibility attempt 3
 The second CI run passed Android template installation and project import, but Godot 4.8 rejected minSdk 23: its Android library requires 24. The isolated AAB configuration now targets API 36 with minimum API 24 (Android 7.0), and the bundle manifest check enforces both. The debug APK preset remains at API 23 / Godot 4.4.1. Devices on Android 6 will not support the planned 4.8 release. No changes to game rules or database.
+
+### AAB compatibility attempt 4
+Attempt 3 reached Godot's Build complete / DONE export messages, but the strict log filter failed on the exact EditorSettings shutdown_adb_on_exit diagnostic emitted during teardown. Allow only that exact line in the export log; all command exit-code, other error, nonempty-file, bundletool and ELF/manifest gates remain required. No verified AAB artifact exists yet. Parallel legacy APK export/signature checks passed but duplicate release upload returned HTTP 403; previous 0.1.86 test release remains available. GitHub Pages deployment for 07dc61b completed successfully; browser end-to-end form verification remains outstanding. Bilingual Play listing draft is in PLAY_LISTING_DRAFT.md.
