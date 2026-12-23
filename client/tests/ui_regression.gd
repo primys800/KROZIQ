@@ -4,6 +4,11 @@ func check(value: bool,reason: String) -> void:
 	if not value: failed=true; push_error(reason)
 func _initialize() -> void:
 	run.call_deferred()
+	watchdog.call_deferred()
+func watchdog() -> void:
+	await create_timer(40.0).timeout
+	push_error("UI regression did not finish")
+	quit(1)
 func run() -> void:
 	var wallet=get_root().get_node("Wallet")
 	var old_path: String=wallet.storage_path
@@ -183,7 +188,12 @@ func run() -> void:
 		await process_frame
 		var n: Label=bell.get_node("BellCount")
 		check(bell.text.is_empty() and n.visible==(count>0) and absf(n.get_rect().get_center().x-bell.size.x/2.0)<1.0,"Centered notification count")
-	var hub=preload("res://online_hub.gd")
+	# Load after the SceneTree autoloads have initialized; preloading the
+	# scene script at compile time cannot resolve Network in --script mode.
+	var hub=load("res://online_hub.gd")
+	if hub==null or not hub.can_instantiate():
+		push_error("Online hub script failed to load at runtime")
+		quit(1); return
 	var notices: Array=[{"id":1,"read_at":"old"},{"id":2,"read_at":null},{"id":3,"read_at":null}]
 	check(hub.unread_rows(notices).size()==2,"Read notices hidden")
 	var network=get_root().get_node("Network")

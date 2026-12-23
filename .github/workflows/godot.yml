@@ -25,7 +25,7 @@ jobs:
           chmod +x /tmp/godot/Godot_v4.4.1-stable_linux.x86_64
       - name: Import and smoke-test main scene
         run: |
-          set -o pipefail
+          set -euo pipefail
           engine=/tmp/godot/Godot_v4.4.1-stable_linux.x86_64
           "$engine" --headless --path client --editor --import 2>&1 | tee /tmp/import.log
           ! grep -E 'SCRIPT ERROR|Parse Error|Failed to load script|^ERROR:' /tmp/import.log
@@ -33,110 +33,110 @@ jobs:
           ! grep -E 'SCRIPT ERROR|Parse Error|Failed to load script|^ERROR:' /tmp/run.log
       - name: Push registration status test
         run: |
-          set -o pipefail
+          set -euo pipefail
           engine=/tmp/godot/Godot_v4.4.1-stable_linux.x86_64
-          "$engine" --headless --path client --script res://tests/push_status_test.gd 2>&1 | tee /tmp/push-status.log
+          timeout 60s "$engine" --headless --path client --script res://tests/push_status_test.gd 2>&1 | tee /tmp/push-status.log
           ! grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/push-status.log
       - name: Dedicated online shop test
         run: |
-          set -o pipefail
+          set -euo pipefail
           engine=/tmp/godot/Godot_v4.4.1-stable_linux.x86_64
-          "$engine" --headless --path client --script res://tests/online_shop_test.gd 2>&1 | tee /tmp/online-shop.log
+          timeout 60s "$engine" --headless --path client --script res://tests/online_shop_test.gd 2>&1 | tee /tmp/online-shop.log
           ! grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/online-shop.log
       - name: Online rewards UI test
         run: |
-          set -o pipefail
+          set -euo pipefail
           engine=/tmp/godot/Godot_v4.4.1-stable_linux.x86_64
-          "$engine" --headless --path client --script res://tests/online_rewards_test.gd 2>&1 | tee /tmp/online-rewards.log
+          timeout 60s "$engine" --headless --path client --script res://tests/online_rewards_test.gd 2>&1 | tee /tmp/online-rewards.log
           ! grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/online-rewards.log
       - name: Public server configuration test
         run: |
-          set -o pipefail
+          set -euo pipefail
           engine=/tmp/godot/Godot_v4.4.1-stable_linux.x86_64
-          "$engine" --headless --path client --script res://tests/server_config_test.gd 2>&1 | tee /tmp/server-config.log
-          "$engine" --headless --path client --script res://tests/session_guard_test.gd 2>&1 | tee /tmp/session-guard.log
-          "$engine" --headless --path client --script res://tests/draft_reconnect_test.gd 2>&1 | tee /tmp/draft-reconnect.log
-          "$engine" --headless --path client --script res://tests/board_render_cache_test.gd 2>&1 | tee /tmp/board-render-cache.log
-          "$engine" --headless --path client --script res://tests/poll_schedule_test.gd 2>&1 | tee /tmp/poll-schedule.log
+          timeout 60s "$engine" --headless --path client --script res://tests/server_config_test.gd 2>&1 | tee /tmp/server-config.log
+          timeout 60s "$engine" --headless --path client --script res://tests/session_guard_test.gd 2>&1 | tee /tmp/session-guard.log
+          timeout 60s "$engine" --headless --path client --script res://tests/draft_reconnect_test.gd 2>&1 | tee /tmp/draft-reconnect.log
+          timeout 60s "$engine" --headless --path client --script res://tests/board_render_cache_test.gd 2>&1 | tee /tmp/board-render-cache.log
+          timeout 60s "$engine" --headless --path client --script res://tests/poll_schedule_test.gd 2>&1 | tee /tmp/poll-schedule.log
           ! grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/poll-schedule.log
           ! grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/server-config.log
       - name: OAuth PKCE unit test
         run: |
-          set -o pipefail
+          set -euo pipefail
           engine=/tmp/godot/Godot_v4.4.1-stable_linux.x86_64
-          "$engine" --headless --path client --script res://tests/oauth_pkce_test.gd 2>&1 | tee /tmp/pkce.log
+          timeout 60s "$engine" --headless --path client --script res://tests/oauth_pkce_test.gd 2>&1 | tee /tmp/pkce.log
           ! grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/pkce.log
       - name: Auth identity and online profile UI test
         run: |
-          set -o pipefail
+          set -euo pipefail
           engine=/tmp/godot/Godot_v4.4.1-stable_linux.x86_64
-          "$engine" --headless --path client --script res://tests/auth_profile_test.gd 2>&1 | tee /tmp/auth-profile.log
+          timeout 60s "$engine" --headless --path client --script res://tests/auth_profile_test.gd 2>&1 | tee /tmp/auth-profile.log
           ! grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/auth-profile.log
       - name: Unified online profile display test
         run: |
-          set -o pipefail
+          set -euo pipefail
           engine=/tmp/godot/Godot_v4.4.1-stable_linux.x86_64
-          "$engine" --headless --path client --script res://tests/unified_profile_test.gd 2>&1 | tee /tmp/unified-profile.log
+          timeout 60s "$engine" --headless --path client --script res://tests/unified_profile_test.gd 2>&1 | tee /tmp/unified-profile.log
           ! grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/unified-profile.log
       - name: Home dashboard feed test
         run: |
-          set -o pipefail
+          set -euo pipefail
           engine=/tmp/godot/Godot_v4.4.1-stable_linux.x86_64
-          "$engine" --headless --path client --script res://tests/home_feed_test.gd 2>&1 | tee /tmp/home-feed.log
+          timeout 60s "$engine" --headless --path client --script res://tests/home_feed_test.gd 2>&1 | tee /tmp/home-feed.log
           ! grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/home-feed.log
       - name: Direct next match and pending turns test
         run: |
-          set -o pipefail
+          set -euo pipefail
           engine=/tmp/godot/Godot_v4.4.1-stable_linux.x86_64
-          "$engine" --headless --path client --script res://tests/next_match_test.gd 2>&1 | tee /tmp/next-match.log
+          timeout 60s "$engine" --headless --path client --script res://tests/next_match_test.gd 2>&1 | tee /tmp/next-match.log
           ! grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/next-match.log
       - name: Match list and clue readability test
         run: |
-          set -o pipefail
+          set -euo pipefail
           engine=/tmp/godot/Godot_v4.4.1-stable_linux.x86_64
-          "$engine" --headless --path client --script res://tests/match_list_test.gd 2>&1 | tee /tmp/match-list.log
+          timeout 60s "$engine" --headless --path client --script res://tests/match_list_test.gd 2>&1 | tee /tmp/match-list.log
           ! grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/match-list.log
       - name: Offline game tests and scene smoke test
         run: |
-          set -o pipefail
+          set -euo pipefail
           engine=/tmp/godot/Godot_v4.4.1-stable_linux.x86_64
-          "$engine" --headless --path client --script res://tests/offline_test.gd 2>&1 | tee /tmp/offline-test.log
+          timeout 60s "$engine" --headless --path client --script res://tests/offline_test.gd 2>&1 | tee /tmp/offline-test.log
           if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/offline-test.log; then exit 1; fi
           "$engine" --headless --path client res://Offline.tscn --quit-after 60 2>&1 | tee /tmp/offline-scene.log
           if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/offline-scene.log; then exit 1; fi
           "$engine" --headless --path client res://Shop.tscn --quit-after 60 2>&1 | tee /tmp/shop-scene.log
           if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/shop-scene.log; then exit 1; fi
-          "$engine" --headless --path client --script res://tests/ui_regression.gd 2>&1 | tee /tmp/ui-regression.log
+          timeout 60s "$engine" --headless --path client --script res://tests/ui_regression.gd 2>&1 | tee /tmp/ui-regression.log
           if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/ui-regression.log; then exit 1; fi
           "$engine" --headless --path client res://Profile.tscn --quit-after 60 2>&1 | tee /tmp/profile-scene.log
           if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/profile-scene.log; then exit 1; fi
           "$engine" --headless --path client res://Main.tscn --quit-after 60 2>&1 | tee /tmp/room-scene.log
           if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/room-scene.log; then exit 1; fi
-          "$engine" --headless --path client --script res://tests/navigation_test.gd 2>&1 | tee /tmp/navigation-test.log
+          timeout 60s "$engine" --headless --path client --script res://tests/navigation_test.gd 2>&1 | tee /tmp/navigation-test.log
           if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/navigation-test.log; then exit 1; fi
-          "$engine" --headless --path client --script res://tests/layout_test.gd 2>&1 | tee /tmp/layout-test.log
+          timeout 60s "$engine" --headless --path client --script res://tests/layout_test.gd 2>&1 | tee /tmp/layout-test.log
           if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/layout-test.log; then exit 1; fi
       - name: Validate player progression and rewards
         run: |
-          set -o pipefail
+          set -euo pipefail
           engine=/tmp/godot/Godot_v4.4.1-stable_linux.x86_64
-          "$engine" --headless --path client --script res://tests/progression_test.gd 2>&1 | tee /tmp/progression.log
+          timeout 60s "$engine" --headless --path client --script res://tests/progression_test.gd 2>&1 | tee /tmp/progression.log
           if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/progression.log; then exit 1; fi
       - name: Validate field economy and active match registry
         run: |
-          set -o pipefail
+          set -euo pipefail
           engine=/tmp/godot/Godot_v4.4.1-stable_linux.x86_64
-          "$engine" --headless --path client --script res://tests/fields_test.gd 2>&1 | tee /tmp/fields.log
+          timeout 60s "$engine" --headless --path client --script res://tests/fields_test.gd 2>&1 | tee /tmp/fields.log
           if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/fields.log; then exit 1; fi
       - name: Validate all crossword boards
         run: |
-          set -o pipefail
+          set -euo pipefail
           engine=/tmp/godot/Godot_v4.4.1-stable_linux.x86_64
-          "$engine" --headless --path client --script res://tests/puzzle_test.gd 2>&1 | tee /tmp/puzzle-test.log
+          timeout 60s "$engine" --headless --path client --script res://tests/puzzle_test.gd 2>&1 | tee /tmp/puzzle-test.log
           if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/puzzle-test.log; then exit 1; fi
       - name: Capture rendered screen previews
         run: |
-          set -o pipefail
+          set -euo pipefail
           engine=/tmp/godot/Godot_v4.4.1-stable_linux.x86_64
           timeout 95s xvfb-run -a -s '-screen 0 1280x1440x24' "$engine" --path client --audio-driver Dummy --rendering-method gl_compatibility --script res://tests/visual_capture.gd 2>&1 | tee /tmp/visual-capture.log
           if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' /tmp/visual-capture.log; then exit 1; fi
