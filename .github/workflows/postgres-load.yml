@@ -1,0 +1,45 @@
+name: Isolated PostgreSQL load test
+on:
+  push:
+    paths: ['.github/workflows/postgres-load.yml', 'tests/postgres_load.py']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  load:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: ci-local-only
+          POSTGRES_DB: kroziq_load
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d kroziq_load"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGPASSWORD: ci-local-only
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install clean synthetic test database
+        run: |
+          set -euo pipefail
+          python3 scripts/build_server_bundle.py /tmp/KROZIQ-server-install.sql
+          psql -h 127.0.0.1 -U postgres -d kroziq_load -v ON_ERROR_STOP=1 -q -f tests/postgres_bootstrap.sql -f /tmp/KROZIQ-server-install.sql
+      - name: Benchmark concurrent authenticated game RPCs
+        run: |
+          set -euo pipefail
+          python3 -m venv /tmp/kroziq-load
+          /tmp/kroziq-load/bin/pip -q install 'psycopg[binary]==3.2.9'
+          /tmp/kroziq-load/bin/python tests/postgres_load.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KROZIQ-isolated-load-report
+          path: load-report.json
+          if-no-files-found: error
+          retention-days: 7
