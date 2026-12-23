@@ -12,3 +12,6 @@ Explicit terminal refresh errors now clear the invalid local session, identity a
 
 ## Server migration 026 — lookup indexes and RLS policy
 Added 12 indexes for uncovered foreign-key lookups and a partial index for waiting random rooms. Match-read membership policy now uses statement-scoped auth.uid subqueries. No match, account, economy or reward history is removed. Private tables and reward verifier ACLs remain restricted. Do not set a search_path clause on transaction-controlling scheduler procedures: PostgreSQL would prohibit their COMMIT statements. Existing scheduler procedures are invoker-rights and call schema-qualified private functions; direct client execution is revoked. Query-plan speedup requires representative load measurements. Test-match reset is a separate administrative operation; do not remove ongoing production matches or paid/reward ledgers.
+
+## Server migration 027 — rated matchmaking integrity
+Rated waiting rooms cannot be joined by code by non-participants. Only the authenticated server matchmaking RPC can enter them via its private join helper. Private friend rooms and reopening by existing participants are unchanged. This closes targeted rated-room entry, but does not prevent coordinated queueing, multi-accounting or automated crossword solving. No Elo, field or coin formula changes.
