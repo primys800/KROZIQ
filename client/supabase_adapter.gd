@@ -8,22 +8,73 @@ var expires_at: float = 0.0
 var refresh_busy: bool=false
 var session_generation: int=0
 var signing_out: bool=false
+var session_storage_error: bool=false
 signal refresh_finished(result: Dictionary)
 signal session_invalidated
 
 func configure(url: String, public_key: String) -> void:
 	var next_url: String=url.strip_edges().trim_suffix("/")
 	var next_key: String=public_key.strip_edges()
-	if next_url==base_url and next_key==key: return
+	if next_url==base_url and next_key==key and not session_storage_error: return
 	session_generation+=1
 	base_url = next_url
 	key = next_key
 	token = ""
 	refresh_token = ""
 	expires_at = 0.0
+	session_storage_error=false
 	var cfg := ConfigFile.new()
 	if cfg.load(SESSION_PATH) == OK and cfg.get_value("session","url","") == base_url and cfg.get_value("session","key","") == key:
-		refresh_token = str(cfg.get_value("session","refresh",""))
+		load_saved_refresh(cfg)
+
+func android_vault():
+	if not OS.has_feature("android") or not Engine.has_singleton("JavaClassWrapper"): return null
+	return Engine.get_singleton("JavaClassWrapper").wrap("com.godot.game.KroziqSessionVault")
+
+func session_binding() -> String:
+	return "kroziq-session-v1|"+base_url+"|"+key.sha256_text()
+
+static func stored_refresh_present(cfg: ConfigFile) -> bool:
+	return not str(cfg.get_value("session","refresh_sealed","")).is_empty() or not str(cfg.get_value("session","refresh","")).is_empty()
+
+# Save to a sibling temp file first; Android rename is atomic on the same filesystem.
+# Android temp files never contain a new plaintext refresh token.
+func save_session_config(cfg: ConfigFile) -> bool:
+	var tmp: String=SESSION_PATH+".tmp"
+	if cfg.save(tmp)!=OK:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp)); return false
+	var err: int=DirAccess.rename_absolute(ProjectSettings.globalize_path(tmp),ProjectSettings.globalize_path(SESSION_PATH))
+	if err!=OK: DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp))
+	return err==OK
+
+func save_refresh(value: String) -> bool:
+	var cfg:=ConfigFile.new()
+	cfg.set_value("session","url",base_url); cfg.set_value("session","key",key)
+	if OS.has_feature("android"):
+		if not value.is_empty():
+			var vault=android_vault()
+			if vault==null: return false
+			var sealed: String=str(vault.seal(value,session_binding()))
+			if not sealed.begins_with("v1:") or str(vault.open(sealed,session_binding()))!=value: return false
+			cfg.set_value("session","refresh_sealed",sealed)
+	else:
+		cfg.set_value("session","refresh",value)
+	return save_session_config(cfg)
+
+func load_saved_refresh(cfg: ConfigFile) -> void:
+	var encrypted: String=str(cfg.get_value("session","refresh_sealed",""))
+	var legacy: String=str(cfg.get_value("session","refresh",""))
+	if OS.has_feature("android"):
+		if not encrypted.is_empty():
+			var vault=android_vault()
+			if vault!=null: refresh_token=str(vault.open(encrypted,session_binding()))
+			session_storage_error=refresh_token.is_empty()
+		elif not legacy.is_empty():
+			# Do not destroy the original until encryption and atomic save succeed.
+			if save_refresh(legacy): refresh_token=legacy
+			else: session_storage_error=true
+	else:
+		refresh_token=legacy
 
 func saved_config() -> Dictionary:
 	var cfg := ConfigFile.new()
@@ -45,6 +96,7 @@ func sign_in(allow_guest: bool=true) -> Dictionary:
 	if not valid_config(): return {"ok":false,"error":"Вкажіть HTTPS URL і публічний publishable або anon ключ"}
 	if not token.is_empty() and Time.get_unix_time_from_system()+60<expires_at: return {"ok":true}
 	if not refresh_token.is_empty(): return await refresh_session()
+	if session_storage_error: return {"ok":false,"error":"Не вдалося відкрити захищену сесію. Спробуйте відновити вхід або вийдіть з акаунта."}
 	if not allow_guest: return {"ok":false,"error":"Увійдіть до акаунта або явно виберіть гостьовий вхід"}
 	session_generation+=1
 	var r: Dictionary = await post("/auth/v1/signup", {}, false)
@@ -57,7 +109,9 @@ func refresh_session() -> Dictionary:
 	if refresh_busy:
 		var shared: Dictionary=await refresh_finished
 		return shared if generation==session_generation and not signing_out else session_changed()
-	if refresh_token.is_empty(): return {"ok":false,"error":"Немає збереженої сесії"}
+	if refresh_token.is_empty():
+		if session_storage_error: return {"ok":false,"error":"Не вдалося відкрити захищену сесію. Спробуйте відновити вхід або вийдіть з акаунта."}
+		return {"ok":false,"error":"Немає збереженої сесії"}
 	refresh_busy=true
 	var original_url: String=base_url
 	var original_refresh: String=refresh_token
@@ -80,12 +134,9 @@ func accept_session(r: Dictionary) -> Dictionary:
 	token=next_token
 	refresh_token=next_refresh
 	expires_at=Time.get_unix_time_from_system()+float(r.data.get("expires_in",3600))
-	var cfg := ConfigFile.new()
-	cfg.set_value("session","url",base_url)
-	cfg.set_value("session","key",key)
-	cfg.set_value("session","refresh",refresh_token)
-	if cfg.save(SESSION_PATH)!=OK:
-		return {"ok":false,"error":"Не вдалося зберегти сесію на пристрої"}
+	session_storage_error=not save_refresh(refresh_token)
+	if session_storage_error:
+		return {"ok":false,"error":"Не вдалося зберегти захищену сесію на пристрої"}
 	return {"ok":true}
 
 func call_rpc(name: String, body: Dictionary) -> Dictionary:
@@ -161,9 +212,8 @@ static func terminal_refresh_error(result: Dictionary) -> bool:
 func clear_local_session() -> bool:
 	session_generation+=1
 	token=""; refresh_token=""; expires_at=0
-	var cfg:=ConfigFile.new()
-	cfg.set_value("session","url",base_url); cfg.set_value("session","key",key); cfg.set_value("session","refresh","")
-	var saved: bool=cfg.save(SESSION_PATH)==OK
+	var saved: bool=save_refresh("")
+	session_storage_error=not saved
 	session_invalidated.emit()
 	return saved
 
@@ -186,7 +236,7 @@ func sign_out() -> Dictionary:
 
 func session_saved() -> bool:
 	var cfg:=ConfigFile.new()
-	return cfg.load(SESSION_PATH)==OK and not str(cfg.get_value("session","refresh","")).is_empty()
+	return cfg.load(SESSION_PATH)==OK and stored_refresh_present(cfg)
 
 func current_user() -> Dictionary:
 	if signing_out: return session_changed()

@@ -71,5 +71,5 @@ service = """        <meta-data android:name="com.google.android.gms.ads.APPLICA
         </service>
 """
 manifest.write_text(data.replace("</application>", service+"    </application>"),encoding="utf-8")
-for name in ("KroziqPush.java","KroziqMessagingService.java","KroziqNotificationClick.java","KroziqAds.java","KroziqBilling.java"):
+for name in ("KroziqPush.java","KroziqMessagingService.java","KroziqNotificationClick.java","KroziqAds.java","KroziqBilling.java","KroziqSessionVault.java"):
     shutil.copyfile(Path("android_native")/name,target.parent/name)

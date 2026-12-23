@@ -3,7 +3,7 @@ set local role authenticated;
 do $$
 declare a uuid:='00000000-0000-4000-8000-000000000001'; b uuid:='00000000-0000-4000-8000-000000000002'; room jsonb; private_room jsonb;
 begin
- if has_function_privilege('authenticated','kroziq_private.join_room(text,boolean)','execute') or has_function_privilege('anon','kroziq_private.join_room(text,boolean)','execute') then raise exception 'private join exposed'; end if;
+ if exists(select 1 from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='kroziq_private' and p.proname='join_room' and (has_function_privilege('authenticated',p.oid,'execute') or has_function_privilege('anon',p.oid,'execute'))) then raise exception 'private join exposed'; end if;
  perform set_config('request.jwt.claim.sub',a::text,true);
  room:=public.kroziq_find_match('quick');
  if public.kroziq_join(room->>'code')->>'id'<>room->>'id' then raise exception 'owner cannot reopen'; end if;

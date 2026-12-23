@@ -15,3 +15,6 @@ Added 12 indexes for uncovered foreign-key lookups and a partial index for waiti
 
 ## Server migration 027 — rated matchmaking integrity
 Rated waiting rooms cannot be joined by code by non-participants. Only the authenticated server matchmaking RPC can enter them via its private join helper. Private friend rooms and reopening by existing participants are unchanged. This closes targeted rated-room entry, but does not prevent coordinated queueing, multi-accounting or automated crossword solving. No Elo, field or coin formula changes.
+
+## 0.1.84 — encrypted Android refresh tokens
+Android refresh tokens are sealed with AES-256-GCM using an AndroidKeyStore key, fresh provider-generated IV and endpoint/public-key-bound associated data. Only ciphertext is persisted for new sessions. Legacy refresh token migration replaces session.cfg atomically after encryption and decryption verification; on failure the old file is kept and no new plaintext is written. Android data backup remains disabled. Desktop development storage is unchanged. Existing APK upgrades, logout and key-loss behavior still need physical-device validation; encrypted-at-rest storage does not protect against a compromised running process. No remote token or password is logged. Fixed ranked-room CI test to inspect function privileges by OID without requiring private-schema USAGE.
