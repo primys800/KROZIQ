@@ -29,3 +29,6 @@ Administrator-only processing implemented; active games and pending ads defer re
 
 ## 0.1.86 web deletion and privacy
 Updated existing GitHub Pages bilingual privacy and deletion pages, added authenticated email/password request form and linked both from app login/profile. Existing support email remains the route for social/guest or lost-access accounts. Final hosted deployment and browser end-to-end verification, support workflow, retention and policy approval remain gates.
+
+## Migration 030 / Android release requirements
+Authenticated game RPCs now check that the JWT subject still exists in auth.users. Deleted-user claims receive PT401. This is not a universal guarantee of immediate JWT invalidation on all Supabase services. Google Play's current new-app requirement is target API 36; native libraries must support 16 KB pages. Existing Godot 4.4.1 / Android SDK 34 debug pipeline is not the production AAB pipeline. Upgrade engine/template and SDK, verify native ELF and packaged alignment, then separately sign a release bundle. Keep Billing disabled and production ads off until approval.
