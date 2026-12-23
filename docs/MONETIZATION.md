@@ -10,3 +10,6 @@ The actual AdMob app and rewarded unit are configured; console SSV URL validatio
 
 ## 0.1.78 diagnostics
 Reward buttons use contrasting blue. The SDK exposes load/show/consent error codes and messages, and the shop includes a separate Google sample-unit test without inventory credit or a server session. Prior valid UMP consent can be used if refreshing it fails, provided canRequestAds() remains true. The real-unit test-device guard is retained; do not remove it to work around a failed ad request. Device recognition, ad fill, and SSV require device testing.
+
+## 0.1.79 local test-device registration
+Google's SDK support forum explains that console registration may not be reflected in isTestDevice() before a request. The development build tries a locally computed legacy SDK test-device ID through RequestConfiguration.setTestDeviceIds, before initialization and again before the request. The hash format is not a documented stable API; the SDK must explicitly confirm it. No identifiers are logged, stored or sent to our backend. Unrecognized devices still cannot request the real unit. If the candidate does not match, use the SDK-provided ID from Logcat rather than removing the guard. Remove the helper from production builds. SSV and reward limits are unchanged.

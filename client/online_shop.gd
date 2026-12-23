@@ -343,7 +343,7 @@ func show_reward_ad(id: String) -> void:
 	busy=false; show_tab(tab,true)
 	if native_state in ["not_test_device","load_error","show_error","consent_error","error"]:
 		var explanation: String=native_detail if not native_detail.is_empty() else native_state
-		if native_state=="not_test_device": explanation+="\nПеревірте окрему тестову рекламу вгорі магазину. Реальний показ заблоковано для безпеки."
+		if native_state=="not_test_device": explanation+="\nЛокальна реєстрація не підтверджена SDK. Потрібен тестовий ID із Logcat. Реальний показ заблоковано."
 		show_notice(status_text,explanation.substr(0,400),false)
 
 func go_home() -> void:

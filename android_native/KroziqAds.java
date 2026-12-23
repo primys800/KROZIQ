@@ -1,11 +1,18 @@
 package com.godot.game;
 
 import android.app.Activity;
+import android.provider.Settings;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
 import com.google.android.gms.ads.AdError;
 import com.google.android.gms.ads.AdRequest;
 import com.google.android.gms.ads.FullScreenContentCallback;
 import com.google.android.gms.ads.LoadAdError;
 import com.google.android.gms.ads.MobileAds;
+import com.google.android.gms.ads.RequestConfiguration;
 import com.google.android.gms.ads.rewarded.RewardedAd;
 import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback;
 import com.google.android.gms.ads.rewarded.ServerSideVerificationOptions;
@@ -53,13 +60,42 @@ public final class KroziqAds {
         });
         return true;
     }
+    // The AdMob dashboard's test-device registration is remote. The legacy SDK's
+    // isTestDevice() may only reflect local RequestConfiguration. For this test
+    // APK, try the local Android-ID hash format used by legacy SDKs. This is a
+    // candidate, not a guaranteed SDK contract; isTestDevice remains the gate.
+    // No raw identifier or hash is persisted, logged, sent to our backend, or
+    // embedded in the APK. Remove this development helper before public release.
+    private static boolean configureLocalTestDevice(Activity activity) {
+        if(!TEST_DEVICES_ONLY) return false;
+        try {
+            if(new AdRequest.Builder().build().isTestDevice(activity)) return true;
+            String localId=Settings.Secure.getString(activity.getContentResolver(),Settings.Secure.ANDROID_ID);
+            if(localId==null || localId.isEmpty()) return false;
+            byte[] digest=MessageDigest.getInstance("MD5").digest(localId.getBytes(StandardCharsets.UTF_8));
+            StringBuilder hex=new StringBuilder(32);
+            for(byte value:digest) hex.append(String.format(Locale.ROOT,"%02X",value&0xff));
+            RequestConfiguration previous=MobileAds.getRequestConfiguration();
+            List<String> ids=new ArrayList<>(previous.getTestDeviceIds());
+            String candidate=hex.toString();
+            if(!ids.contains(candidate)) ids.add(candidate);
+            MobileAds.setRequestConfiguration(previous.toBuilder().setTestDeviceIds(ids).build());
+            boolean accepted=new AdRequest.Builder().build().isTestDevice(activity);
+            if(!accepted) MobileAds.setRequestConfiguration(previous);
+            return accepted;
+        } catch(Exception ignored) {
+            return false;
+        }
+    }
     private static void initializeAndLoad(Activity activity,String session) {
         status="loading";
+        if(!session.isEmpty() && TEST_DEVICES_ONLY) configureLocalTestDevice(activity);
         MobileAds.initialize(activity,init -> activity.runOnUiThread(() -> {
             if(activity.isFinishing()) { failure("error","Activity finishing"); return; }
+            if(!session.isEmpty() && TEST_DEVICES_ONLY) configureLocalTestDevice(activity);
             AdRequest request=new AdRequest.Builder().build();
             if(!session.isEmpty() && TEST_DEVICES_ONLY && !request.isTestDevice(activity)) {
-                failure("not_test_device","SDK isTestDevice=false; real ad request blocked"); return;
+                failure("not_test_device","SDK did not accept local test configuration; real ad request blocked"); return;
             }
             RewardedAd.load(activity,session.isEmpty()?TEST_UNIT:REWARD_UNIT,request,new RewardedAdLoadCallback() {
                 @Override public void onAdFailedToLoad(LoadAdError e) { failure("load_error",adError(e)); }
