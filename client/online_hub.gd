@@ -135,6 +135,7 @@ func show_login() -> void:
 	guest.add_child(Style.heading("Гостьовий доступ",23))
 	note(guest,"Гостьовий прогрес не об’єднується автоматично з іншим акаунтом.",15)
 	make_button(guest,"Увійти як гість",guest_action,Style.TEAL)
+	add_privacy_links(body)
 
 func restore_session() -> void:
 	if busy: return
@@ -253,6 +254,21 @@ func show_profile() -> void:
 	make_button(body,"Вийти з акаунта",confirm_logout)
 	var deletion:=make_button(body,"Видалити акаунт",open_deletion_request,Color.WHITE)
 	deletion.name="AccountDeletion"; deletion.add_theme_color_override("font_color",Color("#a52626"))
+	add_privacy_links(body)
+
+func add_privacy_links(parent: Container) -> void:
+	var privacy:=make_button(parent,"Політика конфіденційності",open_privacy)
+	privacy.name="PrivacyPolicy"
+	var deletion_web:=make_button(parent,"Видалення акаунта через сайт",open_web_deletion)
+	deletion_web.name="WebDeletion"
+
+func open_privacy() -> void:
+	if OS.shell_open("https://primys800.github.io/KROZIQ/privacy.html")!=OK:
+		status.text="Не вдалося відкрити політику конфіденційності."
+
+func open_web_deletion() -> void:
+	if OS.shell_open("https://primys800.github.io/KROZIQ/data-deletion.html")!=OK:
+		status.text="Не вдалося відкрити сторінку видалення."
 
 func load_google_photo(url: String,target: TextureRect,generation: int) -> void:
 	var photo: Texture2D=await Network.get_profile_photo(url)

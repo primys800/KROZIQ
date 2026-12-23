@@ -26,3 +26,6 @@ In-app authenticated deletion-request intake and private queue implemented (migr
 
 ## Deletion processor 029
 Administrator-only processing implemented; active games and pending ads defer removal, paid receipts and Storage require review. External request path, privacy/retention review, outstanding JWT read access and real-world operator workflow still gate release.
+
+## 0.1.86 web deletion and privacy
+Updated existing GitHub Pages bilingual privacy and deletion pages, added authenticated email/password request form and linked both from app login/profile. Existing support email remains the route for social/guest or lost-access accounts. Final hosted deployment and browser end-to-end verification, support workflow, retention and policy approval remain gates.
