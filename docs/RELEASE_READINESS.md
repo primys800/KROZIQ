@@ -1,0 +1,22 @@
+# Release readiness — KROZIQ 0.1.84
+Status: closed-test APK, not production approved. Google Play Billing explicitly deferred; keep play_enabled=false.
+
+## Release gates
+- [x] Rules and PostgreSQL integration tests passed for 0.1.84.
+- [x] Signed Android test APK built.
+- [ ] Full Godot client validation success on release commit.
+- [ ] Physical Android upgrade without uninstall, retained sign-in and inventory, restart, logout and re-login; test Google/Facebook/email as applicable.
+- [ ] Two-device online match, temporary disconnection, server timeout, notifications after backgrounding; bot match and drag/drop.
+- [ ] Separate production signing and Android App Bundle, current Play target API, ABI and native library compatibility; inspect final merged manifest and verify signing. Do not distribute debug-signed production build.
+- [ ] AdMob readiness, privacy consent, remove development-only test-device registration in production build, validate reward settlement and delayed SSV. Test-mode ads are not production approval.
+- [ ] Privacy policy (in-app and public link), data inventory and accurate Play Data safety declarations, account deletion request available in-app and via a public web link; implement verified deletion and dependency handling before publishing.
+- [ ] Owner confirms developer identity, public support contact, audience, data-retention periods, store listing and Play Console setup. No payment activation.
+- [ ] Review full clue bank and load-test server under representative traffic.
+
+## One-time pre-release data reset (2026-12-23)
+Three finished test matches and associated rating events, match-dependent rows and turn/result notifications were removed from the live development database. There were no active matches or purchase receipts. All four account rows were verified unchanged by checksum; 746 KRO total, ad receipt count 2, and reward claim count unchanged. Match count verified 0. The 1,404-word online vocabulary was retained. Lifetime counters and balances remain intact; historical and period stats derived from match rows are no longer complete. Do not repeat this destructive operation automatically or on production. New matches continue to persist.
+
+## Official Play references
+- https://support.google.com/googleplay/android-developer/answer/11926878
+- https://support.google.com/googleplay/android-developer/answer/10144311
+- https://support.google.com/googleplay/android-developer/answer/13327111
