@@ -119,8 +119,8 @@ func show_tab(index: int,preserve_scroll: bool=false) -> void:
 			row.add_child(Style.art("coin",Vector2(70,70)))
 			var detail:=VBoxContainer.new(); detail.size_flags_horizontal=Control.SIZE_EXPAND_FILL; row.add_child(detail)
 			detail.add_child(Style.label("%d KRO"%int(offer.coins),27))
-			detail.add_child(Style.label("~%d грн • недоступно"%int(offer.proposed_uah),18))
-			col.add_child(Style.label("Google Play Billing ще не підключено" if is_online_shop() else "Лише для майбутнього онлайн-магазину",16))
+			detail.add_child(Style.label(shop_coin_price(offer),18))
+			col.add_child(Style.label("Оплати ще вимкнено" if is_online_shop() else "Лише для майбутнього онлайн-магазину",16))
 	else:
 		add_field_offers()
 	enable_touch_scroll(scroll_content)
@@ -340,6 +340,8 @@ func shop_field_status() -> String:
 	return Wallet.field_status()
 func shop_products() -> Array:
 	return Commerce.PRODUCTS
+func shop_coin_price(offer: Dictionary) -> String:
+	return "~%d грн • попередня ціна"%int(offer.proposed_uah)
 func add_ad_offer(_col: VBoxContainer,_id: String) -> void:
 	pass
 func shop_can_buy() -> bool:

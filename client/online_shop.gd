@@ -11,6 +11,8 @@ var pending: Dictionary={}
 const AD_PENDING_PATH="user://online_ad_pending.cfg"
 var ad_pending: Dictionary={}
 var ad_buttons: Dictionary={}
+var play_prices: Dictionary={}
+var play_catalog_note: String="Google Play • перевірка товарів"
 const AD_BLUE=Color("#1759C7")
 var status_text: String="Підключення до онлайн-магазину…"
 var back_scene: String="res://Home.tscn"
@@ -45,6 +47,7 @@ func show_tab(index: int,preserve_scroll: bool=false) -> void:
 	ad_buttons.clear()
 	super.show_tab(index,preserve_scroll)
 	if index==0 or index==3: add_ad_status_card()
+	if index==2: add_play_catalog_card()
 	info.text=status_text
 	if account_data.is_empty() or not pending.is_empty():
 		var panel:=product_card()
@@ -178,6 +181,44 @@ func purchase_item(id: String,n: int) -> void:
 	show_tab(tab,true)
 	Preferences.play_effect("correct"); Preferences.pulse(40)
 	show_notice("Покупка вдала!","Списано: %d KRO\nОнлайн-баланс: %d KRO"%[int(receipt.get("price",cost)),int(account_data.get("coins",0))],true,false,"gift" if id=="pack" else id)
+
+# Read-only billing integration. No purchase flow is enabled.
+func billing_bridge():
+	if not OS.has_feature("android") or not Engine.has_singleton("AndroidRuntime") or not Engine.has_singleton("JavaClassWrapper"): return null
+	return Engine.get_singleton("JavaClassWrapper").wrap("com.godot.game.KroziqBilling")
+
+func shop_coin_price(offer: Dictionary) -> String:
+	return str(play_prices.get(str(offer.sku),"~%d грн • попередня ціна"%int(offer.proposed_uah)))
+
+func add_play_catalog_card() -> void:
+	if billing_bridge()==null: return
+	var col:=product_card()
+	content.move_child(col.get_parent(),0)
+	var label:=Style.label(play_catalog_note,16); label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; col.add_child(label)
+	var b:=Button.new(); b.text="Перевірити товари Google Play"; b.custom_minimum_size.y=52
+	Style.button(b,AD_BLUE,Color.WHITE,18); col.add_child(b); b.pressed.connect(query_play_catalog)
+
+func query_play_catalog() -> void:
+	if busy: return
+	var bridge=billing_bridge()
+	if bridge==null: return
+	busy=true; info.text="Підключення до Google Play…"
+	var activity=Engine.get_singleton("AndroidRuntime").getActivity()
+	if not bool(bridge.query(activity)):
+		busy=false; play_catalog_note="Google Play недоступний."; show_tab(tab,true); return
+	for attempt in range(60):
+		if str(bridge.status())!="loading": break
+		await get_tree().create_timer(0.5).timeout
+		if not is_inside_tree(): return
+	var state: String=str(bridge.status())
+	if state=="ready":
+		var parsed: Variant=JSON.parse_string(str(bridge.details()))
+		play_prices=parsed if parsed is Dictionary else {}
+		play_catalog_note="Google Play: знайдено %d із 4 товарів. Оплати вимкнено."%play_prices.size()
+	else:
+		play_catalog_note="Google Play: "+(str(bridge.error()).substr(0,160) if state=="error" else "час очікування вичерпано")
+	bridge.close(activity)
+	busy=false; show_tab(tab,true)
 
 # A local SDK completion never credits inventory. The server confirms a specific nonce.
 func test_ad_bridge():

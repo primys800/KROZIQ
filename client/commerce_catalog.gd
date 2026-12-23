@@ -1,12 +1,12 @@
 extends RefCounted
-# No checkout or ad SDK in this build. Never enable a button based only on server flags.
+# Checkout is not enabled in this build; native Play catalog discovery is read-only.
 const PLAY_SDK_READY=false
 const ADS_SDK_READY=false
 const PRODUCTS=[
-	{"sku":"kro_100","coins":100,"proposed_uah":39},
-	{"sku":"kro_300","coins":300,"proposed_uah":99},
-	{"sku":"kro_650","coins":650,"proposed_uah":199},
-	{"sku":"kro_1400","coins":1400,"proposed_uah":399}
+	{"sku":"kro_pack_300","coins":300,"proposed_uah":39},
+	{"sku":"kro_pack_900","coins":900,"proposed_uah":99},
+	{"sku":"kro_pack_2000","coins":2000,"proposed_uah":199},
+	{"sku":"kro_pack_4500","coins":4500,"proposed_uah":399}
 ]
 static func can_checkout(catalog: Dictionary) -> bool:
 	return PLAY_SDK_READY and bool(catalog.get("play_enabled",false))
