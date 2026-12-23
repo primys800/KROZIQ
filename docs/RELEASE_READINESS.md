@@ -38,3 +38,6 @@ Added an unsigned release-format AAB check pinned to Godot 4.8 stable and Androi
 
 ### AAB compatibility attempt 2
 Initial AAB CI failed at Android template installation: Godot 4.8 moves the app manifest and Java source to src/main/AndroidManifest.xml and src/main/java. The installer now explicitly selects the 4.4.1 or 4.8 layout and stamps the matching template version. Godot 4.8 app Gradle declares res/ as a resource source, so existing Firebase resource injection remains there. The existing APK workflow retains its default 4.4.1 layout. This fix does not establish successful AAB export or runtime compatibility.
+
+### AAB compatibility attempt 3
+The second CI run passed Android template installation and project import, but Godot 4.8 rejected minSdk 23: its Android library requires 24. The isolated AAB configuration now targets API 36 with minimum API 24 (Android 7.0), and the bundle manifest check enforces both. The debug APK preset remains at API 23 / Godot 4.4.1. Devices on Android 6 will not support the planned 4.8 release. No changes to game rules or database.

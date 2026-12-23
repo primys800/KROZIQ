@@ -11,6 +11,7 @@ root = ET.parse(manifest).getroot()
 assert root.get("package") == "com.kroziq.game", "Unexpected app package"
 sdk = root.find("uses-sdk")
 assert sdk is not None and int(sdk.get(android+"targetSdkVersion", "0")) >= 36, "Target API below 36"
+assert int(sdk.get(android+"minSdkVersion", "0")) == 24, "Unexpected min SDK (expected 24)"
 app = root.find("application")
 assert app is not None and app.get(android+"debuggable", "false") == "false", "Debuggable release candidate"
 assert app.get(android+"allowBackup", "true") == "false", "Backup unexpectedly enabled"
