@@ -1,1 +1,1 @@
-Initial restricted SSH connectivity check, 2026-12-24.
+Second restricted SSH check with diagnostic categories, 2026-12-24.
