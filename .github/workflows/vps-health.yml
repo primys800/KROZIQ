@@ -1,11 +1,16 @@
 name: VPS read-only health
 on:
   workflow_dispatch:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
   push:
     branches: [main]
     paths: ['ops/vps-health-trigger.txt']
 permissions:
   contents: read
+concurrency:
+  group: vps-health
+  cancel-in-progress: false
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -69,7 +74,11 @@ jobs:
           fi
           printf '%s\n' "${lines[@]}"
           if [[ "${lines[1]} ${lines[2]} ${lines[3]}" == *critical* ||
+                "${lines[1]} ${lines[2]} ${lines[3]}" == *unknown* ||
                 "${lines[4]}" != DOCKER=active ||
                 "${lines[5]}" != SUPABASE=containers-running ]]; then
-            echo "::warning::Health summary requires review."
+            echo "::error::Health summary requires review."
+            exit 1
+          elif [[ "${lines[1]} ${lines[2]} ${lines[3]}" == *warning* ]]; then
+            echo "::warning::VPS resource usage elevated."
           fi
