@@ -1,0 +1,56 @@
+name: One-time VPS Android build credential transfer
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['ops/vps-build-import-request.txt']
+permissions:
+  contents: read
+concurrency:
+  group: vps-build-import
+  cancel-in-progress: false
+jobs:
+  transfer:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Transfer build configuration over verified SSH
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_PORT: ${{ secrets.VPS_PORT }}
+          VPS_ADMIN_SSH_KEY: ${{ secrets.VPS_ADMIN_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+          KROZIQ_ANDROID_TEST_SIGNING: ${{ secrets.KROZIQ_ANDROID_TEST_SIGNING }}
+          KROZIQ_FIREBASE_CONFIG: ${{ secrets.KROZIQ_FIREBASE_CONFIG }}
+          KROZIQ_SUPABASE_PUBLISHABLE_KEY: ${{ vars.KROZIQ_SUPABASE_PUBLISHABLE_KEY }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib, re, subprocess, tempfile
+          names = ("VPS_HOST", "VPS_PORT", "VPS_ADMIN_SSH_KEY", "VPS_KNOWN_HOSTS", "KROZIQ_ANDROID_TEST_SIGNING", "KROZIQ_FIREBASE_CONFIG", "KROZIQ_SUPABASE_PUBLISHABLE_KEY")
+          if any(not os.environ.get(n) for n in names):
+              raise SystemExit("Required transfer configuration missing.")
+          host, port = os.environ["VPS_HOST"], os.environ["VPS_PORT"]
+          if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.-]*",host) or not port.isdigit() or not 1 <= int(port) <= 65535:
+              raise SystemExit("Invalid destination.")
+          payload = json.dumps({"signing":os.environ["KROZIQ_ANDROID_TEST_SIGNING"].strip(),"firebase":os.environ["KROZIQ_FIREBASE_CONFIG"],"publishable":os.environ["KROZIQ_SUPABASE_PUBLISHABLE_KEY"].strip()}).encode()
+          if len(payload)>1048576:
+              raise SystemExit("Transfer size limit exceeded.")
+          os.umask(0o077)
+          with tempfile.TemporaryDirectory() as tmp:
+              key = pathlib.Path(tmp)/"key"
+              hosts = pathlib.Path(tmp)/"known_hosts"
+              key.write_text(os.environ["VPS_ADMIN_SSH_KEY"].strip()+"\n")
+              hosts.write_text(os.environ["VPS_KNOWN_HOSTS"].strip()+"\n")
+              args=["ssh","-F","/dev/null","-T","-i",str(key),"-o","BatchMode=yes","-o","IdentitiesOnly=yes","-o","StrictHostKeyChecking=yes","-o",f"UserKnownHostsFile={hosts}","-o","GlobalKnownHostsFile=/dev/null","-o","ConnectTimeout=12","-p",port,f"kroziq-admin@{host}","import-build-config"]
+              env={"PATH":"/usr/bin:/bin","LC_ALL":"C"}
+              try:
+                  result=subprocess.run(args,input=payload,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=90,env=env)
+              except Exception:
+                  raise SystemExit("Transfer failed.")
+              response=result.stdout.strip()
+              if result.returncode or response not in (b"BUILD_CONFIG_IMPORTED_OK",b"BUILD_CONFIG_ALREADY_IMPORTED"):
+                  raise SystemExit("Transfer rejected; check VPS import setup.")
+              print(response.decode("ascii"))
+          PY
