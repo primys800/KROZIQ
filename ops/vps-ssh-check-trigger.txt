@@ -1,1 +1,1 @@
-Second restricted SSH check with diagnostic categories, 2026-12-24.
+Third restricted SSH check after private key correction, 2026-12-24.
