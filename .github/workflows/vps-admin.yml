@@ -1,0 +1,84 @@
+name: VPS administrative operations
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: 'Allowlisted administrative operation'
+        required: true
+        default: check
+        type: choice
+        options:
+          - check
+          - backup
+          - restart-auth
+          - restart-rest
+          - restart-kong
+          - restart-storage
+          - restart-realtime
+  push:
+    branches: [main]
+    paths: ['ops/vps-admin-request.txt']
+permissions:
+  contents: read
+concurrency:
+  group: vps-administrative-operations
+  cancel-in-progress: false
+jobs:
+  admin:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Read committed operation
+        if: github.event_name == 'push'
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Execute fixed server operation
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_PORT: ${{ secrets.VPS_PORT }}
+          VPS_ADMIN_SSH_KEY: ${{ secrets.VPS_ADMIN_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+          REQUESTED_OPERATION: ${{ inputs.operation }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            operation=$(head -n 1 ops/vps-admin-request.txt)
+          else
+            operation="$REQUESTED_OPERATION"
+          fi
+          case "$operation" in
+            check|backup|restart-auth|restart-rest|restart-kong|restart-storage|restart-realtime) ;;
+            *) echo "::error::Operation not allowed."; exit 1 ;;
+          esac
+          for name in VPS_HOST VPS_PORT VPS_ADMIN_SSH_KEY VPS_KNOWN_HOSTS; do
+            [[ -n "${!name}" ]] || { echo "::error::Required admin configuration missing."; exit 1; }
+          done
+          [[ "$VPS_PORT" =~ ^[0-9]{1,5}$ ]] || exit 1
+          [[ "$VPS_HOST" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ ]] || exit 1
+          dir=$(mktemp -d)
+          trap 'rm -rf "$dir"' EXIT
+          printf '%s\n' "$VPS_ADMIN_SSH_KEY" > "$dir/key"
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > "$dir/known_hosts"
+          if ! ssh-keygen -y -P '' -f "$dir/key" >/dev/null 2>&1; then
+            echo "::error::Invalid administrative private key."; exit 1
+          fi
+          rc=0
+          result=$(timeout 27m ssh -F /dev/null -T -i "$dir/key" \
+            -o BatchMode=yes -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$dir/known_hosts" \
+            -o GlobalKnownHostsFile=/dev/null -o ConnectTimeout=12 \
+            -o ServerAliveInterval=15 -o ServerAliveCountMax=3 \
+            -p "$VPS_PORT" "kroziq-admin@$VPS_HOST" "$operation" 2>"$dir/ssh-error") || rc=$?
+          case "$result" in
+            KROZIQ_ADMIN_OK|BACKUP_OK|RESTART_OK|ADMIN_BUSY|BACKUP_NOT_CONFIGURED|BACKUP_FAILED|CONTAINER_LOOKUP_FAILED|CONTAINER_NOT_UNIQUE_OR_NOT_FOUND|RESTART_FAILED) printf '%s\n' "$result" ;;
+            *) echo "::error::Unrecognized admin response or SSH failure (details withheld)."; exit 1 ;;
+          esac
+          [[ "$rc" == 0 ]] || exit 1
+          case "$operation:$result" in
+            check:KROZIQ_ADMIN_OK|backup:BACKUP_OK|restart-*:RESTART_OK) ;;
+            *) exit 1 ;;
+          esac
