@@ -1,0 +1,46 @@
+name: VPS SSH connectivity check
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['ops/vps-ssh-check-trigger.txt']
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      VPS_HOST: ${{ secrets.VPS_HOST }}
+      VPS_PORT: ${{ secrets.VPS_PORT }}
+      VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+      VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+    steps:
+      - name: Verify restricted SSH access
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          for var in VPS_HOST VPS_PORT VPS_SSH_KEY VPS_KNOWN_HOSTS; do
+            if [[ -z "${!var}" ]]; then
+              echo "::error::Required SSH secret missing: $var"
+              exit 1
+            fi
+          done
+          dir=$(mktemp -d)
+          trap 'rm -rf "$dir"' EXIT
+          printf '%s\n' "$VPS_SSH_KEY" > "$dir/key"
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > "$dir/known_hosts"
+          if ! result=$(timeout 25s ssh -F /dev/null -T -i "$dir/key" \
+              -o BatchMode=yes -o IdentitiesOnly=yes \
+              -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$dir/known_hosts" \
+              -o GlobalKnownHostsFile=/dev/null -o ConnectTimeout=12 \
+              -p "$VPS_PORT" "kroziq-ops@$VPS_HOST" check 2>"$dir/ssh-error"); then
+            echo "::error::Restricted SSH check failed (network, host key or authentication)."
+            exit 1
+          fi
+          if [[ "$result" != KROZIQ_SSH_OK ]]; then
+            echo "::error::Unexpected server response."
+            exit 1
+          fi
+          echo "Restricted SSH connection verified."
