@@ -1,0 +1,53 @@
+# TEMPLATE: install in the private primys800/KROZIQ-OPS repository only.
+name: Authorized VPS maintenance
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['ops/request.sh']
+permissions:
+  contents: read
+concurrency:
+  group: kroziq-root-maintenance
+  cancel-in-progress: false
+jobs:
+  maintenance:
+    if: github.repository == 'primys800/KROZIQ-OPS' && github.event.repository.private == true && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Run owner-authorized maintenance script
+        env:
+          VPS_MAINT_CONFIG: ${{ secrets.VPS_MAINT_CONFIG }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib, re, subprocess, tempfile
+          cfg = json.loads(os.environ.pop("VPS_MAINT_CONFIG"))
+          if set(cfg) != {"host","port","private_key","known_hosts"}:
+              raise SystemExit("Invalid maintenance configuration.")
+          host, port = cfg["host"], cfg["port"]
+          if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.-]*", host) or not isinstance(port,int) or not 1 <= port <= 65535:
+              raise SystemExit("Invalid SSH destination.")
+          script = pathlib.Path("ops/request.sh").read_bytes()
+          if not script or len(script) > 262144:
+              raise SystemExit("Invalid maintenance request size.")
+          os.umask(0o077)
+          with tempfile.TemporaryDirectory() as tmp:
+              key, hosts = pathlib.Path(tmp)/"key", pathlib.Path(tmp)/"hosts"
+              key.write_text(cfg["private_key"].strip()+"\n")
+              hosts.write_text(cfg["known_hosts"].strip()+"\n")
+              args = ["ssh","-F","/dev/null","-T","-i",str(key),
+                "-o","BatchMode=yes","-o","IdentitiesOnly=yes",
+                "-o","StrictHostKeyChecking=yes","-o",f"UserKnownHostsFile={hosts}",
+                "-o","GlobalKnownHostsFile=/dev/null","-o","ConnectTimeout=12",
+                "-o","ServerAliveInterval=15","-o","ServerAliveCountMax=3",
+                "-p",str(port),f"kroziq-maint@{host}","maintenance"]
+              # Output is visible to private repository collaborators. Never print secrets.
+              result = subprocess.run(args,input=b"set -euo pipefail\n"+script,
+                env={"PATH":"/usr/bin:/bin","LC_ALL":"C"},timeout=3100)
+              raise SystemExit(result.returncode)
+          PY
