@@ -1,2 +1,2 @@
-check
-Initial administrative authorization test.
+backup
+First remote administrative backup test.
