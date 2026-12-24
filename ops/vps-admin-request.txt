@@ -1,0 +1,2 @@
+check
+Initial administrative authorization test.
