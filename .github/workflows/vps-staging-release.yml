@@ -1,0 +1,113 @@
+name: VPS staging release gate
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/vps-staging-release.yml'
+      - 'server/**'
+      - 'scripts/build_server_bundle.py'
+      - 'scripts/export_puzzles_sql.py'
+      - 'tests/postgres_bootstrap.sql'
+      - 'tests/postgres_blitz.sql'
+permissions:
+  contents: read
+concurrency:
+  group: kroziq-staging-release-gate
+  cancel-in-progress: false
+jobs:
+  rehearsal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: ci-local-only
+          POSTGRES_DB: kroziq
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d kroziq"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGDATABASE: kroziq
+      PGPASSWORD: ci-local-only
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Build checksummed release candidate
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/kroziq-release
+          python3 scripts/build_server_bundle.py /tmp/kroziq-release/clean-install.sql
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib
+          root = pathlib.Path("server")
+          files = sorted(root.glob("[0-9][0-9][0-9]_*.sql"))
+          files = [p for p in files if not p.name.endswith(".generated.sql")]
+          assert [int(p.name[:3]) for p in files] == list(range(1, 32))
+          out = pathlib.Path("/tmp/kroziq-release")
+          digest = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()
+          manifest = {
+              "commit": os.environ["GITHUB_SHA"],
+              "schema_version": 31,
+              "target": "isolated CI rehearsal only",
+              "clean_install_only": True,
+              "migrations": [{"file": str(p), "sha256": digest(p)} for p in files],
+              "clean_install_sha256": digest(out / "clean-install.sql")
+          }
+          (out / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+          bundle = (out / "clean-install.sql").read_text()
+          marker = "-- 031_blitz_mode.sql\n"
+          assert bundle.count(marker) == 1 and bundle.rstrip().endswith("commit;")
+          baseline, last = bundle.split(marker)
+          (out / "baseline-030.sql").write_text(baseline + "\ncommit;\n")
+          body = last.rstrip()[:-7]
+          assert body.strip()
+          (out / "rollback-031.sql").write_text(
+              "begin;\n" + body +
+              "\ndo $$ begin if to_regclass('kroziq_private.blitz_presence') is null "
+              "then raise exception 'MIGRATION_NOT_EXERCISED'; end if; end $$;\nrollback;\n"
+          )
+          print("Prepared checksummed baseline and candidate; no external target.")
+          PY
+      - name: Install baseline 030 in disposable database
+        run: |
+          set -euo pipefail
+          psql -X -v ON_ERROR_STOP=1 -q -f tests/postgres_bootstrap.sql -f /tmp/kroziq-release/baseline-030.sql
+          test "$(psql -X -qAt -v ON_ERROR_STOP=1 -c "select to_regclass('kroziq_private.blitz_presence') is null")" = t
+      - name: Rehearse transactional rollback of migration 031
+        run: |
+          set -euo pipefail
+          dump_schema() {
+            pg_dump --schema-only | sed -E '/^\\(un)?restrict /d'
+          }
+          dump_schema > /tmp/schema-before.sql
+          psql -X -v ON_ERROR_STOP=1 -q -f /tmp/kroziq-release/rollback-031.sql
+          dump_schema > /tmp/schema-after.sql
+          cmp -s /tmp/schema-before.sql /tmp/schema-after.sql
+          test "$(psql -X -qAt -v ON_ERROR_STOP=1 -c "select to_regclass('kroziq_private.blitz_presence') is null")" = t
+          echo "ROLLBACK_031_SCHEMA_MATCH_OK"
+      - name: Apply candidate in disposable database and run regression test
+        run: |
+          set -euo pipefail
+          psql -X -v ON_ERROR_STOP=1 -q -f server/031_blitz_mode.sql -f tests/postgres_blitz.sql
+          test "$(psql -X -qAt -v ON_ERROR_STOP=1 -c "select to_regclass('kroziq_private.blitz_presence') is not null")" = t
+          echo "STAGING_RELEASE_REHEARSAL_OK"
+      - name: Publish only non-sensitive release manifest
+        run: |
+          cat /tmp/kroziq-release/manifest.json
+          {
+            echo '### Staging release rehearsal'
+            echo '- Migration 031 transaction rolled back to schema 030.'
+            echo '- Migration 031 applied and blitz regression passed in disposable CI database.'
+            echo '- No VPS or managed database was contacted.'
+            echo '- Clean install bundle is not an incremental upgrade.'
+          } >> "$GITHUB_STEP_SUMMARY"
