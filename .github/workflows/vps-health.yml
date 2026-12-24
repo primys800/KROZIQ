@@ -1,0 +1,75 @@
+name: VPS read-only health
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['ops/vps-health-trigger.txt']
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      VPS_HOST: ${{ secrets.VPS_HOST }}
+      VPS_PORT: ${{ secrets.VPS_PORT }}
+      VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+      VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+    steps:
+      - name: Read restricted health summary
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          for var in VPS_HOST VPS_PORT VPS_SSH_KEY VPS_KNOWN_HOSTS; do
+            if [[ -z "${!var}" ]]; then
+              echo "::error::Required SSH secret missing: $var"
+              exit 1
+            fi
+          done
+          dir=$(mktemp -d)
+          trap 'rm -rf "$dir"' EXIT
+          printf '%s\n' "$VPS_SSH_KEY" > "$dir/key"
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > "$dir/known_hosts"
+          if ! ssh-keygen -y -P '' -f "$dir/key" >/dev/null 2>&1; then
+            echo "::error::Private key is invalid, truncated, or passphrase-protected."
+            exit 1
+          fi
+          if ! ssh-keygen -F "[$VPS_HOST]:$VPS_PORT" -f "$dir/known_hosts" >/dev/null 2>&1; then
+            echo "::error::Known hosts entry does not match configured host and port."
+            exit 1
+          fi
+          if ! result=$(timeout 25s ssh -F /dev/null -T -i "$dir/key" \
+              -o BatchMode=yes -o IdentitiesOnly=yes \
+              -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$dir/known_hosts" \
+              -o GlobalKnownHostsFile=/dev/null -o ConnectTimeout=12 \
+              -p "$VPS_PORT" "kroziq-ops@$VPS_HOST" health 2>"$dir/ssh-error"); then
+            if grep -Eqi 'Permission denied|no supported authentication methods' "$dir/ssh-error"; then
+              echo "::error::SSH authentication rejected. Check authorized key and SSH server settings."
+            elif grep -Eqi 'Host key verification failed|REMOTE HOST IDENTIFICATION HAS CHANGED|No .* host key is known' "$dir/ssh-error"; then
+              echo "::error::SSH host key verification failed."
+            elif grep -Eqi 'Connection refused|Connection timed out|No route to host|Network is unreachable|Could not resolve hostname' "$dir/ssh-error"; then
+              echo "::error::SSH network or port connection failed."
+            elif grep -Eqi 'Load key|invalid format|error in libcrypto' "$dir/ssh-error"; then
+              echo "::error::SSH client could not load the private key."
+            else
+              echo "::error::SSH connection or restricted command failed for another reason."
+            fi
+            exit 1
+          fi
+          mapfile -t lines <<< "$result"
+          if [[ ${#lines[@]} -ne 6 || "${lines[0]}" != KROZIQ_HEALTH_V1 ||
+                ! "${lines[1]}" =~ ^DISK=(ok|warning|critical|unknown)$ ||
+                ! "${lines[2]}" =~ ^MEMORY=(ok|warning|critical|unknown)$ ||
+                ! "${lines[3]}" =~ ^LOAD=(ok|warning|critical|unknown)$ ||
+                ! "${lines[4]}" =~ ^DOCKER=(active|inactive)$ ||
+                ! "${lines[5]}" =~ ^SUPABASE=(unknown|not-detected|degraded|containers-running)$ ]]; then
+            echo "::error::Unexpected health response (details withheld)."
+            exit 1
+          fi
+          printf '%s\n' "${lines[@]}"
+          if [[ "${lines[1]} ${lines[2]} ${lines[3]}" == *critical* ||
+                "${lines[4]}" != DOCKER=active ||
+                "${lines[5]}" != SUPABASE=containers-running ]]; then
+            echo "::warning::Health summary requires review."
+          fi
