@@ -31,12 +31,30 @@ jobs:
           trap 'rm -rf "$dir"' EXIT
           printf '%s\n' "$VPS_SSH_KEY" > "$dir/key"
           printf '%s\n' "$VPS_KNOWN_HOSTS" > "$dir/known_hosts"
+          if ! ssh-keygen -y -P '' -f "$dir/key" >/dev/null 2>&1; then
+            echo "::error::Private key is invalid, truncated, or passphrase-protected."
+            exit 1
+          fi
+          if ! ssh-keygen -F "[$VPS_HOST]:$VPS_PORT" -f "$dir/known_hosts" >/dev/null 2>&1; then
+            echo "::error::Known hosts entry does not match configured host and port."
+            exit 1
+          fi
           if ! result=$(timeout 25s ssh -F /dev/null -T -i "$dir/key" \
               -o BatchMode=yes -o IdentitiesOnly=yes \
               -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$dir/known_hosts" \
               -o GlobalKnownHostsFile=/dev/null -o ConnectTimeout=12 \
               -p "$VPS_PORT" "kroziq-ops@$VPS_HOST" check 2>"$dir/ssh-error"); then
-            echo "::error::Restricted SSH check failed (network, host key or authentication)."
+            if grep -Eqi 'Permission denied|no supported authentication methods' "$dir/ssh-error"; then
+              echo "::error::SSH authentication rejected. Check authorized key and SSH server settings."
+            elif grep -Eqi 'Host key verification failed|REMOTE HOST IDENTIFICATION HAS CHANGED|No .* host key is known' "$dir/ssh-error"; then
+              echo "::error::SSH host key verification failed."
+            elif grep -Eqi 'Connection refused|Connection timed out|No route to host|Network is unreachable|Could not resolve hostname' "$dir/ssh-error"; then
+              echo "::error::SSH network or port connection failed."
+            elif grep -Eqi 'Load key|invalid format|error in libcrypto' "$dir/ssh-error"; then
+              echo "::error::SSH client could not load the private key."
+            else
+              echo "::error::SSH connection or restricted command failed for another reason."
+            fi
             exit 1
           fi
           if [[ "$result" != KROZIQ_SSH_OK ]]; then
