@@ -8,6 +8,9 @@ var auth_photo_url: String=""
 var root: VBoxContainer
 var body: VBoxContainer
 var scroll: ScrollContainer
+var login_keyboard_inset: int=0
+var login_full_window_height: int=0
+var login_focus_id: int=0
 var status: Label
 var busy: bool=false
 var account: Dictionary={}
@@ -56,6 +59,7 @@ func _ready() -> void:
 	scroll.vertical_scroll_mode=ScrollContainer.SCROLL_MODE_SHOW_ALWAYS
 	scroll.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	scroll.clip_contents=true
+	login_full_window_height=DisplayServer.window_get_size().y
 	body=VBoxContainer.new(); body.size_flags_horizontal=Control.SIZE_EXPAND_FILL; body.add_theme_constant_override("separation",9); scroll.add_child(body)
 	body.mouse_filter=Control.MOUSE_FILTER_PASS
 	get_tree().node_added.connect(profile_node_added)
@@ -70,6 +74,50 @@ func _ready() -> void:
 		if facebook_requested: facebook_action.call_deferred()
 		elif requested: google_action.call_deferred()
 	var oauth_timer:=Timer.new(); oauth_timer.wait_time=0.5; oauth_timer.timeout.connect(check_google); add_child(oauth_timer); oauth_timer.start()
+
+func _process(_delta: float) -> void:
+	if not is_instance_valid(scroll): return
+	var window_height: int=DisplayServer.window_get_size().y
+	var keyboard_height: int=maxi(0,DisplayServer.virtual_keyboard_get_height())
+	if keyboard_height==0:
+		login_full_window_height=window_height
+	var on_login: bool=account.is_empty() and tab==0 and is_instance_valid(email_field) and body.is_ancestor_of(email_field)
+	var inset: int=0
+	var focus_id: int=0
+	var focused: Control=get_viewport().gui_get_focus_owner()
+	if on_login and keyboard_height>0:
+		var scale_y: float=absf(get_viewport_transform().get_scale().y)
+		inset=login_keyboard_overlap(keyboard_height,login_full_window_height,window_height,scale_y)
+		if is_instance_valid(focused) and body.is_ancestor_of(focused) and focused is LineEdit:
+			focus_id=focused.get_instance_id()
+	var changed: bool=inset!=login_keyboard_inset
+	if changed:
+		login_keyboard_inset=inset
+		var margin: MarginContainer=root.get_parent() as MarginContainer
+		margin.add_theme_constant_override("margin_bottom",14+inset)
+	if focus_id!=0 and (changed or focus_id!=login_focus_id):
+		reveal_login_field.call_deferred(focus_id)
+	login_focus_id=focus_id
+
+static func login_keyboard_overlap(height: int,full_height: int,current_height: int,scale_y: float) -> int:
+	var already_resized: int=maxi(0,full_height-current_height)
+	return ceili(float(maxi(0,height-already_resized))/maxf(0.01,scale_y))
+
+func reveal_login_field(field_id: int) -> void:
+	await get_tree().process_frame
+	var field: Object=instance_from_id(field_id)
+	if not is_instance_valid(field) or not field is LineEdit: return
+	if not is_instance_valid(scroll) or not body.is_ancestor_of(field): return
+	if field!=get_viewport().gui_get_focus_owner(): return
+	scroll.ensure_control_visible(field as Control)
+
+func login_next_field(_submitted: String) -> void:
+	if is_instance_valid(password_field): password_field.grab_focus()
+
+func login_done_editing(_submitted: String) -> void:
+	var focused: Control=get_viewport().gui_get_focus_owner()
+	if is_instance_valid(focused) and focused is LineEdit: focused.release_focus()
+	DisplayServer.virtual_keyboard_hide()
 
 func make_button(parent: Container,caption: String,callback: Callable,color: Color=Color.WHITE,width: int=0) -> Button:
 	var b:=Button.new()
@@ -128,6 +176,10 @@ func show_login() -> void:
 	mail.add_child(Style.heading("Вхід через email",23))
 	email_field=input_field(mail,"Електронна пошта")
 	password_field=input_field(mail,"Пароль (від 8 символів)","",true)
+	email_field.virtual_keyboard_type=LineEdit.KEYBOARD_TYPE_EMAIL_ADDRESS
+	password_field.virtual_keyboard_type=LineEdit.KEYBOARD_TYPE_PASSWORD
+	email_field.text_submitted.connect(login_next_field)
+	password_field.text_submitted.connect(login_done_editing)
 	make_button(mail,"Увійти",email_action.bind(false),Style.ORANGE)
 	make_button(mail,"Створити акаунт",email_action.bind(true))
 	if Network.has_saved_session(): make_button(mail,"Відновити сесію",restore_session)
@@ -136,6 +188,7 @@ func show_login() -> void:
 	note(guest,"Гостьовий прогрес не об’єднується автоматично з іншим акаунтом.",15)
 	make_button(guest,"Увійти як гість",guest_action,Style.TEAL)
 	add_privacy_links(body)
+	Style.touch_scroll_content(body)
 
 func restore_session() -> void:
 	if busy: return
