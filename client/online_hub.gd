@@ -76,7 +76,7 @@ func _ready() -> void:
 	var oauth_timer:=Timer.new(); oauth_timer.wait_time=0.5; oauth_timer.timeout.connect(check_google); add_child(oauth_timer); oauth_timer.start()
 
 func _process(_delta: float) -> void:
-	if not is_instance_valid(scroll): return
+	if not OS.has_feature("android") or not is_instance_valid(scroll): return
 	var window_height: int=DisplayServer.window_get_size().y
 	var keyboard_height: int=maxi(0,DisplayServer.virtual_keyboard_get_height())
 	if keyboard_height==0:
@@ -117,7 +117,7 @@ func login_next_field(_submitted: String) -> void:
 func login_done_editing(_submitted: String) -> void:
 	var focused: Control=get_viewport().gui_get_focus_owner()
 	if is_instance_valid(focused) and focused is LineEdit: focused.release_focus()
-	DisplayServer.virtual_keyboard_hide()
+	if OS.has_feature("android"): DisplayServer.virtual_keyboard_hide()
 
 func make_button(parent: Container,caption: String,callback: Callable,color: Color=Color.WHITE,width: int=0) -> Button:
 	var b:=Button.new()
@@ -189,6 +189,7 @@ func show_login() -> void:
 	make_button(guest,"Увійти як гість",guest_action,Style.TEAL)
 	add_privacy_links(body)
 	Style.touch_scroll_content(body)
+	body.mouse_filter=Control.MOUSE_FILTER_PASS
 
 func restore_session() -> void:
 	if busy: return
