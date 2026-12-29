@@ -1,2 +1,2 @@
-backup
-First remote administrative backup test.
+check
+Read-only administrative connectivity check, 2026-12-29.
