@@ -1,0 +1,47 @@
+name: One-time obsolete KROZIQ preview cleanup
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/cleanup-old-previews-20261230.yml']
+permissions:
+  actions: write
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Validate and remove only audited obsolete preview artifacts
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request, urllib.error
+          base = 'https://api.github.com/repos/primys800/KROZIQ/actions/artifacts/'
+          ids = [17485972614,17480528342,17479887014,17478204551,17466656645,17466206094,17461003232,17461901467,17457044517,17453994632,17453820687,17446379249,17445697827,17445141672,17443599259,17442967537,17440309628,17433738499,17434456959,17433780534,17430644894,17431851202,17430489306,17430467912,17429128662,17430000894,17427161611,17425872849,17425254608,17423803459,17421346495,17420853266,17417364861,17416248463,17414677408,17413501798,17412666586,17411065813,17389283523,17388244516,17388657798,17387878112,17387189062,17385759439,17384008398]
+          keep = [17528487509,17526413541]
+          headers = {'Authorization':'Bearer '+os.environ['GH_TOKEN'], 'Accept':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'}
+          def request(i, method='GET'):
+              with urllib.request.urlopen(urllib.request.Request(base+str(i),headers=headers,method=method),timeout=20) as r:
+                  return json.load(r) if method=='GET' else r.status
+          for i in keep:
+              a=request(i)
+              assert a['name']=='KROZIQ-rendered-previews' and not a['expired']
+          pending=[]
+          for i in ids:
+              try: a=request(i)
+              except urllib.error.HTTPError as e:
+                  if e.code==404: continue
+                  raise
+              assert a['name']=='KROZIQ-rendered-previews' and a['created_at']<'2026-12-22T00:00:00Z'
+              pending.append((i,a['size_in_bytes']))
+          total=0
+          for i,size in pending:
+              assert request(i,'DELETE')==204
+              total+=size
+              print('DELETED_ARTIFACT_ID='+str(i))
+          print('DELETED_COUNT='+str(len(pending)))
+          print('DELETED_BYTES='+str(total))
+          for i in keep: assert request(i)['name']=='KROZIQ-rendered-previews'
+          print('LATEST_TWO_PRESERVED')
+          PY
